@@ -11,8 +11,6 @@ run-name: >-
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  push:
-    branches: ["main"]
 
 permissions:
   contents: read
