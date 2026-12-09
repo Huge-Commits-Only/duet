@@ -190,6 +190,10 @@ func TestTimeCapsule(t *testing.T) {
 func TestMonthSummary(t *testing.T) {
 	at(t, time.Date(2026, 10, 10, 20, 0, 0, 0, time.Local))
 	g := started(t, "wolisz")
+	g.cur.Topic = "codziennosc" // one topic: the month has enough rounds of it, whatever the deck drew
+	for i := range g.deck {
+		g.deck[i].q.Topic = "codziennosc"
+	}
 	playThrough(g, same)
 	all(g, "quit")
 	var v struct{ Month *monthView }
