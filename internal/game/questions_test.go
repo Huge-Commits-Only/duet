@@ -151,10 +151,13 @@ func TestBuiltinPacks(t *testing.T) {
 					bad(q, "%q: „kto” takes the masculine („Kto pierwszy powiedział…?”), with no gender forms", m)
 				}
 				lower := strings.ToLower(s)
+				if n := len(rePartner.FindAllString(s, -1)); n > 1 { // „całuj partnera… partnera” reads stiff
+					bad(q, "„partner” %d times: Polish leaves the repeat out („Zawiąż partnerowi oczy i całuj po całym ciele”) or rephrase", n)
+				}
 				for _, w := range reWord.FindAllStringIndex(s, -1) {
 					word := s[w[0]:w[1]]
 					if strings.Contains(lower, "partner") && partnerPronoun[strings.ToLower(word)] {
-						bad(q, "%q about the partner stays masculine when she is a woman: repeat the noun or rephrase", word)
+						bad(q, "%q about the partner stays masculine when she is a woman: leave it out or rephrase", word)
 					}
 					if before := strings.TrimSpace(s[:w[0]]); capitalPronoun[word] && before != "" && !strings.ContainsAny(before[len(before)-1:], ".?!:") {
 						bad(q, "%q: the packs write ty, ci, twój in lower case", word)
