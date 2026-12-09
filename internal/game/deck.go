@@ -15,33 +15,40 @@ type card struct {
 	before *roundRec // a question asked again: the round when it was asked before
 }
 
-// pick takes up to want questions from pool, not-yet-asked ones first;
-// a used-up pool starts over rather than giving a short game.
+// pick takes up to want questions from pool: never asked ones first, then ones drawn from
+// the older half of those asked, so a question comes back only after most of the others did.
 func (g *Game) pick(mode string, pool []question, want int) []question {
 	want = min(want, len(pool))
-	var fresh []question
+	var fresh, asked []question
 	for _, q := range pool {
-		if !g.store.asked[q.id(mode)] {
+		if g.store.asked[q.id(mode)] == 0 {
 			fresh = append(fresh, q)
+		} else {
+			asked = append(asked, q)
 		}
 	}
-	if len(fresh) < want {
-		ids := make([]string, len(pool))
-		for i, q := range pool {
-			ids[i] = q.id(mode)
-		}
-		g.store.forget(ids...)
-		fresh = slices.Clone(pool)
+	shuffle := func(qs []question) { rand.Shuffle(len(qs), func(i, j int) { qs[i], qs[j] = qs[j], qs[i] }) }
+	shuffle(fresh)
+	if len(fresh) >= want {
+		return fresh[:want]
 	}
-	rand.Shuffle(len(fresh), func(i, j int) { fresh[i], fresh[j] = fresh[j], fresh[i] })
-	return fresh[:want]
+	slices.SortFunc(asked, func(a, b question) int { return g.store.asked[a.id(mode)] - g.store.asked[b.id(mode)] })
+	need := want - len(fresh)
+	older := asked[:max(need, len(asked)/2)] // random within, so games do not come back in the same sets
+	shuffle(older)
+	out := append(fresh, older[:need]...)
+	shuffle(out)
+	return out
 }
 
 // cards draws up to want rounds of one mode in the chosen tone ("mieszany": from every tone).
 func (g *Game) cards(mode string, all map[string][]question, want int) []card {
 	var pool, picked []question
+	seen := map[string]bool{} // the same text in two tones or packs is one question
 	for _, q := range all[mode] {
-		if (q.Tone == g.cfg["tone"] || g.cfg["tone"] == "mieszany") && q.valid(mode) && !g.store.banned[q.id(mode)] {
+		id := q.id(mode)
+		if (q.Tone == g.cfg["tone"] || g.cfg["tone"] == "mieszany") && q.valid(mode) && !g.store.banned[id] && !seen[id] {
+			seen[id] = true
 			pool = append(pool, q)
 		}
 	}

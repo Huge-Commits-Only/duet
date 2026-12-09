@@ -167,7 +167,7 @@ func (g *Game) do(id, act, key, value string) error {
 		if n := utf8.RuneCountInString(value); me == g.subj || n < 1 || n > 30 {
 			return ErrBad
 		}
-		right := func(w string) bool { return foldWord(w) == foldWord(value) }
+		right := func(w string) bool { return sameWord(w, value) }
 		if !right(g.cur.Q) && !slices.ContainsFunc(g.cur.Alt, right) {
 			g.guesses = append(g.guesses, value)
 			g.guesses = g.guesses[max(0, len(g.guesses)-3):]
@@ -195,7 +195,7 @@ func (g *Game) do(id, act, key, value string) error {
 			g.matches++
 			g.pair.score++
 		}
-		g.store.mark(g.cur.id(g.mode))
+		g.used()
 		g.next()
 	case act == "answer" && g.phase == "question" && g.mode == "blef" && g.stmts == nil:
 		// the bluffer sends three statements (one per line) and which one is the lie (key)
@@ -229,7 +229,7 @@ func (g *Game) do(id, act, key, value string) error {
 		g.ready[id] = true // everyone here moves on together, once they all saw the result
 		g.carryOut()
 	case act == "next" && g.phase == "question" && g.mode == "rozmowy":
-		g.store.mark(g.cur.id(g.mode)) // talk cards have no answers; they count as asked once passed
+		g.used() // talk cards have no answers; they count as asked once passed
 		g.next()
 	case (act == "skip" && g.phase == "question" || act == "quit" && g.phase != "lobby" && g.phase != "end"):
 		// skipping a round or ending the game is proposed by one and goes through when everyone here agrees
@@ -253,6 +253,13 @@ func (g *Game) do(id, act, key, value string) error {
 		return ErrBad
 	}
 	return nil
+}
+
+// used notes the current question as asked. A game with a bot is a test: it uses nothing up.
+func (g *Game) used() {
+	if !g.hasBots() {
+		g.store.mark(g.cur.id(g.mode))
+	}
 }
 
 // present lists the ids of the people taking part right now: bots and dropped phones never hold anyone up.
@@ -279,14 +286,14 @@ func (g *Game) carryOut() {
 	switch {
 	case g.vote != nil && g.agreed(g.vote.yes) && g.vote.kind == "skip":
 		if g.pending == nil { // nothing was shown yet while truth or dare is being picked
-			g.store.mark(g.cur.id(g.mode))
+			g.used()
 		}
 		g.next()
 	case g.vote != nil && g.agreed(g.vote.yes): // "quit"
 		g.vote, g.phase = nil, "lobby"
 		g.lead()
 	case g.phase == "reveal" && g.agreed(g.ready):
-		g.store.mark(g.cur.id(g.mode))
+		g.used()
 		g.next()
 	}
 }
@@ -299,7 +306,7 @@ func (g *Game) endDrawing(guessed bool) {
 		g.matches++
 		g.pair.score++
 	}
-	g.store.mark(g.cur.id(g.mode))
+	g.used()
 	g.phase = "reveal"
 }
 
@@ -318,7 +325,7 @@ func (g *Game) settle() {
 		g.score(p)
 		g.note(p)
 	}
-	g.store.mark(g.cur.id(g.mode))
+	g.used()
 	if g.mode == "tak" {
 		g.next() // no reveal: showing a card that did not match would expose who said yes
 		return

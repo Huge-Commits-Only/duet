@@ -7,12 +7,12 @@ import (
 
 // backup is everything Duet remembers between evenings, as one file to keep somewhere safe.
 type backup struct {
-	Asked   []string   `json:"asked"`   // questions already asked
-	Yes     []yesItem  `json:"yes"`     // the saved list of mutual yeses
-	History []record   `json:"history"` // finished games
-	Banned  []string   `json:"banned"`  // questions never to show again; missing in older backups
-	Rounds  []roundRec `json:"rounds"`  // answered rounds for the profile; missing in older backups
-	Letters []letter   `json:"letters"` // the time capsule; missing in older backups
+	Asked   json.RawMessage `json:"asked"`   // questions already asked (see askedFrom); a plain list in older backups
+	Yes     []yesItem       `json:"yes"`     // the saved list of mutual yeses
+	History []record        `json:"history"` // finished games
+	Banned  []string        `json:"banned"`  // questions never to show again; missing in older backups
+	Rounds  []roundRec      `json:"rounds"`  // answered rounds for the profile; missing in older backups
+	Letters []letter        `json:"letters"` // the time capsule; missing in older backups
 }
 
 var errNotBackup = errors.New("to nie jest plik kopii zapasowej Duet")
@@ -24,7 +24,8 @@ func (g *Game) Backup(id string) ([]byte, error) {
 	if p, _ := g.find(id); p != g.pairs[0] || !g.home() { // household data, not for guests
 		return nil, ErrBad
 	}
-	b := backup{Asked: sorted(g.store.asked), Yes: g.store.yes, History: g.store.history, Banned: sorted(g.store.banned), Rounds: g.store.rounds, Letters: g.store.letters}
+	asked, _ := json.Marshal(g.store.asked) // a map of strings to ints always marshals
+	b := backup{Asked: asked, Yes: g.store.yes, History: g.store.history, Banned: sorted(g.store.banned), Rounds: g.store.rounds, Letters: g.store.letters}
 	return json.MarshalIndent(b, "", "  ")
 }
 
@@ -42,10 +43,7 @@ func (g *Game) Restore(id string, data []byte) error {
 		return errNotBackup
 	}
 	s := g.store
-	s.asked = map[string]bool{}
-	for _, q := range b.Asked {
-		s.asked[q] = true
-	}
+	s.asked = askedFrom(b.Asked)
 	s.yes, s.history = b.Yes, b.History
 	if raw["banned"] != nil { // an older backup keeps today's bans
 		s.banned = map[string]bool{}

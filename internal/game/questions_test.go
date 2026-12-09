@@ -1,9 +1,34 @@
 package game
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 )
+
+// Own packs are read anew for every game and never stick to the built-in ones, which are read once.
+func TestOwnPacks(t *testing.T) {
+	own := func(text string) string {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "questions"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		pack := `{"mode": "wolisz", "items": [{"tone": "lekko", "a": "` + text + `", "b": "b"}]}`
+		if err := os.WriteFile(filepath.Join(dir, "questions", "moje.json"), []byte(pack), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	n := len(loadQuestions(t.TempDir())["wolisz"])
+	a, b := loadQuestions(own("pierwsza"))["wolisz"], loadQuestions(own("druga"))["wolisz"]
+	if len(a) != n+1 || a[n].A != "pierwsza" || b[n].A != "druga" || len(loadQuestions(t.TempDir())["wolisz"]) != n {
+		t.Fatal("each game must get its own packs on top of the built-in ones, and only its own")
+	}
+	if a[n].key == "" || a[n].key != (question{A: "pierwsza", B: "b"}).id("wolisz") {
+		t.Fatal("the id is worked out once, in the pack's mode")
+	}
+}
 
 func TestBuiltinPacks(t *testing.T) {
 	packs := loadQuestions(t.TempDir())

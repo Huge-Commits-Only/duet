@@ -218,11 +218,11 @@ func TestCorrectedQuestionKeepsItsHistory(t *testing.T) {
 		t.Fatalf("the old id in questions/tak.json does not match: %s", old)
 	}
 	s := openStore(t.TempDir())
-	s.asked[old], s.banned[old] = true, true
+	s.asked[old], s.banned[old] = 7, true
 	s.rounds = []roundRec{{ID: old, Mode: "tak"}}
 	s.migrate(loadQuestions(s.dir))
 	id := question{Q: "Wyjazd w ciemno, kierunek losowany"}.id("tak")
-	if !s.asked[id] || !s.banned[id] || s.asked[old] || s.rounds[0].ID != id {
+	if s.asked[id] != 7 || !s.banned[id] || s.asked[old] != 0 || s.rounds[0].ID != id {
 		t.Fatal("asked, banned and rounds must move to the corrected question")
 	}
 }

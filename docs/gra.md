@@ -42,7 +42,7 @@ Pod przyciskiem Start w menu telefonu są karty graczy: kolor, imię, stan (w gr
 **Para 1 to domownicy.** Tylko ona widzi zapisaną listę wspólnych TAK, statystyki, profil pary i kopię zapasową, i tylko wtedy, gdy nie siedzi nikt inny. Goście wybierają pary 2–4.
 
 ## Test w pojedynkę
-Bez drugiej osoby też da się wszystko sprawdzić. Gdy siedzisz w parze sam, telefon pokazuje przycisk „Zagraj z botem". Bot zajmuje miejsce partnera i odpowiada losowo po krótkiej chwili. Z menu można jeszcze dosadzić parę botów, żeby zobaczyć ranking kilku par. Gry z botem nie liczą się do statystyk, a prawdziwy partner, który dołączy do Twojej pary, po prostu zastępuje bota.
+Bez drugiej osoby też da się wszystko sprawdzić. Gdy siedzisz w parze sam, telefon pokazuje przycisk „Zagraj z botem". Bot zajmuje miejsce partnera i odpowiada losowo po krótkiej chwili. Z menu można jeszcze dosadzić parę botów, żeby zobaczyć ranking kilku par. Gry z botem nie liczą się do statystyk i nie zużywają pytań, a prawdziwy partner, który dołączy do Twojej pary, po prostu zastępuje bota.
 
 ## Statystyki
 Każda dokończona gra trafia do historii. Przycisk „Pokaż statystyki na ekranie" w menu telefonu wyświetla na projektorze liczbę wieczorów i gier, średnią zgodność, wykres zgodności w ostatnich grach, zgodność w poszczególnych trybach, bilans zwycięstw i ostatnie wyniki.
@@ -63,6 +63,9 @@ Duet pamięta Wasze odpowiedzi, więc z czasem robi się ciekawszy:
 
 ## Stawka
 Gdy gra jedna para, w grach z punktami każde z Was może przed startem wpisać tajną stawkę: co przegrany robi dla wygranego. Ekran odsłania stawkę zwycięzcy na końcu (przy remisie obie).
+
+## Bez powtórek
+Gra pamięta, o co już pytała (`asked.json` w wolumenie). Najpierw losuje pytania, których jeszcze nie było, a zadane wracają dopiero po wyczerpaniu puli, od najdawniejszych. W Telepatii i Rysowaniu liczy się też inna forma tego samego słowa, np. „plaża” i „plaży”.
 
 ## Pytania, których nie chcecie
 Pod przyciskiem ⋯ w rogu telefonu są **Pomiń rundę**, **Zakończ grę** i **Nie pokazuj więcej**. To ostatnie: pytanie znika ze wszystkich następnych gier (zapisuje się w `banned.json` w wolumenie). Działa tylko dla pary 1, czyli domowników. Gdy w nowej wersji gry poprawimy treść pytania, jego historia i ukrycie przechodzą na nową treść.

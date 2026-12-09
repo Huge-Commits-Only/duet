@@ -9,10 +9,10 @@ import (
 )
 
 // store is what survives between evenings, as JSON files in dir:
-// asked.json (ids of questions already asked) and yes.json (ideas both said yes to).
+// asked.json (questions already asked) and yes.json (ideas both said yes to).
 type store struct {
 	dir     string
-	asked   map[string]bool
+	asked   map[string]int // question id → when it was last asked: 1, 2, 3… the higher, the more recently
 	yes     []yesItem
 	history []record        // finished games, oldest first (history.json)
 	banned  map[string]bool // ids of questions the couple never wants to see again (banned.json)
@@ -28,21 +28,19 @@ type yesItem struct {
 }
 
 func openStore(dir string) *store {
-	s := &store{dir: dir, asked: map[string]bool{}, banned: map[string]bool{}}
+	s := &store{dir: dir, banned: map[string]bool{}}
 	// So own packs can be dropped in with `docker cp` (the scratch image has no shell to mkdir).
 	if err := os.MkdirAll(filepath.Join(dir, "questions"), 0o755); err != nil {
 		log.Printf("katalog danych %s jest niedostępny: %v", dir, err)
 	}
-	var ids []string
-	s.read("asked.json", &ids)
-	for _, id := range ids {
-		s.asked[id] = true
-	}
+	var asked json.RawMessage
+	s.read("asked.json", &asked)
+	s.asked = askedFrom(asked)
 	s.read("history.json", &s.history)
 	s.read("rounds.json", &s.rounds)
 	s.read("letters.json", &s.letters)
 	s.read("meta.json", &s.meta)
-	ids = nil
+	var ids []string
 	s.read("banned.json", &ids)
 	for _, id := range ids {
 		s.banned[id] = true
@@ -59,11 +57,30 @@ func openStore(dir string) *store {
 	return s
 }
 
-func (s *store) mark(id string) { s.asked[id] = true; s.saveAsked() }
-func (s *store) forget(ids ...string) {
-	for _, id := range ids {
-		delete(s.asked, id)
+// askedFrom reads asked.json or a backup's "asked": the question ids with when each was last asked,
+// or the plain list of ids written before that, which counts as asked before anything numbered.
+func askedFrom(raw json.RawMessage) map[string]int {
+	var asked map[string]int
+	if json.Unmarshal(raw, &asked) == nil && asked != nil {
+		return asked
 	}
+	asked = map[string]int{}
+	var ids []string
+	_ = json.Unmarshal(raw, &ids) // neither: nothing was asked yet
+	for _, id := range ids {
+		asked[id] = 1
+	}
+	return asked
+}
+
+// mark notes a question as asked just now. A counter, not the time: a Pi without a clock
+// may start up in the past.
+func (s *store) mark(id string) {
+	last := 0
+	for _, n := range s.asked {
+		last = max(last, n)
+	}
+	s.asked[id] = last + 1
 	s.saveAsked()
 }
 
@@ -107,7 +124,7 @@ func (s *store) markMonth(key string) {
 	s.write("meta.json", s.meta)
 }
 
-func (s *store) saveAsked() { s.write("asked.json", sorted(s.asked)) }
+func (s *store) saveAsked() { s.write("asked.json", s.asked) }
 
 // ban drops a question from every future game.
 func (s *store) ban(id string) {

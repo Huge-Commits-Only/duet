@@ -91,6 +91,27 @@ func TestZnaszAndKto(t *testing.T) {
 	}
 }
 
+// Telepatia and the guesses in Rysowanie take another form of the same word, not a different word.
+func TestSameWord(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"Plaża", "plaza", true}, {"plaża", "plaży", true}, {"plaża", "plażę", true}, {" Morze! ", "morza", true},
+		{"kot", "kota", true}, {"kawa", "kawy", true}, {"dom", "domu", true}, {"serce", "sercem", true},
+		{"kwiat", "kwiatek", true}, {"miłość", "miłości", true}, {"rower", "rowery", true}, {"seks", "seksu", true},
+		{"ab", "ab", true},
+		{"kot", "kotlet", false}, {"kot", "kos", false}, {"las", "laska", false}, {"kino", "kinga", false},
+		{"morze", "mors", false}, {"mama", "mamut", false}, {"lody", "lodówka", false}, {"auto", "autobus", false},
+		{"kara", "karta", false}, {"sen", "seks", false}, {"lato", "latarnia", false}, {"ab", "abc", false},
+		{"?", "!", false}, {"dom", "domek", false}, {"pies", "psa", false}, // missed, but better than a wrong match
+	} {
+		if got := sameWord(c.a, c.b); got != c.same {
+			t.Errorf("sameWord(%q, %q) = %v", c.a, c.b, got)
+		}
+	}
+}
+
 func TestTelepatia(t *testing.T) {
 	g := started(t, "telepatia")
 	if g.Act("a", "answer", "", "  ") == nil || g.Act("a", "answer", "", strings.Repeat("x", 31)) == nil {
@@ -339,7 +360,7 @@ func TestSkipAndRules(t *testing.T) {
 	if err := all(g, "skip"); err != nil {
 		t.Fatal(err)
 	}
-	if g.round != 2 || g.phase != "question" || g.points != [2]int{} || g.matches != 0 || !g.store.asked[first.id("znasz")] {
+	if g.round != 2 || g.phase != "question" || g.points != [2]int{} || g.matches != 0 || g.store.asked[first.id("znasz")] == 0 {
 		t.Fatalf("skip moves on without points and uses the question up: round=%d phase=%s points=%v", g.round, g.phase, g.points)
 	}
 	for g.phase == "question" {
