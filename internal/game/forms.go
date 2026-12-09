@@ -23,7 +23,7 @@ const askerVerb, askerShould = "\x00", "\x01" // placeholders, so the rules for 
 // it becomes "partnerka" in the right case. "partnera" is either accusative ("pocałuj partnera")
 // or genitive ("szyję partnera"); the word before it tells which.
 var (
-	rePartner = regexp.MustCompile(`(?:(\p{L}+) )?(nagiego )?partner(owi|em|ze|a)?($|[^\p{L}])`)
+	rePartner = regexp.MustCompile(`(?:(\p{L}+) )?(nagiego )?([Pp])artner(owi|em|ze|a)?($|[^\p{L}])`)
 	// words followed by the genitive: nouns the partner "owns", and a few prepositions
 	genitiveBefore = map[string]bool{
 		"dla": true, "do": true, "od": true, "u": true, "bez": true,
@@ -36,12 +36,12 @@ var (
 func partnerka(s string) string {
 	return rePartner.ReplaceAllStringFunc(s, func(m string) string {
 		g := rePartner.FindStringSubmatch(m)
-		before, naked, ending, after := g[1], g[2], g[3], g[4]
-		word := map[string]string{"": "partnerka", "owi": "partnerce", "em": "partnerką", "ze": "partnerce"}[ending]
+		before, naked, p, ending, after := g[1], g[2], g[3], g[4], g[5]
+		word := map[string]string{"": "artnerka", "owi": "artnerce", "em": "artnerką", "ze": "artnerce"}[ending]
 		if ending == "a" {
-			word = "partnerkę"
+			word = "artnerkę"
 			if genitiveBefore[strings.ToLower(before)] {
-				word = "partnerki"
+				word = "artnerki"
 			}
 		}
 		if naked != "" { // "nagiego partnera" is always the accusative here
@@ -50,12 +50,12 @@ func partnerka(s string) string {
 		if before != "" {
 			before += " "
 		}
-		return before + naked + word + after
+		return before + naked + p + word + after // "Partnera" at the start of an option stays capitalized
 	})
 }
 
 func gender(s, you, other string) string {
-	if other == "f" && strings.Contains(s, "partner") {
+	if other == "f" && strings.Contains(s, "artner") {
 		s = partnerka(s)
 	}
 	if !strings.ContainsAny(s, "/(") {

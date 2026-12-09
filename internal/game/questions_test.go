@@ -1,10 +1,15 @@
 package game
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Own packs are read anew for every game and never stick to the built-in ones, which are read once.
@@ -30,39 +35,211 @@ func TestOwnPacks(t *testing.T) {
 	}
 }
 
+// packMin is the least number of questions per mode and tone; "rozmowy" counts per level, "wyzwania" per kind.
+var packMin = map[string]int{
+	"wolisz": 50, "kto": 50, "nigdy": 50, "znasz": 50, "skala": 50, "szacowanie": 50, "telepatia": 50, "tak": 50,
+	"rozmowy": 16, "wyzwania": 25, "blef": 49, "rysowanie": 40,
+}
+
+// templated lists the modes still allowed to start more than a quarter of a tone the same way;
+// they drop out as new questions dilute "Kto prędzej…", "Jak bardzo…", "Ile razy…" and "O tym…".
+var templated = map[string]bool{"kto": true, "skala": true, "szacowanie": true, "blef": true}
+
+// lookalike lists the words to draw or guess that the loose comparison takes for one word, but no drawing would
+// mix up.
+var lookalike = map[string]bool{"Lody Statek": true, "Słoń Słońce": true}
+
+var (
+	// forms the engine turns into the other gender (see gender), cut out before looking for the ones it cannot
+	genderPairs = strings.NewReplacer("łeś/aś", "", "ł(a)", "", "mógłbyś/mogłabyś", "", "powinieneś/powinnaś", "", "nastolatek/ka", "")
+	reOneGender = regexp.MustCompile(`(łeś|łaś|łbyś|łabyś|powinieneś|powinnaś|nastolatek|nastolatka)($|[^\p{L}])`)
+	// a question that does not fit "wcale … bardzo" under the scale
+	reScaleEnds = regexp.MustCompile(`^(Jak często|Jak szybko|Jak długo|Jak wcześnie|Jak późno|Ile|Czy|Kiedy)\b`)
+	reWord      = regexp.MustCompile(`\p{L}+`)
+	unmark      = strings.NewReplacer("/aś", "", "(a)", "", "y/a", "y", "ym/ą", "ym", "/mogłabyś", "", "/powinnaś", "", "/powinnam", "", "/ka", "")
+	// "partner" is turned into "partnerka" for a woman; a pronoun about him would stay masculine
+	partnerPronoun = map[string]bool{"go": true, "mu": true, "niego": true, "niemu": true, "nim": true, "jego": true, "on": true}
+	// the packs speak to "ty" in lower case, as in a chat
+	capitalPronoun = map[string]bool{"Ci": true, "Cię": true, "Ciebie": true, "Ty": true, "Tobie": true, "Tobą": true, "Twój": true, "Twoja": true,
+		"Twoje": true, "Twojego": true, "Twojej": true, "Twojemu": true, "Twoim": true, "Twoją": true, "Twoich": true, "Twoimi": true}
+)
+
+// plain is a text without case, Polish letters, punctuation and gender marks, to find the same question written twice.
+func plain(s string) string {
+	return strings.Join(strings.FieldsFunc(foldWord(unmark.Replace(s)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+}
+
+// TestBuiltinPacks keeps the packs every couple sees clean, so thousands of questions can be added without
+// duplicates, broken forms or texts that do not fit the screen. Questions that only mean the same
+// thing in other words are for the review to catch: no rule tells them apart reliably.
 func TestBuiltinPacks(t *testing.T) {
-	packs := loadQuestions(t.TempDir())
-	// the same question twice in one mode and tone would come up twice in an evening
-	for mode, qs := range packs {
-		seen := map[string]bool{}
+	asked := map[string]string{} // question → mode: the mix deals from all modes
+	for mode, qs := range builtin() {
+		bad := func(q question, format string, args ...any) {
+			t.Helper()
+			t.Errorf("%s/%s %q: %s", mode, q.Tone, strings.Trim(q.Q+" "+q.A+" / "+q.B, " /"), fmt.Sprintf(format, args...))
+		}
+		ids, texts := map[string]bool{}, map[string]bool{}
+		count, perTone, starts := map[string]int{}, map[string]int{}, map[string]map[string]int{}
 		for _, q := range qs {
-			if key := q.Tone + "\x00" + q.id(mode); seen[key] {
-				t.Errorf("%s/%s: duplicate question %q", mode, q.Tone, q.Q+q.A)
+			if !q.valid(mode) {
+				bad(q, "missing what the mode needs")
+			}
+			// the same question twice, also in two tones: the mixed tone deals from all of them
+			key := plain(q.Q)
+			if mode == "wolisz" {
+				ab := []string{plain(q.A), plain(q.B)}
+				slices.Sort(ab)
+				key = strings.Join(ab, " | ")
+			}
+			if id := q.id(mode); ids[id] || texts[key] {
+				bad(q, "duplicate")
 			} else {
-				seen[key] = true
+				ids[id], texts[key] = true, true
 			}
-		}
-	}
-	for _, mode := range menu["mode"] {
-		if mode.ID == "mix" || mode.ID == "rocznica" {
-			continue // draws from the other modes' packs
-		}
-		for _, tone := range menu["tone"] {
-			if tone.ID == "mieszany" {
-				continue // draws from the other tones
+			if other := asked[plain(q.Q)]; mode == "telepatia" || mode == "rysowanie" || q.Q == "" {
+				// one word to guess may also be a topic elsewhere
+			} else if other != "" && other != mode {
+				bad(q, "the same question as in %s: ask it from another side", other)
+			} else {
+				asked[plain(q.Q)] = mode
 			}
-			n := 0
-			for _, q := range packs[mode.ID] {
-				if q.Tone == tone.ID && q.valid(mode.ID) {
-					n++
+			kind := q.Tone
+			switch mode {
+			case "rozmowy":
+				kind += fmt.Sprint(" ", q.Level)
+			case "wyzwania":
+				kind += " " + q.Kind
+			}
+			count[kind]++
+			perTone[q.Tone]++
+			if w := reWord.FindAllString(foldWord(q.Q), 2); len(w) == 2 {
+				if starts[q.Tone] == nil {
+					starts[q.Tone] = map[string]int{}
+				}
+				starts[q.Tone][w[0]+" "+w[1]]++
+			}
+
+			all := append(append([]string{q.Q, q.A, q.B}, q.Options...), q.Alt...)
+			for _, s := range all {
+				if s == "" {
+					continue
+				}
+				if s != strings.TrimSpace(s) || strings.Contains(s, "  ") || strings.ContainsAny(s, "—\"") {
+					bad(q, "spaces, a long dash or straight quotes in %q", s)
+				}
+				for i, r := range []rune(s) {
+					if r == '–' && (i == 0 || i == len([]rune(s))-1 || !unicode.IsDigit([]rune(s)[i-1]) || !unicode.IsDigit([]rune(s)[i+1])) {
+						bad(q, "a dash between words in %q: only ranges like 2–3 take one", s)
+					}
+				}
+				if m := reOneGender.FindStringSubmatch(genderPairs.Replace(s)); m != nil {
+					bad(q, "%q has a form for one gender only: write łeś/aś, ł(a)byś", m[1])
+				}
+				lower := strings.ToLower(s)
+				for _, w := range reWord.FindAllStringIndex(s, -1) {
+					word := s[w[0]:w[1]]
+					if strings.Contains(lower, "partner") && partnerPronoun[strings.ToLower(word)] {
+						bad(q, "%q about the partner stays masculine when she is a woman: repeat the noun or rephrase", word)
+					}
+					if before := strings.TrimSpace(s[:w[0]]); capitalPronoun[word] && before != "" && !strings.ContainsAny(before[len(before)-1:], ".?!:") {
+						bad(q, "%q: the packs write ty, ci, twój in lower case", word)
+					}
 				}
 			}
-			if n < roundsFor["krotka"] {
-				t.Errorf("%s/%s: %d valid questions, need at least %d", mode.ID, tone.ID, n, roundsFor["krotka"])
+
+			// how each mode reads on the screen
+			ends := func(s, endings string) bool { return s != "" && strings.ContainsAny(s[len(s)-1:], endings) }
+			switch mode {
+			case "kto", "skala", "szacowanie", "rozmowy":
+				if !strings.HasSuffix(q.Q, "?") {
+					bad(q, "a question ends with a question mark")
+				}
+			case "znasz":
+				if !strings.HasSuffix(q.Q, "?") && !strings.HasSuffix(q.Q, "…") {
+					bad(q, "a question ends with a question mark, or … when the options finish it")
+				}
+			case "wyzwania":
+				if q.Kind == "wyzwanie" && !strings.HasSuffix(q.Q, ".") || q.Kind == "prawda" && !ends(q.Q, "?.") {
+					bad(q, "a dare ends with a full stop, a truth with a question mark")
+				}
+			default: // phrases, words, themes
+				if ends(q.Q, ".,;") {
+					bad(q, "a phrase takes no full stop")
+				}
 			}
-			for level := 1; mode.ID == "rozmowy" && level <= 3; level++ {
-				if !slices.ContainsFunc(packs[mode.ID], func(q question) bool { return q.Tone == tone.ID && q.Level == level }) {
-					t.Errorf("rozmowy/%s: no card on level %d", tone.ID, level)
+			for _, s := range append(append([]string{q.A, q.B}, q.Options...), q.Alt...) {
+				if ends(s, ".,;") {
+					bad(q, "an answer takes no full stop: %q", s)
+				}
+			}
+			qMax := map[string]int{"telepatia": 20, "rysowanie": 14, "blef": 70, "nigdy": 60, "tak": 60, "wyzwania": 100}[mode]
+			if qMax == 0 {
+				qMax = 90
+			}
+			if n := utf8.RuneCountInString(q.Q); n > qMax {
+				bad(q, "%d characters, at most %d fit", n, qMax)
+			}
+			abMax := map[string]int{"wolisz": 48, "skala": 16, "szacowanie": 16}[mode]
+			for _, s := range []string{q.A, q.B} {
+				if n := utf8.RuneCountInString(s); n > abMax {
+					bad(q, "%q: %d characters, at most %d fit", s, n, abMax)
+				}
+			}
+			options := map[string]bool{}
+			for _, o := range q.Options {
+				if n := utf8.RuneCountInString(o); n > 36 || options[plain(o)] {
+					bad(q, "option %q is too long (%d, at most 36) or there twice", o, n)
+				}
+				options[plain(o)] = true
+			}
+			switch {
+			case mode == "skala" && reScaleEnds.MatchString(q.Q) && (q.A == "" || q.B == ""):
+				bad(q, "needs a and b: the scale's ends are not „wcale” and „bardzo”")
+			case mode == "wolisz" && plain(q.A) == plain(q.B):
+				bad(q, "the two choices are the same")
+			case mode == "rysowanie" && strings.ContainsAny(q.Q, " "):
+				bad(q, "one word to draw: the partner types the guess")
+			}
+			for _, a := range q.Alt {
+				if n := utf8.RuneCountInString(a); n > 16 || sameWord(a, q.Q) {
+					bad(q, "alt %q is too long or the same word as the answer", a)
+				}
+			}
+		}
+
+		// one word must not be two questions: the guesses and associations are compared loosely (see sameWord)
+		if mode == "telepatia" || mode == "rysowanie" {
+			for i, x := range qs {
+				for _, y := range qs[i+1:] {
+					if slices.ContainsFunc(append([]string{x.Q}, x.Alt...), func(a string) bool {
+						return slices.ContainsFunc(append([]string{y.Q}, y.Alt...), func(b string) bool { return sameWord(a, b) })
+					}) && !lookalike[x.Q+" "+y.Q] && !lookalike[y.Q+" "+x.Q] {
+						bad(x, "the same word as %q (%s)", y.Q, y.Tone)
+					}
+				}
+			}
+		}
+		for kind, n := range count {
+			if n < packMin[mode] {
+				t.Errorf("%s/%s: %d questions, need at least %d", mode, kind, n, packMin[mode])
+			}
+		}
+		for _, tone := range []string{"lekko", "romantycznie", "pikantnie"} {
+			switch mode {
+			case "rozmowy": // the deck takes a third from each level
+				n := []int{count[tone+" 1"], count[tone+" 2"], count[tone+" 3"]}
+				if slices.Max(n)-slices.Min(n) > 2 {
+					t.Errorf("rozmowy/%s: levels %v must be even", tone, n)
+				}
+			case "wyzwania": // every round offers one truth and one dare
+				if p, d := count[tone+" prawda"], count[tone+" wyzwanie"]; max(p-d, d-p) > max(2, (p+d)/20) {
+					t.Errorf("wyzwania/%s: %d truths and %d dares must be even", tone, p, d)
+				}
+			}
+			for start, n := range starts[tone] {
+				if total := perTone[tone]; !templated[mode] && n*4 > total && total >= 20 {
+					t.Errorf("%s/%s: %d of %d start with %q, at most a quarter may", mode, tone, n, total, start)
 				}
 			}
 		}

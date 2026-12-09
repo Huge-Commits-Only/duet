@@ -342,5 +342,6 @@ func sameWord(a, b string) bool {
 	if n >= 4 {
 		tail = 2
 	}
-	return n >= 3 && len(x)-n <= tail && len(y)-n <= tail
+	// one may add an ending, both may change the last letter: "kwiat" and "kwiatek", not "święta" and "świece"
+	return n >= 3 && max(len(x), len(y))-n <= tail && min(len(x), len(y))-n <= 1
 }

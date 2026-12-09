@@ -46,6 +46,12 @@ go build -o bin/duet ./cmd/duet && ./e2e/run.sh
 BROWSER=webkit PORT=18081 ./e2e/run.sh   # Safari (WebKit), obok na innym porcie
 ```
 
+## Id pytania
+Id to pierwsze 16 znaków szesnastkowych SHA-256 z trybu i tekstów pytania połączonych bajtem zerowym. Gra trzyma po nim historię, więc po poprawce tekstu stare id trafia do `prev`:
+```bash
+printf 'wolisz\0\0Kawa\0Herbata' | sha256sum | cut -c1-16   # tryb, q, a, b
+```
+
 ## CI/CD
 | Workflow | Plik | Kiedy | Co robi |
 |---|---|---|---|
