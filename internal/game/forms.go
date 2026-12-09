@@ -30,6 +30,15 @@ var (
 		"dłoni": true, "majtki": true, "palec": true, "piosenki": true, "plecach": true, "sutki": true,
 		"szyję": true, "ud": true, "finał": true, "ucha": true, "kolanach": true, "ramiona": true,
 		"ciało": true, "ciele": true, "bieliznę": true, "włosy": true, "usta": true, "ręce": true,
+		"obok": true, "wobec": true, "z": true,
+		"dotyczy": true, "dotykasz": true, "dotykam": true, "dotykać": true, "dotknąć": true, "dotknij": true, "dotykania": true, "słuchać": true, "słuchamy": true, "rozbieranie": true, "czesanie": true, "podglądanie": true, "przyłapanie": true, "wstaniem": true,
+		"twarz": true, "oczach": true, "widok": true, "głos": true, "głosu": true, "imię": true, "imienia": true, "zapach": true, "smak": true, "oddech": true, "uśmiech": true, "łzy": true, "jęki": true, "słowa": true, "słowach": true, "gestu": true, "gestów": true,
+		"ręka": true, "ręki": true, "ręką": true, "dłoń": true, "dłonie": true, "dłonią": true, "palce": true, "palcem": true, "język": true, "językiem": true, "ust": true, "policzku": true, "szyi": true, "karku": true, "piersi": true, "sutek": true, "sutków": true, "sutkach": true,
+		"brzuchu": true, "brzucha": true, "dekolt": true, "plecy": true, "stopy": true, "uda": true, "udo": true, "tyłek": true, "tyłku": true, "pośladków": true, "łechtaczkę": true, "penis": true, "wytrysk": true, "soków": true, "skórze": true, "ciała": true, "nadgarstki": true,
+		"koszula": true, "koszulkę": true, "bielizna": true, "zdjęcie": true, "zdjęć": true, "piosenkę": true, "inicjały": true, "danie": true, "słodycze": true, "torbie": true, "ramieniu": true,
+		"rodziną": true, "rodziny": true, "rodziców": true, "znajomych": true, "dzieciństwa": true, "dzieciństwie": true, "stronach": true, "powrotu": true, "powrocie": true, "wyjeździe": true, "wejścia": true, "spóźnienia": true,
+		"miłość": true, "miłości": true, "uczuć": true, "wady": true, "stracie": true, "intuicji": true, "nastroju": true, "bałagan": true, "planów": true, "marzeniami": true, "prośby": true, "zmartwień": true, "kompleksach": true, "fantazję": true,
+		"dotykiem": true, "uległość": true, "wykonaniu": true, "wiara": true, "pomoc": true, "kariery": true, "rozkaz": true, "drobiazg": true, "obecność": true, "zazdrość": true, "obietnicę": true, "niespodzianka": true,
 	}
 )
 
