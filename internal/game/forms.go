@@ -38,7 +38,7 @@ var (
 		"koszula": true, "koszulkę": true, "bielizna": true, "zdjęcie": true, "zdjęć": true, "piosenkę": true, "inicjały": true, "danie": true, "słodycze": true, "torbie": true, "ramieniu": true,
 		"rodziną": true, "rodziny": true, "rodziców": true, "znajomych": true, "dzieciństwa": true, "dzieciństwie": true, "stronach": true, "powrotu": true, "powrocie": true, "wyjeździe": true, "wejścia": true, "spóźnienia": true,
 		"miłość": true, "miłości": true, "uczuć": true, "wady": true, "stracie": true, "intuicji": true, "nastroju": true, "bałagan": true, "planów": true, "marzeniami": true, "prośby": true, "zmartwień": true, "kompleksach": true, "fantazję": true,
-		"dotykiem": true, "uległość": true, "wykonaniu": true, "wiara": true, "pomoc": true, "kariery": true, "rozkaz": true, "drobiazg": true, "obecność": true, "zazdrość": true, "obietnicę": true, "niespodzianka": true,
+		"dotykiem": true, "uległość": true, "wykonaniu": true, "wiara": true, "pomoc": true, "kariery": true, "rozkaz": true, "drobiazg": true, "obecność": true, "zazdrość": true, "obietnicę": true, "niespodzianka": true, "uwadze": true, "pamięć": true, "podziękowania": true, "czułość": true, "pytania": true,
 	}
 )
 

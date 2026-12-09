@@ -61,7 +61,10 @@ var (
 	reWord      = regexp.MustCompile(`\p{L}+`)
 	unmark      = strings.NewReplacer("/aś", "", "(a)", "", "y/a", "y", "ym/ą", "ym", "/mogłabyś", "", "/powinnaś", "", "/powinnam", "", "/ka", "")
 	// "partner" is turned into "partnerka" for a woman; a pronoun about him would stay masculine
-	partnerPronoun = map[string]bool{"go": true, "mu": true, "niego": true, "niemu": true, "nim": true, "jego": true, "on": true}
+	partnerPronoun = map[string]bool{"go": true, "mu": true, "niego": true, "niemu": true, "nim": true, "jego": true, "jemu": true, "on": true}
+	// the partner as the subject: a past form ("żeby partner słuchał") or "który" stays masculine for a partnerka
+	rePartnerMasculine = regexp.MustCompile(`[Pp]artner(?: [^,.?!;:]*?(\p{L}+ł)(?:$|[^\p{L}(])|, któr| sam\b)`)
+	notVerb            = map[string]bool{"pół": true, "dół": true, "tytuł": true, "materiał": true, "finał": true, "stół": true}
 	// words before an accusative "partnera" ("pocałuj partnera"); a word missing here and in genitiveBefore
 	// (forms.go) would give a partnerka the wrong case
 	accusativeBefore = map[string]bool{"": true,
@@ -163,6 +166,9 @@ func TestBuiltinPacks(t *testing.T) {
 				lower := strings.ToLower(s)
 				if n := len(rePartner.FindAllString(s, -1)); n > 1 { // „całuj partnera… partnera” reads stiff
 					bad(q, "„partner” %d times: Polish leaves the repeat out („Zawiąż partnerowi oczy i całuj po całym ciele”) or rephrase", n)
+				}
+				if g := rePartnerMasculine.FindStringSubmatch(s); g != nil && !notVerb[g[1]] {
+					bad(q, "%q stays masculine for a partnerka: use the present tense or rephrase", g[0])
 				}
 				for _, g := range rePartner.FindAllStringSubmatch(s, -1) {
 					if w := strings.ToLower(g[1]); g[4] == "a" && g[2] == "" && !genitiveBefore[w] && !accusativeBefore[w] {
