@@ -26,8 +26,20 @@ func (g *Game) ActAt(step, id, act, key, value string) error {
 	if step != "" && step != g.step() {
 		return nil
 	}
+	// a phone sends a batch of the drawing again when its answer got lost; taken twice, it would
+	// draw the points twice or take back two strokes, so a batch id ("<id>|<key>") is taken once
+	batch := ""
+	if b, rest, ok := strings.Cut(key, "|"); ok && (act == "draw" || act == "clear" || act == "undo") {
+		if b == g.batch {
+			return nil
+		}
+		batch, key = b, rest
+	}
 	if err := g.do(id, act, key, value); err != nil {
 		return err
+	}
+	if batch != "" {
+		g.batch = batch
 	}
 	g.botsThink()
 	if act != "draw" && act != "clear" && act != "undo" { // strokes are not saved, and there are many of them

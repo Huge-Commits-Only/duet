@@ -77,6 +77,7 @@ type Game struct {
 	pending      *card    // "wyzwania": truth or dare not chosen yet
 	strokes      [][]int  // "rysowanie": the drawing, each stroke as x,y,x,y… on a 0-1000 square
 	ink          int      // numbers in strokes
+	batch        string   // id of the last batch of the drawing taken (see ActAt)
 	colors       []int    // "rysowanie": color of each stroke, an index into PALETTE in common.js
 	guesses      []string // "rysowanie": the latest wrong guesses
 	deadline     time.Time

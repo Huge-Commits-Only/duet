@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -304,6 +305,15 @@ func TestRysowanie(t *testing.T) {
 	if len(g.strokes) != 0 {
 		t.Fatal("clear must wipe the drawing")
 	}
+	for _, k := range []string{"b1|new", "b1|new", "b2|new", "b2|new"} { // the phone lost the answers and sends each batch again
+		g.Act("a", "draw", k, "1,1")
+	}
+	g.Act("a", "undo", "b3|", "")
+	g.Act("a", "undo", "b3|", "")
+	if fmt.Sprint(g.strokes) != "[[1 1]]" {
+		t.Fatalf("a batch sent again is taken once: %v", g.strokes)
+	}
+	g.Act("a", "clear", "", "")
 	g.Act("b", "answer", "", "na pewno nie to")
 	if g.phase != "question" || len(g.guesses) != 1 {
 		t.Fatal("a wrong guess keeps the round going")

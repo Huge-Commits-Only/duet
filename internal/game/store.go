@@ -196,5 +196,11 @@ func writeFile(path string, b []byte) error {
 	if err == nil {
 		err = os.Rename(tmp, path)
 	}
+	if err == nil { // the rename itself reaches the card only with its folder
+		if d, derr := os.Open(filepath.Dir(path)); derr == nil {
+			_ = d.Sync() // not every system can sync a folder; the file is safe either way
+			_ = d.Close()
+		}
+	}
 	return err
 }

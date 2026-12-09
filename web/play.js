@@ -173,7 +173,8 @@ async function flush() {
   try {
     while (queue.length) {
       const b = queue.shift(); // out of the queue while it travels: new points start a batch of their own
-      if (await act(b.a || 'draw', b.k, b.p.join(',')) === null) { queue.unshift(b); break; } // no connection: again on the next tick
+      b.id ||= Math.random().toString(36).slice(2, 10); // sent again with the same id: the game takes it once
+      if (await act(b.a || 'draw', b.id + '|' + b.k, b.p.join(',')) === null) { queue.unshift(b); break; } // no connection: again on the next tick
     }
   } finally {
     sending = false;
