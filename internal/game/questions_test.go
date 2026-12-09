@@ -37,8 +37,8 @@ func TestOwnPacks(t *testing.T) {
 
 // packMin is the least number of questions per mode and tone; "rozmowy" counts per level, "wyzwania" per kind.
 var packMin = map[string]int{
-	"wolisz": 300, "kto": 300, "nigdy": 300, "znasz": 50, "skala": 50, "szacowanie": 50, "telepatia": 50, "tak": 50,
-	"rozmowy": 16, "wyzwania": 25, "blef": 49, "rysowanie": 40,
+	"wolisz": 300, "kto": 300, "nigdy": 300, "znasz": 50, "skala": 50, "szacowanie": 50, "telepatia": 300, "tak": 300,
+	"rozmowy": 40, "wyzwania": 25, "blef": 49, "rysowanie": 40,
 }
 
 // withTopic lists the modes in which both answer the same question: their topic sorts the round into the couple's profile.
