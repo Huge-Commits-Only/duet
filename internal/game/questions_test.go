@@ -38,7 +38,7 @@ func TestOwnPacks(t *testing.T) {
 // packMin is the least number of questions per mode and tone; "rozmowy" counts per level, "wyzwania" per kind.
 var packMin = map[string]int{
 	"wolisz": 300, "kto": 300, "nigdy": 300, "znasz": 50, "skala": 50, "szacowanie": 50, "telepatia": 300, "tak": 300,
-	"rozmowy": 40, "wyzwania": 25, "blef": 49, "rysowanie": 40,
+	"rozmowy": 40, "wyzwania": 100, "blef": 120, "rysowanie": 120,
 }
 
 // withTopic lists the modes in which both answer the same question: their topic sorts the round into the couple's profile.
@@ -46,7 +46,7 @@ var withTopic = map[string]bool{"wolisz": true, "kto": true, "nigdy": true, "zna
 
 // templated lists the modes still allowed to start more than a quarter of a tone the same way;
 // they drop out as new questions dilute "Kto prędzej…", "Jak bardzo…", "Ile razy…" and "O tym…".
-var templated = map[string]bool{"skala": true, "szacowanie": true, "blef": true}
+var templated = map[string]bool{"skala": true, "szacowanie": true}
 
 // lookalike lists the words to draw or guess that the loose comparison takes for one word, but no drawing would
 // mix up.
