@@ -17,14 +17,14 @@
 
 ## Jak to działa
 1. Na projektorze otwierasz `https://twoja-domena/screen`; pojawia się kod QR.
-2. Oboje skanujecie kod telefonami, wpisujecie imię i wybieracie, jak się do Was zwracać („byłeś" czy „byłaś"), a telefon to zapamięta. Dołączyć może tylko ktoś, kto ma adres z kodu QR. Kto wejdzie z innego telefonu albo z gry dodanej do ekranu początkowego (ma osobną pamięć od Safari), wpisuje to samo imię i wraca na swoje miejsce w parze, także w trakcie gry.
+2. Oboje skanujecie kod telefonami, wpisujecie imię i wybieracie, jak się do Was zwracać („byłeś" czy „byłaś"), a telefon to zapamięta. Dołączyć może tylko ktoś, kto ma adres z kodu QR. Kto wejdzie z innego telefonu albo z gry dodanej do ekranu początkowego (ma osobną pamięć od Safari), wpisuje to samo imię i wraca na swoje miejsce w parze, także w trakcie gry. Najpierw zamknij grę na starym telefonie: dopóki jest połączony, nikt nie zajmie jego miejsca samym imieniem. Zgaszony telefon trzyma miejsce przez 2 minuty, a potem może je zająć ktoś nowy.
 3. Na telefonie przesuwacie karty z grami, wybieracie ton (lekko / romantycznie / pikantnie 18+ / mieszany, czyli pytania ze wszystkich tonów) i długość, a potem **Start**.
 4. Pytanie czytacie na projektorze. Telefon działa jak pad: duże przyciski mają ten sam kształt i kolor co odpowiedzi na ekranie (▲ ◆ ● ■), a pod spodem tekst odpowiedzi. Dopóki partner nie odpowie, możecie zmienić zdanie.
 5. Gdy oboje odpowiecie, telefon odlicza 3-2-1 razem z projektorem i każe podnieść wzrok: wynik jest tylko na projektorze. Przy zgodnej odpowiedzi leci konfetti.
 
 **Duet jak aplikacja:** w Safari stuknij Udostępnij i wybierz „Do ekranu początkowego”. Gra otwiera się wtedy na pełnym ekranie, bez paska Safari; telefon podpowiada to raz po dołączeniu. Na ekranie początkowym iPhone trzyma osobne dane, więc za pierwszym razem wpiszesz imię jeszcze raz.
 
-Menu na telefonie ma na wierzchu karty z grami, ton, długość, przycisk Start i pod nim karty graczy; lista wspólnych TAK, statystyki, profil pary, wyciszenie dźwięków telefonu i kopia zapasowa są pod „Więcej". Po wyniku przycisk „Dalej” odblokowuje się po 5 sekundach, żeby nikt nie przeskoczył wyniku przed przeczytaniem. Ekran projektora dopasowuje się do każdej rozdzielczości i proporcji (16:9, 16:10, 4:3), a gdy treść się nie mieści, sam ją pomniejsza.
+Menu na telefonie ma na wierzchu karty z grami, ton, długość, przycisk Start i pod nim karty graczy; lista wspólnych TAK, statystyki, profil pary, wyciszenie dźwięków telefonu i kopia zapasowa są pod „Więcej". Po wyniku przycisk „Dalej” odblokowuje się po 5 sekundach, żeby nikt nie przeskoczył wyniku przed przeczytaniem. „Wyczyść” przy rysowaniu i „Menu” po końcu gry działają dopiero po drugim stuknięciu w ciągu 3 sekund, więc przypadkowy dotyk nie kasuje rysunku ani podsumowania. Na telefonie bez https (sam adres IP) ekran może gasnąć w trakcie gry; telefon raz o tym podpowiada. Ekran projektora dopasowuje się do każdej rozdzielczości i proporcji (16:9, 16:10, 4:3), a gdy treść się nie mieści, sam ją pomniejsza.
 
 Rozmiar tekstu na projektorze zmienisz klawiszami `+` i `-` (`0` przywraca domyślny), a `m` wycisza dźwięk.
 
@@ -37,12 +37,12 @@ Przy dołączaniu każdy wybiera numer pary (partnerzy ten sam). Gdy siedzą co 
 - **Po kolei:** Wyzwania, Blef, Rysowanie. Jedna para gra, reszta patrzy na ekran; kolejka idzie wokół stołu, a gra jest odpowiednio dłuższa, żeby każdy miał tyle samo rund.
 - **Wieczór mix** miesza jedne i drugie. **Głębokie rozmowy** i **Wieczór rocznicowy** są tylko dla jednej pary.
 
-Pod przyciskiem Start w menu telefonu są karty graczy: kolor, imię, stan (w grze, brak połączenia, bot) i para. Na swojej karcie zmieniasz imię i kolor (✏️), innych graczy usuwasz (✕), gdy ktoś zajął miejsce przez pomyłkę. Tam też usuwasz bota albo dodajesz parę botów.
+Pod przyciskiem Start w menu telefonu są karty graczy: kolor, imię, stan (w grze, brak połączenia, bot) i para. Na swojej karcie zmieniasz imię i kolor (✏️), innych graczy usuwasz (✕), gdy ktoś zajął miejsce przez pomyłkę. Para 1 (gospodarze) usuwa każdego, gość tylko kogoś ze swojej pary i boty. Kto zostaje w parze, zachowuje swoją stawkę. Tam też usuwasz bota albo dodajesz parę botów.
 
 **Para 1 to domownicy.** Tylko ona widzi zapisaną listę wspólnych TAK, statystyki, profil pary i kopię zapasową, i tylko wtedy, gdy nie siedzi nikt inny. Goście wybierają pary 2–4.
 
 ## Test w pojedynkę
-Bez drugiej osoby też da się wszystko sprawdzić. Gdy siedzisz w parze sam, telefon pokazuje przycisk „Zagraj z botem". Bot zajmuje miejsce partnera i odpowiada losowo po krótkiej chwili. Z menu można jeszcze dosadzić parę botów, żeby zobaczyć ranking kilku par. Gry z botem nie liczą się do statystyk, a prawdziwy partner, który dołączy do Twojej pary, po prostu zastępuje bota.
+Bez drugiej osoby też da się wszystko sprawdzić. Gdy siedzisz w parze sam, telefon pokazuje przycisk „Zagraj z botem". Bot zajmuje miejsce partnera i odpowiada losowo po krótkiej chwili. Z menu można jeszcze dosadzić parę botów, żeby zobaczyć ranking kilku par. Gry z botem nie liczą się do statystyk i nie zużywają pytań, a prawdziwy partner, który dołączy do Twojej pary, po prostu zastępuje bota.
 
 ## Statystyki
 Każda dokończona gra trafia do historii. Przycisk „Pokaż statystyki na ekranie" w menu telefonu wyświetla na projektorze liczbę wieczorów i gier, średnią zgodność, wykres zgodności w ostatnich grach, zgodność w poszczególnych trybach, bilans zwycięstw i ostatnie wyniki.
@@ -63,6 +63,9 @@ Duet pamięta Wasze odpowiedzi, więc z czasem robi się ciekawszy:
 
 ## Stawka
 Gdy gra jedna para, w grach z punktami każde z Was może przed startem wpisać tajną stawkę: co przegrany robi dla wygranego. Ekran odsłania stawkę zwycięzcy na końcu (przy remisie obie).
+
+## Bez powtórek
+Gra pamięta, o co już pytała (`asked.json` w wolumenie). Najpierw losuje pytania, których jeszcze nie było, a zadane wracają dopiero po wyczerpaniu puli, od najdawniejszych. W Telepatii i Rysowaniu liczy się też inna forma tego samego słowa, np. „plaża” i „plaży”.
 
 ## Pytania, których nie chcecie
 Pod przyciskiem ⋯ w rogu telefonu są **Pomiń rundę**, **Zakończ grę** i **Nie pokazuj więcej**. To ostatnie: pytanie znika ze wszystkich następnych gier (zapisuje się w `banned.json` w wolumenie). Działa tylko dla pary 1, czyli domowników. Gdy w nowej wersji gry poprawimy treść pytania, jego historia i ukrycie przechodzą na nową treść.

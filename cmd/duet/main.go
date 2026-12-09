@@ -1,8 +1,9 @@
 // Command duet runs the Duet game server.
 //
 // Configuration (environment): PORT (default 8080), PUBLIC_URL (optional, the address put
-// into the QR code), DATA_DIR (default /data; where questions asked, the saved list and
-// the running game are kept).
+// into the QR code; needed to play under a domain name), DATA_DIR (default /data; where questions
+// asked, the saved list and the running game are kept), TZ (the image sets Europe/Warsaw: when an
+// evening and a month end).
 package main
 
 import (
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"time"
+	_ "time/tzdata" // the scratch image has no zone files: without these TZ is ignored and the clock runs in UTC
 
 	"duet/internal/game"
 	"duet/internal/server"
@@ -25,8 +27,13 @@ func run(args []string, getenv func(string) string) int {
 	}
 	// `duet -health` is the container health check: the image has no shell or curl to do it with.
 	if len(args) > 0 && args[0] == "-health" {
-		resp, err := http.Get("http://127.0.0.1:" + port + "/healthz")
-		if err != nil || resp.StatusCode != http.StatusOK {
+		client := http.Client{Timeout: 2 * time.Second} // Docker gives the check 3 s
+		resp, err := client.Get("http://127.0.0.1:" + port + "/healthz")
+		if err != nil {
+			return 1
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
 			return 1
 		}
 		return 0

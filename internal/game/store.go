@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -9,16 +10,17 @@ import (
 )
 
 // store is what survives between evenings, as JSON files in dir:
-// asked.json (ids of questions already asked) and yes.json (ideas both said yes to).
+// asked.json (questions already asked) and yes.json (ideas both said yes to).
 type store struct {
 	dir     string
-	asked   map[string]bool
+	asked   map[string]int // question id → when it was last asked: 1, 2, 3… the higher, the more recently
 	yes     []yesItem
-	history []record        // finished games, oldest first (history.json)
-	banned  map[string]bool // ids of questions the couple never wants to see again (banned.json)
-	rounds  []roundRec      // answered rounds of the household, oldest first, for the profile (rounds.json)
-	letters []letter        // the time capsule (letters.json)
-	meta    meta            // small flags (meta.json)
+	history []record         // finished games, oldest first (history.json)
+	banned  map[string]bool  // ids of questions the couple never wants to see again (banned.json)
+	rounds  []roundRec       // answered rounds of the household, oldest first, for the profile (rounds.json)
+	letters []letter         // the time capsule (letters.json)
+	meta    meta             // small flags (meta.json)
+	errs    map[string]error // files whose last save failed
 }
 
 // yesItem is one idea from "Wspólne TAK" on the couple's saved list.
@@ -28,21 +30,19 @@ type yesItem struct {
 }
 
 func openStore(dir string) *store {
-	s := &store{dir: dir, asked: map[string]bool{}, banned: map[string]bool{}}
+	s := &store{dir: dir, banned: map[string]bool{}, errs: map[string]error{}}
 	// So own packs can be dropped in with `docker cp` (the scratch image has no shell to mkdir).
 	if err := os.MkdirAll(filepath.Join(dir, "questions"), 0o755); err != nil {
 		log.Printf("katalog danych %s jest niedostępny: %v", dir, err)
 	}
-	var ids []string
-	s.read("asked.json", &ids)
-	for _, id := range ids {
-		s.asked[id] = true
-	}
+	var asked json.RawMessage
+	s.read("asked.json", &asked)
+	s.asked = askedFrom(asked)
 	s.read("history.json", &s.history)
 	s.read("rounds.json", &s.rounds)
 	s.read("letters.json", &s.letters)
 	s.read("meta.json", &s.meta)
-	ids = nil
+	var ids []string
 	s.read("banned.json", &ids)
 	for _, id := range ids {
 		s.banned[id] = true
@@ -59,11 +59,30 @@ func openStore(dir string) *store {
 	return s
 }
 
-func (s *store) mark(id string) { s.asked[id] = true; s.saveAsked() }
-func (s *store) forget(ids ...string) {
-	for _, id := range ids {
-		delete(s.asked, id)
+// askedFrom reads asked.json or a backup's "asked": the question ids with when each was last asked,
+// or the plain list of ids written before that, which counts as asked before anything numbered.
+func askedFrom(raw json.RawMessage) map[string]int {
+	var asked map[string]int
+	if json.Unmarshal(raw, &asked) == nil && asked != nil {
+		return asked
 	}
+	asked = map[string]int{}
+	var ids []string
+	_ = json.Unmarshal(raw, &ids) // neither: nothing was asked yet
+	for _, id := range ids {
+		asked[id] = 1
+	}
+	return asked
+}
+
+// mark notes a question as asked just now. A counter, not the time: a Pi without a clock
+// may start up in the past.
+func (s *store) mark(id string) {
+	last := 0
+	for _, n := range s.asked {
+		last = max(last, n)
+	}
+	s.asked[id] = last + 1
 	s.saveAsked()
 }
 
@@ -107,7 +126,7 @@ func (s *store) markMonth(key string) {
 	s.write("meta.json", s.meta)
 }
 
-func (s *store) saveAsked() { s.write("asked.json", sorted(s.asked)) }
+func (s *store) saveAsked() { s.write("asked.json", s.asked) }
 
 // ban drops a question from every future game.
 func (s *store) ban(id string) {
@@ -125,21 +144,63 @@ func sorted(set map[string]bool) []string {
 }
 
 func (s *store) read(name string, v any) {
-	if b, err := os.ReadFile(filepath.Join(s.dir, name)); err == nil {
-		if err := json.Unmarshal(b, v); err != nil {
-			log.Printf("uszkodzony plik %s, zaczynam od pustego: %v", name, err)
-		}
+	path := filepath.Join(s.dir, name)
+	b, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(b, v) == nil {
+		return
+	}
+	// the next save would overwrite it: the damaged file is kept aside for repair
+	bad := path + ".corrupt-" + clock().Format("20060102-150405")
+	log.Printf("uszkodzony plik %s, zaczynam od pustego, stary zostaje jako %s", name, bad)
+	if err := os.Rename(path, bad); err != nil {
+		log.Printf("nie odłożono %s: %v", name, err)
 	}
 }
 
 func (s *store) write(name string, v any) {
-	b, _ := json.Marshal(v)
-	tmp := filepath.Join(s.dir, name+".tmp")
-	err := os.WriteFile(tmp, b, 0o644)
+	b, err := json.Marshal(v)
 	if err == nil {
-		err = os.Rename(tmp, filepath.Join(s.dir, name)) // atomic: never a half-written file
+		err = writeFile(filepath.Join(s.dir, name), b)
 	}
 	if err != nil {
 		log.Printf("nie zapisano %s (gra działa dalej): %v", name, err)
+		s.errs[name] = err
+		return
 	}
+	delete(s.errs, name)
+}
+
+// failed returns one save that failed and has not succeeded since, or nil.
+func (s *store) failed() error {
+	for name, err := range s.errs {
+		return fmt.Errorf("nie zapisano %s: %w", name, err)
+	}
+	return nil
+}
+
+// writeFile replaces a file atomically, never leaving it half-written, and makes sure the data
+// reached the card: a Pi pulled from the socket keeps the last save.
+func writeFile(path string, b []byte) error {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err == nil { // the rename itself reaches the card only with its folder
+		if d, derr := os.Open(filepath.Dir(path)); derr == nil {
+			_ = d.Sync() // not every system can sync a folder; the file is safe either way
+			_ = d.Close()
+		}
+	}
+	return err
 }

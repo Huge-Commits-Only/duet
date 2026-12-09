@@ -2,8 +2,12 @@
 const $ = id => document.getElementById(id);
 
 // h('div', {className: 'x'}, child, ...) -> element; null/false children are skipped.
+// ariaLabel, ariaPressed… and role become attributes: browsers before 2023 have no such properties.
 function h(tag, props, ...kids) {
-  const el = Object.assign(document.createElement(tag), props);
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'role' || k.startsWith('aria')) { if (v != null) el.setAttribute(k === 'role' ? k : 'aria-' + k.slice(4).toLowerCase(), v); } else el[k] = v;
+  }
   el.append(...kids.flat(Infinity).filter(k => k != null && k !== false));
   return el;
 }
@@ -51,6 +55,10 @@ const guesser = s => s.subject >= 0 ? s.players[1 - s.subject] : null;
 
 // s.mode is the mode of the current round; s.cfg.mode is the chosen game (they differ in "mix").
 const cardMode = s => s.cfg.mode === 'tak' || s.cfg.mode === 'rozmowy'; // cards instead of rounds
+const roundText = s => `${cardMode(s) ? 'Karta' : 'Runda'} ${s.round} z ${s.rounds}`;
+
+// whose turn it is in dares, bluffs and drawings: their name, big and in their color
+const spot = (label, p) => h('div', { className: 'spot', style: '--c:' + p.color }, h('small', {}, label), h('b', {}, p.name));
 // a question asked again: when it was before and, in the reveal, what each of the two said then
 const againLine = s => s.before && h('p', { className: 'again' }, s.before.said.some(Boolean)
   ? [`🔁 ${s.before.when[0].toUpperCase()}${s.before.when.slice(1)}: `, s.players.map((p, i) => s.before.said[i] && [i > 0 && ' · ', h('b', { style: 'color:' + p.color }, p.name), ': ' + s.before.said[i]])]
@@ -143,8 +151,9 @@ function clock(s) {
 setInterval(() => { if ($('timer')) $('timer').textContent = secs(); }, 250);
 
 // The ends of a scale: 0-100 with words ("skala"), or 0 to the question's own max ("szacowanie").
-const ends = q => q.max ? [`0${q.options[0] ? ' · ' + q.options[0] : ''}`, `${q.options[1] ? q.options[1] + ' · ' : ''}${q.max}`]
-  : ['0 · ' + q.options[0], q.options[1] + ' · 100'];
+// the number keeps to the next word (no-break spaces), so a wrapped label never leaves it alone on a line
+const ends = q => q.max ? [`0${q.options[0] ? '\u00a0·\u00a0' + q.options[0] : ''}`, `${q.options[1] ? q.options[1] + '\u00a0·\u00a0' : ''}${q.max}`]
+  : ['0\u00a0·\u00a0' + q.options[0], q.options[1] + '\u00a0·\u00a0100'];
 
 // Drawings are strokes of x,y,x,y… on a 1000x1000 canvas, on the phone and on the projector alike.
 // Pen colors; a stroke carries its index. As many as drawColors in modes.go.

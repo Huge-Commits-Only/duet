@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"slices"
 
 	"duet/internal/game"
 	"duet/web"
@@ -19,6 +22,32 @@ import (
 
 // app adds the HTTP handlers to a game.
 type app struct{ *game.Game }
+
+// bodyTime is how long a phone may take to send what it taps; a stalled upload must not hold a connection.
+var bodyTime = 30 * time.Second
+
+// maxStreams caps the open event streams: each holds a connection and a goroutine for the whole evening,
+// and a projector with a few phones needs a handful.
+const maxStreams = 32
+
+// homeSuffixes end the names a home network gives its machines; nobody can register one on the internet.
+var homeSuffixes = []string{".local", ".lan", ".home.arpa", ".internal", ".home", ".localdomain"}
+
+// knownHost tells whether a request is addressed to the game itself: by an IP address, a home network
+// name or the PUBLIC_URL domain. A web page on any other domain may point its name at this server
+// (DNS rebinding) and play along with the join code from /events, so every other name is turned away.
+func knownHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if u, err := url.Parse(os.Getenv("PUBLIC_URL")); err == nil && u.Hostname() != "" && strings.EqualFold(u.Hostname(), host) {
+		return true
+	}
+	return net.ParseIP(host) != nil || !strings.Contains(host, ".") ||
+		slices.ContainsFunc(homeSuffixes, func(s string) bool { return strings.HasSuffix(host, s) })
+}
 
 func (g app) handleEvents(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
@@ -33,17 +62,20 @@ func (g app) handleEvents(w http.ResponseWriter, r *http.Request) {
 	defer g.Unsubscribe(ch)
 	ping := time.NewTicker(25 * time.Second) // keeps the proxy from timing out an idle stream
 	defer ping.Stop()
+	rc := http.NewResponseController(w)
 	for {
-		var err error
+		var msg []byte
 		select {
 		case b := <-ch:
-			_, err = fmt.Fprintf(w, "data: %s\n\n", b)
+			msg = fmt.Appendf(nil, "data: %s\n\n", b)
 		case <-ping.C:
-			_, err = io.WriteString(w, ": ping\n\n")
+			msg = []byte(": ping\n\n")
 		case <-r.Context().Done():
 			return
 		}
-		if err != nil {
+		// a phone that stopped reading frees its stream instead of blocking it for good
+		_ = rc.SetWriteDeadline(time.Now().Add(bodyTime))
+		if _, err := w.Write(msg); err != nil {
 			return // client went away
 		}
 		fl.Flush()
@@ -51,6 +83,7 @@ func (g app) handleEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (g app) handleJoin(w http.ResponseWriter, r *http.Request) {
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyTime))
 	var in struct {
 		ID, Name, Color, Form, Key string
 		Pair                       int
@@ -64,7 +97,7 @@ func (g app) handleJoin(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case game.ErrKey:
 		http.Error(w, err.Error(), http.StatusForbidden)
-	case game.ErrFull, game.ErrColor:
+	case game.ErrFull, game.ErrColor, game.ErrTaken:
 		http.Error(w, err.Error(), http.StatusConflict)
 	default:
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -72,6 +105,7 @@ func (g app) handleJoin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (g app) handleAct(w http.ResponseWriter, r *http.Request) {
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyTime))
 	var in struct{ ID, Act, Key, Value, Step string }
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
 		http.Error(w, game.ErrBad.Error(), http.StatusBadRequest)
@@ -98,6 +132,7 @@ func (g app) handleBackup(w http.ResponseWriter, r *http.Request) {
 
 // handleRestore replaces the saved data with an uploaded backup file.
 func (g app) handleRestore(w http.ResponseWriter, r *http.Request) {
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyTime))
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 5<<20))
 	if err == nil {
 		err = g.Restore(r.URL.Query().Get("id"), data)
@@ -148,19 +183,38 @@ func Handler(gm *game.Game) http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(web.FS)))
 	mux.HandleFunc("GET /qr.png", g.handleQR)
 	mux.HandleFunc("GET /link", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, g.joinURL(r)) })
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
-	mux.HandleFunc("GET /events", g.handleEvents)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		if err := g.Healthy(); err != nil { // the data volume is full or read-only: the evening is not being saved
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = io.WriteString(w, "ok")
+	})
+	streams := make(chan struct{}, maxStreams)
+	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case streams <- struct{}{}:
+			defer func() { <-streams }()
+			g.handleEvents(w, r)
+		default:
+			http.Error(w, "za dużo otwartych ekranów", http.StatusServiceUnavailable)
+		}
+	})
 	mux.HandleFunc("POST /api/join", g.handleJoin)
 	mux.HandleFunc("POST /api/act", g.handleAct)
 	mux.HandleFunc("GET /api/backup", g.handleBackup)
 	mux.HandleFunc("POST /api/restore", g.handleRestore)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !knownHost(r.Host) {
+			http.Error(w, "Duet nie zna adresu "+r.Host+": ustaw PUBLIC_URL na adres, pod którym otwierasz grę", http.StatusMisdirectedRequest)
+			return
+		}
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer") // the join code is in the /play address
 		h.Set("X-Frame-Options", "DENY")
-		// shortcut: inline scripts and styles stay allowed; dropping 'unsafe-inline' means moving them into files
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:")
+		// scripts only from files of the game; styles stay inline: the pages set colors per player in style=""
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		mux.ServeHTTP(w, r)
 	})
 }

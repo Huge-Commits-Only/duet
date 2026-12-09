@@ -32,3 +32,15 @@ func TestRun(t *testing.T) {
 		t.Fatal("a second server on a taken port must fail")
 	}
 }
+
+// An evening that goes past midnight in Warsaw counts to the new day and month, also in the
+// scratch image, which has no zone files of its own (see the time/tzdata import).
+func TestPolishTime(t *testing.T) {
+	warsaw, err := time.LoadLocation("Europe/Warsaw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Date(2026, 2, 28, 23, 30, 0, 0, time.UTC).In(warsaw); d.Day() != 1 || d.Month() != time.March || d.Hour() != 0 {
+		t.Errorf("23:30 UTC on 28 February is %v in Warsaw", d)
+	}
+}

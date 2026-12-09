@@ -115,8 +115,10 @@ func (g *Game) load() {
 			playing = append(playing, g.pairs[i])
 		}
 	}
+	// a hand-edited or damaged file must not bring in a card the rules cannot handle (a "szacowanie" with max 0 divides by it)
+	broken := !s.Cur.valid(s.Mode) || slices.ContainsFunc(s.Deck, func(c savedCard) bool { return !c.Q.valid(c.Mode) })
 	if s.Phase == "" || s.Phase == "lobby" || len(playing) == 0 || len(playing) != len(s.Playing) ||
-		s.Round < 1 || s.Round > len(s.Deck) || s.Rounds != len(s.Deck) {
+		s.Round < 1 || s.Round > len(s.Deck) || s.Rounds != len(s.Deck) || broken {
 		g.showList = s.Phase == "lobby" && s.ShowList
 		g.showStats = s.Phase == "lobby" && s.ShowStats
 		g.showProfile = s.Phase == "lobby" && s.ShowProfile

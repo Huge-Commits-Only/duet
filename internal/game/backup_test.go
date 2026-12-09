@@ -1,6 +1,8 @@
 package game
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -39,5 +41,30 @@ func TestGuestsCannotTouchHouseholdData(t *testing.T) {
 	}
 	if strings.Contains(string(g.view("")), "Kolacja") {
 		t.Error("the list stays on the projector for a guest")
+	}
+}
+
+// A restore keeps what it replaced in restore-prev.json, and refuses a file the menu could not show.
+func TestRestoreKeepsThePrevious(t *testing.T) {
+	g := New(t.TempDir())
+	g.store.addYes("Kolacja przy świecach")
+	g.Subscribe("a")
+	g.join("a", "Natalia", "#ff0000")
+	for _, bad := range []string{
+		`{"version":2,"asked":[],"yes":[],"history":[]}`,
+		`{"asked":[],"yes":[],"history":[{"rounds":8,"pairs":[{"names":["Natalia"]}]}]}`,
+		`{"asked":[],"yes":[],"history":[],"rounds":[{"wasSaid":["a","b"]}]}`,
+		`{"asked":[],"yes":[{"text":""}],"history":[]}`,
+	} {
+		if g.Restore("a", []byte(bad)) == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	if err := g.Restore("a", []byte(`{"version":1,"asked":[],"yes":[],"history":[]}`)); err != nil || len(g.store.yes) != 0 {
+		t.Fatalf("restore: %v", err)
+	}
+	prev, err := os.ReadFile(filepath.Join(g.store.dir, "restore-prev.json"))
+	if err != nil || g.Restore("a", prev) != nil || len(g.store.yes) != 1 {
+		t.Fatalf("the replaced data must come back from restore-prev.json: %v", err)
 	}
 }

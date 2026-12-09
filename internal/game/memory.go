@@ -339,12 +339,15 @@ func (s *store) migrate(all map[string][]question) {
 	}
 	moved := 0
 	for old, id := range renamed {
-		for _, set := range []map[string]bool{s.asked, s.banned} {
-			if set[old] {
-				delete(set, old)
-				set[id] = true
-				moved++
-			}
+		if n := s.asked[old]; n > 0 {
+			delete(s.asked, old)
+			s.asked[id] = max(s.asked[id], n)
+			moved++
+		}
+		if s.banned[old] {
+			delete(s.banned, old)
+			s.banned[id] = true
+			moved++
 		}
 	}
 	for i := range s.rounds {

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -53,7 +54,9 @@ type pair struct {
 type Game struct {
 	mu    sync.Mutex
 	conns map[string]int         // open event streams per player id
+	gone  map[string]time.Time   // when a seated phone's last stream closed: its seat waits seatHold for it
 	subs  map[chan []byte]string // stream -> viewer id ("" = screen)
+	memo  map[string]any         // during a broadcast: parts of the view that are the same for every phone
 	store *store
 	key   string // join code: phones need it (from the QR link) to take a seat
 
@@ -74,6 +77,7 @@ type Game struct {
 	pending      *card    // "wyzwania": truth or dare not chosen yet
 	strokes      [][]int  // "rysowanie": the drawing, each stroke as x,y,x,y… on a 0-1000 square
 	ink          int      // numbers in strokes
+	batch        string   // id of the last batch of the drawing taken (see ActAt)
 	colors       []int    // "rysowanie": color of each stroke, an index into PALETTE in common.js
 	guesses      []string // "rysowanie": the latest wrong guesses
 	deadline     time.Time
@@ -94,7 +98,7 @@ type Game struct {
 
 func New(dataDir string) *Game {
 	g := &Game{
-		conns: map[string]int{}, subs: map[chan []byte]string{}, store: openStore(dataDir), botStage: map[string]string{},
+		conns: map[string]int{}, gone: map[string]time.Time{}, subs: map[chan []byte]string{}, store: openStore(dataDir), botStage: map[string]string{},
 		phase: "lobby", cfg: map[string]string{"mode": "mix", "tone": "lekko", "length": "krotka"},
 	}
 	for i := range g.pairs {
@@ -103,6 +107,11 @@ func New(dataDir string) *Game {
 	g.pair = g.pairs[0]
 	g.store.migrate(loadQuestions(dataDir))
 	g.load()
+	for _, p := range g.pairs { // after a restart every phone gets the time to come back
+		for _, pl := range p.players {
+			g.gone[pl.ID] = clock()
+		}
+	}
 	return g
 }
 
@@ -110,6 +119,7 @@ var (
 	ErrBad         = errors.New("niepoprawne dane")
 	ErrFull        = errors.New("ta para jest już w komplecie")
 	ErrColor       = errors.New("ten kolor ma już ktoś inny, wybierz inny")
+	ErrTaken       = errors.New("to imię gra już na innym telefonie: zamknij tam grę albo poczekaj, aż się rozłączy")
 	ErrKey         = errors.New("zeskanuj kod QR z ekranu, żeby dołączyć")
 	errNoQuestions = errors.New("brak pytań dla tego trybu i tonu")
 	errAlone       = errors.New("ktoś czeka jeszcze na swoją drugą połowę")
@@ -117,8 +127,19 @@ var (
 	colorRe        = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 )
 
+// seatHold is how long the seat of a phone that went away (screen off, lost Wi-Fi) is kept for it.
+const seatHold = 2 * time.Minute
+
 // Key is the join code phones need to take a seat; it goes into the QR link.
 func (g *Game) Key() string { return g.key }
+
+// Healthy returns the last save that failed and has not succeeded since, or nil: the health check
+// turns red and the projector says so before the evening is lost.
+func (g *Game) Healthy() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.store.failed()
+}
 
 // find returns the couple a phone belongs to and its seat there, or nil.
 func (g *Game) find(id string) (*pair, int) {
@@ -241,9 +262,10 @@ type snapshot struct {
 	Matches    int               `json:"matches"`
 	Mode       string            `json:"mode"` // mode of the current round
 	Rule       string            `json:"rule,omitempty"`
-	Key        string            `json:"key,omitempty"` // join code, only for the projector
-	Scored     bool              `json:"scored"`        // this game gives individual points and rewards
-	Subject    int               `json:"subject"`       // seat the question is about, -1 = both
+	Key        string            `json:"key,omitempty"`     // join code, only for the projector
+	Unsaved    bool              `json:"unsaved,omitempty"` // the projector: a save failed (full or read-only card)
+	Scored     bool              `json:"scored"`            // this game gives individual points and rewards
+	Subject    int               `json:"subject"`           // seat the question is about, -1 = both
 	Points     [2]int            `json:"points"`
 	Gain       int               `json:"gain"`
 	Hit        bool              `json:"hit"`
@@ -306,7 +328,7 @@ func (g *Game) view(id string) []byte {
 		}
 	}
 	if id == "" {
-		v.Key = g.key
+		v.Key, v.Unsaved = g.key, g.store.failed() != nil
 	}
 	if id == "" && g.mode == "rysowanie" && (g.phase == "question" || g.phase == "reveal") {
 		v.Strokes, v.Colors = g.strokes, g.colors
@@ -385,16 +407,16 @@ func (g *Game) phaseView(v *snapshot, p *pair, me int, own bool) {
 			v.List = g.store.yes
 		}
 		if g.showStats && g.home() {
-			v.Stats = g.store.stats()
+			v.Stats = shared(g, "stats", g.store.stats)
 		}
 		if g.showProfile && g.home() {
-			v.Profile = g.store.profile(clock())
+			v.Profile = shared(g, "profile", func() *profile { return g.store.profile(clock()) })
 		}
 		if g.home() {
 			v.LettersDue = len(g.store.due())
 			if g.showLetters {
 				v.Letters = viewLetters(g.shownLetters)
-			} else if m := g.store.month(); m != nil && m.Key != g.store.meta.MonthShown && !g.showList && !g.showStats && !g.showProfile {
+			} else if m := shared(g, "month", g.store.month); m != nil && m.Key != g.store.meta.MonthShown && !g.showList && !g.showStats && !g.showProfile {
 				v.Month = m
 			}
 		}
@@ -446,6 +468,8 @@ func rewards(p *pair) (*int, *[2]string) {
 
 // broadcast sends everyone a fresh snapshot. Caller holds mu.
 func (g *Game) broadcast() {
+	g.memo = map[string]any{}
+	defer func() { g.memo = nil }()
 	for ch, id := range g.subs {
 		select { // snapshots are complete, so a stale unread one can be dropped
 		case <-ch:
@@ -455,6 +479,25 @@ func (g *Game) broadcast() {
 	}
 }
 
+// shared works out a part of the view once per broadcast: the couple's profile and statistics
+// are the same for every phone, and adding up the whole history for each one shows on a Pi.
+func shared[T any](g *Game, key string, f func() T) T {
+	if v, ok := g.memo[key].(T); ok {
+		return v
+	}
+	v := f()
+	if g.memo != nil {
+		g.memo[key] = v
+	}
+	return v
+}
+
+// leave takes the player in seat i out of the couple; the partner keeps their secret stake.
+func (p *pair) leave(i int) {
+	p.players = slices.Delete(p.players, i, i+1)
+	p.stakes = [2]string{p.stakes[1-i]}
+}
+
 func (g *Game) join(id, name, color string) error { return g.JoinAs(id, name, color, "", g.key, 0) }
 
 // JoinAs seats a phone in couple number n (0-based). A phone that is not seated yet
@@ -462,7 +505,7 @@ func (g *Game) join(id, name, color string) error { return g.JoinAs(id, name, co
 // game is on; in the lobby it may move to another couple.
 func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 	name = strings.TrimSpace(name)
-	if id == "" || len(id) > 64 || name == "" || utf8.RuneCountInString(name) > 20 || !colorRe.MatchString(color) ||
+	if id == "" || len(id) > 64 || name == "" || utf8.RuneCountInString(name) > 20 || strings.ContainsFunc(name, unicode.IsControl) || !colorRe.MatchString(color) ||
 		form != "" && form != "m" && form != "f" || n < 0 || n >= maxPairs {
 		return ErrBad
 	}
@@ -474,10 +517,14 @@ func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 	}
 	target := g.pairs[n]
 	// The same person on a new phone, or in the home-screen app (its storage is separate from Safari's):
-	// they take back their own seat in the couple instead of finding it "full".
+	// they take back their own seat in the couple instead of finding it "full". Only from a phone that is
+	// gone: a guest who reads a name off the projector must not take over a seat, and with it the backup.
 	same := -1
 	if old == nil {
 		same = slices.IndexFunc(target.players, func(pl *player) bool { return !pl.Bot && strings.EqualFold(pl.Name, name) })
+		if same >= 0 && g.conns[target.players[same].ID] > 0 {
+			return ErrTaken
+		}
 	}
 	for _, p := range g.pairs {
 		for i, pl := range p.players {
@@ -497,8 +544,10 @@ func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 	} else {
 		slot := -1
 		for i, pl := range target.players {
-			if g.conns[pl.ID] == 0 { // also a bot: a real partner simply takes its place
-				slot = i // a phone that went away frees its seat when the couple is complete
+			// a phone that went away a while ago frees its seat when the couple is complete;
+			// a bot at once: a real partner simply takes its place
+			if g.conns[pl.ID] == 0 && (pl.Bot || clock().Sub(g.gone[pl.ID]) >= seatHold) {
+				slot = i
 				break
 			}
 		}
@@ -512,8 +561,7 @@ func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 			return ErrFull
 		}
 		if old != nil { // moved over from another couple
-			old.players = slices.Delete(old.players, at, at+1)
-			old.stakes = [2]string{}
+			old.leave(at)
 		}
 	}
 	g.lead()
@@ -529,6 +577,7 @@ func (g *Game) Subscribe(id string) chan []byte {
 	g.subs[ch] = id
 	if id != "" {
 		g.conns[id]++
+		delete(g.gone, id)
 	}
 	g.broadcast()
 	return ch
@@ -540,6 +589,7 @@ func (g *Game) Unsubscribe(ch chan []byte) {
 	if id := g.subs[ch]; id != "" {
 		if g.conns[id]--; g.conns[id] <= 0 {
 			delete(g.conns, id)
+			g.gone[id] = clock()
 		}
 	}
 	delete(g.subs, ch)

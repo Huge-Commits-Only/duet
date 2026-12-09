@@ -70,7 +70,8 @@ Przywrócenie: `docker compose stop duet`, potem `docker run --rm -v duet_duet-d
 | Zmienna | Domyślnie | Opis |
 |---|---|---|
 | `PORT` | `8080` | Port serwera w kontenerze |
-| `PUBLIC_URL` | *(brak)* | Adres wpisywany w kod QR. Ustaw tylko wtedy, gdy QR pokazuje zły adres; normalnie gra bierze go z adresu, pod którym otwarto ekran |
+| `PUBLIC_URL` | *(brak)* | Adres gry, np. `https://duet.twoja-domena.duckdns.org`. **Wymagany, gdy grasz pod domeną** (np. przez Nginx Proxy Manager): gra odpowiada tylko pod adresem IP, nazwą z sieci domowej (`raspberrypi`, `*.local`, `*.lan`, `*.home`) i tym adresem. Inne nazwy dostają błąd 421, żeby obca strona nie mogła podszyć się pod grę. Trafia też do kodu QR |
+| `TZ` | `Europe/Warsaw` | Strefa czasowa: kiedy kończy się wieczór i miesiąc (podsumowanie miesiąca, rocznica, kapsuła czasu) |
 
 Dane (lista zadanych pytań, Wasza lista wspólnych TAK, historia gier, własne paczki pytań, stan trwającej gry) leżą w wolumenie `duet-data` pod `/data`. Restart kontenera nie przerywa gry, bo telefony same do niej wracają.
 
@@ -78,5 +79,6 @@ Dane (lista zadanych pytań, Wasza lista wspólnych TAK, historia gier, własne 
 1. **Hosts → Proxy Hosts → Add Proxy Host**.
 2. *Domain Names*: np. `duet.twoja-domena.duckdns.org`, *Scheme*: `http`, *Forward Hostname / IP*: adres Raspberry Pi, *Forward Port*: `8080`.
 3. Zakładka **SSL**: wybierz certyfikat i włącz *Force SSL*.
+4. W `docker-compose.yml` ustaw `PUBLIC_URL` na ten adres (np. `https://duet.twoja-domena.duckdns.org`) i uruchom `docker compose up -d`. Bez tego gra pod domeną odpowie błędem 421.
 
 Nic więcej nie trzeba ustawiać: gra sama wyłącza buforowanie dla połączenia na żywo. HTTPS jest potrzebny, żeby telefon nie wygaszał ekranu w trakcie gry. To samo dotyczy projektora: otwieraj go przez domenę (`https://…/screen`), nie przez `http://ip:8080`, bo inaczej komputer przy projektorze może wygasić ekran np. w trakcie Głębokich rozmów. Gdyby i tak gasł, wyłącz wygaszanie ekranu w systemie tego komputera.

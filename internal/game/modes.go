@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type opt struct {
@@ -253,7 +254,7 @@ func (g *Game) score(p *pair) {
 		}
 		p.gain = 1
 	case "telepatia":
-		p.hit = foldWord(p.texts[0]) == foldWord(p.texts[1])
+		p.hit = sameWord(p.texts[0], p.texts[1])
 		return
 	case "tak":
 		if p.hit = a == 0 && b == 0; p.hit { // option 0 is "Tak"
@@ -321,7 +322,26 @@ func (g *Game) detail(p *pair) string {
 
 var diacritics = strings.NewReplacer("ą", "a", "ć", "c", "ę", "e", "ł", "l", "ń", "n", "ó", "o", "ś", "s", "ź", "z", "ż", "z")
 
-// foldWord makes "Plaża " and "plaza" the same answer.
+// foldWord makes "Plaża! " and "plaza" the same answer.
 func foldWord(s string) string {
-	return diacritics.Replace(strings.ToLower(strings.TrimSpace(s)))
+	return diacritics.Replace(strings.ToLower(strings.TrimFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) })))
+}
+
+// sameWord reports whether two typed answers are one word, also in another form: "plaża" and "plaży",
+// "kot" and "kota", but not "kot" and "kotlet". A short common start allows one letter of ending, a longer one two.
+func sameWord(a, b string) bool {
+	x, y := []rune(foldWord(a)), []rune(foldWord(b))
+	n := 0
+	for n < len(x) && n < len(y) && x[n] == y[n] {
+		n++
+	}
+	if n == len(x) && n == len(y) {
+		return n > 0 // "?" and "!" are not one word
+	}
+	tail := 1
+	if n >= 4 {
+		tail = 2
+	}
+	// one may add an ending, both may change the last letter: "kwiat" and "kwiatek", not "święta" and "świece"
+	return n >= 3 && max(len(x), len(y))-n <= tail && min(len(x), len(y))-n <= 1
 }

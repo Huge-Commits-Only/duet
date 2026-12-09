@@ -1,11 +1,16 @@
 package server
 
 import (
+	"bufio"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"duet/internal/game"
 )
@@ -56,12 +61,19 @@ func TestAPI(t *testing.T) {
 	if h.Get("Location") != "/screen" {
 		t.Errorf("redirect to %q", h.Get("Location"))
 	}
-	for _, path := range []string{"/screen", "/play", "/static/style.css", "/static/common.js", "/static/icon-180.png", "/static/manifest.json", "/healthz"} {
+	for _, path := range []string{"/screen", "/play", "/static/style.css", "/static/common.js", "/static/play.js", "/static/screen.js", "/static/icon-180.png", "/static/manifest.json", "/healthz"} {
 		code, _, _ := do("GET", path, "")
 		expect(path, code, http.StatusOK)
 	}
 	if _, _, h := do("GET", "/play", ""); h.Get("X-Frame-Options") != "DENY" || h.Get("Referrer-Policy") != "no-referrer" || !strings.Contains(h.Get("Content-Security-Policy"), "default-src 'self'") {
 		t.Errorf("security headers missing: %v", h)
+	}
+	// no inline script may run: the pages load theirs from files
+	for _, page := range []string{"/play", "/screen"} {
+		_, body, h := do("GET", page, "")
+		if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self';") || !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(body, "<script>") {
+			t.Errorf("%s: inline scripts allowed or present: %s", page, csp)
+		}
 	}
 	code, _, h = do("GET", "/qr.png", "")
 	expect("qr", code, http.StatusOK)
@@ -122,4 +134,94 @@ func TestAPI(t *testing.T) {
 	expect("restore", code, http.StatusNoContent)
 	code, _, _ = do("POST", "/api/restore?id=a", `{"unrelated":true}`)
 	expect("restore of a foreign file", code, http.StatusBadRequest)
+}
+
+func TestKnownHost(t *testing.T) {
+	t.Setenv("PUBLIC_URL", "https://Duet.Example.duckdns.org/")
+	for host, want := range map[string]bool{
+		"192.168.1.10:8080": true, "[::1]:8080": true, "localhost:8080": true, "raspberrypi": true, "duet.local": true,
+		"pi.lan:8080": true, "duet.home.arpa": true, "box.internal": true, "pi.home": true, "pi.localdomain:8080": true, "duet.example.duckdns.org": true, "duet.example.duckdns.org.": true,
+		"evil.example": false, "evil.example:8080": false, "duet.example.duckdns.org.evil.example": false, "local.evil.example": false, "home.evil.example": false,
+	} {
+		if knownHost(host) != want {
+			t.Errorf("knownHost(%q) = %v", host, !want)
+		}
+	}
+}
+
+// A page on a foreign domain pointed at the game (DNS rebinding) gets nothing, not even the join code.
+func TestForeignHost(t *testing.T) {
+	srv := httptest.NewServer(Handler(game.New(t.TempDir())))
+	defer srv.Close()
+	for _, path := range []string{"/screen", "/link", "/events", "/healthz"} {
+		req, _ := http.NewRequest("GET", srv.URL+path, nil)
+		req.Host = "evil.example:8080"
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusMisdirectedRequest {
+			t.Errorf("%s: status %d", path, resp.StatusCode)
+		}
+	}
+}
+
+// Streams are capped, a body that never arrives frees its connection, and a failed save turns the health check red.
+func TestLimitsAndHealth(t *testing.T) {
+	defer func(was time.Duration) { bodyTime = was }(bodyTime) // runs last, once the server has stopped
+	bodyTime = 100 * time.Millisecond
+	dir := t.TempDir()
+	g := game.New(dir)
+	srv := httptest.NewServer(Handler(g))
+	defer srv.Close()
+
+	var open []io.Closer
+	defer func() {
+		for _, c := range open {
+			c.Close()
+		}
+	}()
+	for i := 0; i <= maxStreams; i++ {
+		resp, err := http.Get(srv.URL + "/events")
+		if err != nil {
+			t.Fatal(err)
+		}
+		open = append(open, resp.Body)
+		if want := map[bool]int{true: http.StatusServiceUnavailable, false: http.StatusOK}[i == maxStreams]; resp.StatusCode != want {
+			t.Fatalf("stream %d: status %d, want %d", i+1, resp.StatusCode, want)
+		}
+	}
+
+	stalled, _ := io.Pipe() // sends nothing, ever
+	start := time.Now()
+	resp, err := http.Post(srv.URL+"/api/act", "application/json", stalled)
+	if err != nil || resp.StatusCode != http.StatusBadRequest || time.Since(start) > 5*time.Second {
+		t.Fatalf("a stalled body must be cut off: %v %v", err, resp)
+	}
+	resp.Body.Close()
+
+	if err := os.Mkdir(filepath.Join(dir, "game.json.tmp"), 0o755); err != nil { // the next save fails
+		t.Fatal(err)
+	}
+	g.Subscribe("a")
+	if err := g.JoinAs("a", "Natalia", "#ff00aa", "", g.Key(), 0); err != nil {
+		t.Fatal(err)
+	}
+	resp, err = http.Get(srv.URL + "/healthz")
+	if err != nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("health with a failed save: %v %v", err, resp)
+	}
+	resp.Body.Close()
+
+	// the body time limit never cuts a stream: the first one still gets the news, long after it
+	stop := time.AfterFunc(5*time.Second, func() { open[0].Close() })
+	defer stop.Stop()
+	sc := bufio.NewScanner(open[0].(io.Reader))
+	sc.Buffer(nil, 1<<20)
+	for sc.Scan() && !strings.Contains(sc.Text(), "Natalia") {
+	}
+	if !strings.Contains(sc.Text(), "Natalia") {
+		t.Fatalf("the stream missed the update: %v", sc.Err())
+	}
 }

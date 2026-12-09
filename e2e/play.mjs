@@ -28,6 +28,11 @@ const more = async page => {
   const box = page.locator('details');
   if (!(await box.evaluate(d => d.open))) await box.locator('summary').click();
 };
+// Leaving the end screen takes a second tap, so a slip on the sofa does not end the evening's summary.
+const toMenu = async page => {
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Na pewno? Stuknij jeszcze raz' }).click();
+};
 // Skip, ban and quit live behind ⋯ in the corner of the phone.
 const action = async (page, name) => {
   await page.getByRole('button', { name: 'Więcej akcji' }).click();
@@ -147,6 +152,11 @@ async function step() {
       check(box.y + box.height <= p.viewportSize().height && undo.y + undo.height <= p.viewportSize().height,
         `the drawing pad and its buttons must fit on a ${p.viewportSize().width}x${p.viewportSize().height} screen`);
       await p.getByRole('button', { name: 'Cofnij kreskę' }).click();
+      // the projector keeps the black stroke and drops the red one, even when Cofnij came before the last points went out
+      // (9x9 pixels around a point of each line; nothing painted there is transparent)
+      await screen.waitForFunction(() => document.querySelector('canvas.pad').getContext('2d').getImageData(296, 296, 9, 9).data.every((v, i) => i % 4 !== 3 || v === 0));
+      check(await screen.locator('canvas.pad').evaluate(c => { const d = c.getContext('2d').getImageData(196, 596, 9, 9).data; return d.some((v, i) => i % 4 === 3 && v > 200 && d[i - 3] < 60 && d[i - 2] < 60 && d[i - 1] < 60); }),
+        'after Cofnij the projector must still show the first stroke');
       await other.fill('#word', 'na pewno nie to');
       await other.getByRole('button', { name: 'Wyślij' }).click();
       await screen.getByText('na pewno nie to').waitFor();
@@ -214,7 +224,7 @@ async function play(label, expectAtEnd, atEnd) {
   check(expectAtEnd.test(end), `${label}: unexpected final screen: ${end}`);
   console.log(`✔ ${label}: ${end}`);
   if (atEnd) await atEnd();
-  await a.getByRole('button', { name: 'Menu' }).click();
+  await toMenu(a);
   await b.getByRole('button', { name: 'Start' }).waitFor();
 }
 
@@ -393,7 +403,7 @@ await shot('final-phone', c);
 console.log(`✔ dwie pary: ${final}`);
 
 // ---- couples take turns: a drawing goes round the table ----
-await d.getByRole('button', { name: 'Menu' }).click();
+await toMenu(d);
 await c.getByRole('button', { name: 'Start' }).waitFor();
 await c.locator('.picker button', { hasText: 'Rysowanie' }).click();
 await c.locator('.picker button[aria-pressed="true"]', { hasText: 'Rysowanie' }).waitFor();
@@ -425,7 +435,7 @@ check(/Remis na szczycie! 1\. .* 4 pkt 2\. .* 4 pkt/.test(turns), `unexpected ra
 console.log(`✔ pary po kolei: ${turns}`);
 
 // ---- the folded-away corner of the menu: removing a player, backup and restore ----
-await a.getByRole('button', { name: 'Menu' }).click();
+await toMenu(a);
 await more(a);
 check(!(await has(a, 'text=Pobierz kopię zapasową')), 'with guests at the table the backup must be hidden');
 await a.getByRole('button', { name: 'Usuń gracza Tomek' }).click();
@@ -436,10 +446,10 @@ await a.getByRole('button', { name: 'Usuń gracza Kasia' }).click(); // the gues
 // the section stays open across the update, so the download link is right there
 const [download] = await Promise.all([a.waitForEvent('download'), a.getByText('Pobierz kopię zapasową').click()]);
 const backup = JSON.parse(readFileSync(await download.path(), 'utf8'));
-check(backup.history.length >= 13 && backup.asked.length > 50 && Array.isArray(backup.yes), 'the backup must hold history, asked questions and the list');
+check(backup.history.length >= 13 && Object.keys(backup.asked).length > 50 && Array.isArray(backup.yes), 'the backup must hold history, asked questions and the list');
 await a.locator('details input[type=file]').setInputFiles(await download.path());
 await a.getByText('Kopia wczytana.').waitFor();
-console.log(`✔ kopia zapasowa: ${backup.history.length} gier, ${backup.asked.length} zadanych pytań`);
+console.log(`✔ kopia zapasowa: ${backup.history.length} gier, ${Object.keys(backup.asked).length} zadanych pytań`);
 
 // ---- text size on the projector ----
 await screen.keyboard.press('+');

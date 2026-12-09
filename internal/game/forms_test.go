@@ -75,6 +75,8 @@ func TestPartnerka(t *testing.T) {
 		"Zaśpiewaj refren ulubionej piosenki partnera.":       "Zaśpiewaj refren ulubionej piosenki partnerki.",
 		"Naśladuj trzy zwierzęta, a partner zgaduje jakie.":   "Naśladuj trzy zwierzęta, a partnerka zgaduje jakie.",
 		"Zrób partnerowi malinkę w miejscu, które wybierzesz": "Zrób partnerce malinkę w miejscu, które wybierzesz",
+		"Partnera":            "Partnerkę",
+		"Partner zgaduje jak": "Partnerka zgaduje jak",
 	} {
 		if got := gender(in, "m", "f"); got != want {
 			t.Errorf("\n got %q\nwant %q", got, want)
@@ -84,7 +86,7 @@ func TestPartnerka(t *testing.T) {
 		}
 	}
 	// nothing in the packs may be left in the masculine when the partner is addressed as a woman
-	left := regexp.MustCompile(`partner(a|owi|em|ze)?($|[^\p{L}])`)
+	left := regexp.MustCompile(`[Pp]artner(a|owi|em|ze)?($|[^\p{L}])`)
 	for mode, qs := range loadQuestions(t.TempDir()) {
 		for _, q := range qs {
 			g := q.gendered("m", "f")

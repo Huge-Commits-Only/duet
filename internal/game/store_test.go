@@ -1,10 +1,36 @@
 package game
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// asked.json and backups from before the numbering still load: as asked before anything numbered.
+func TestOldAsked(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "asked.json"), []byte(`["x","y"]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := openStore(dir)
+	s.mark("z")
+	if s.asked["x"] != 1 || s.asked["y"] != 1 || openStore(dir).asked["z"] != 2 {
+		t.Fatalf("asked = %v, want the old ones first and the new one saved after them", s.asked)
+	}
+	g := started(t, "wolisz")
+	all(g, "quit")
+	if err := g.Restore("a", []byte(`{"asked":["q"],"yes":[],"history":[]}`)); err != nil || g.store.asked["q"] != 1 {
+		t.Fatalf("an older backup: %v, asked = %v", err, g.store.asked)
+	}
+	g.store.mark("r")
+	data, _ := g.Backup("a")
+	g.store.asked = map[string]int{}
+	if err := g.Restore("a", data); err != nil || g.store.asked["q"] != 1 || g.store.asked["r"] != 2 {
+		t.Fatalf("a backup keeps the order: %v, asked = %v", err, g.store.asked)
+	}
+}
 
 // "Nie pokazuj więcej": the question is gone from every later game, and the ban goes into the backup.
 func TestBan(t *testing.T) {
@@ -35,5 +61,31 @@ func TestBan(t *testing.T) {
 	data, _ := g.Backup("a")
 	if !strings.Contains(string(data), id) {
 		t.Fatal("bans belong in the backup")
+	}
+}
+
+// A damaged file is put aside instead of being overwritten by the next save, and a failed save
+// shows in the health check until the file is saved again.
+func TestDamagedAndFailedSaves(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "history.json"), []byte(`[{"when":`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := openStore(dir)
+	if kept, _ := filepath.Glob(filepath.Join(dir, "history.json.corrupt-*")); len(kept) != 1 || len(s.history) != 0 {
+		t.Fatalf("the damaged history must stay on disk: %v", kept)
+	}
+	blocker := filepath.Join(dir, "yes.json.tmp")
+	if err := os.Mkdir(blocker, 0o755); err != nil { // the save cannot create its temporary file
+		t.Fatal(err)
+	}
+	s.addYes("Seks na stole")
+	if err := s.failed(); err == nil || !strings.Contains(err.Error(), "yes.json") {
+		t.Fatalf("a failed save must be reported: %v", err)
+	}
+	os.Remove(blocker)
+	s.addYes("Kąpiel we dwoje")
+	if err := s.failed(); err != nil || len(openStore(dir).yes) != 2 {
+		t.Fatalf("saved again: %v", err)
 	}
 }

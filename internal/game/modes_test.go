@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -88,6 +89,28 @@ func TestZnaszAndKto(t *testing.T) {
 	g.Act("b", "answer", "", "1")
 	if g.matches != 1 || g.points != [2]int{} {
 		t.Fatalf("kto: matches=%d points=%v", g.matches, g.points)
+	}
+}
+
+// Telepatia and the guesses in Rysowanie take another form of the same word, not a different word.
+func TestSameWord(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"Plaża", "plaza", true}, {"plaża", "plaży", true}, {"plaża", "plażę", true}, {" Morze! ", "morza", true},
+		{"kot", "kota", true}, {"kawa", "kawy", true}, {"dom", "domu", true}, {"serce", "sercem", true},
+		{"kwiat", "kwiatek", true}, {"miłość", "miłości", true}, {"rower", "rowery", true}, {"seks", "seksu", true},
+		{"ab", "ab", true},
+		{"kot", "kotlet", false}, {"kot", "kos", false}, {"las", "laska", false}, {"kino", "kinga", false},
+		{"morze", "mors", false}, {"mama", "mamut", false}, {"lody", "lodówka", false}, {"auto", "autobus", false},
+		{"kara", "karta", false}, {"sen", "seks", false}, {"lato", "latarnia", false}, {"ab", "abc", false},
+		{"?", "!", false}, {"święta", "świece", false}, {"czekolada", "czekoladki", true},
+		{"dom", "domek", false}, {"pies", "psa", false}, {"kwiatek", "kwiatki", false}, // missed, but better than a wrong match
+	} {
+		if got := sameWord(c.a, c.b); got != c.same {
+			t.Errorf("sameWord(%q, %q) = %v", c.a, c.b, got)
+		}
 	}
 }
 
@@ -282,6 +305,15 @@ func TestRysowanie(t *testing.T) {
 	if len(g.strokes) != 0 {
 		t.Fatal("clear must wipe the drawing")
 	}
+	for _, k := range []string{"b1|new", "b1|new", "b2|new", "b2|new"} { // the phone lost the answers and sends each batch again
+		g.Act("a", "draw", k, "1,1")
+	}
+	g.Act("a", "undo", "b3|", "")
+	g.Act("a", "undo", "b3|", "")
+	if fmt.Sprint(g.strokes) != "[[1 1]]" {
+		t.Fatalf("a batch sent again is taken once: %v", g.strokes)
+	}
+	g.Act("a", "clear", "", "")
 	g.Act("b", "answer", "", "na pewno nie to")
 	if g.phase != "question" || len(g.guesses) != 1 {
 		t.Fatal("a wrong guess keeps the round going")
@@ -339,7 +371,7 @@ func TestSkipAndRules(t *testing.T) {
 	if err := all(g, "skip"); err != nil {
 		t.Fatal(err)
 	}
-	if g.round != 2 || g.phase != "question" || g.points != [2]int{} || g.matches != 0 || !g.store.asked[first.id("znasz")] {
+	if g.round != 2 || g.phase != "question" || g.points != [2]int{} || g.matches != 0 || g.store.asked[first.id("znasz")] == 0 {
 		t.Fatalf("skip moves on without points and uses the question up: round=%d phase=%s points=%v", g.round, g.phase, g.points)
 	}
 	for g.phase == "question" {

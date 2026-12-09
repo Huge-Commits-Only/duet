@@ -15,9 +15,10 @@ services:
     volumes:
       # zadane pytania, wspólna lista, własne paczki w /data/questions/*.json
       - duet-data:/data
-    # Tylko gdy kod QR pokazuje zły adres:
-    # environment:
-    #   PUBLIC_URL: "https://duet.twoja-domena.duckdns.org"
+    environment:
+      TZ: "Europe/Warsaw" # kiedy kończy się wieczór i miesiąc
+      # Gdy grasz pod domeną (np. przez Nginx Proxy Manager) albo QR pokazuje zły adres:
+      # PUBLIC_URL: "https://duet.twoja-domena.duckdns.org"
 
 volumes:
   duet-data:
