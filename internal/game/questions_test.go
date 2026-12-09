@@ -37,13 +37,16 @@ func TestOwnPacks(t *testing.T) {
 
 // packMin is the least number of questions per mode and tone; "rozmowy" counts per level, "wyzwania" per kind.
 var packMin = map[string]int{
-	"wolisz": 50, "kto": 50, "nigdy": 50, "znasz": 50, "skala": 50, "szacowanie": 50, "telepatia": 50, "tak": 50,
+	"wolisz": 300, "kto": 300, "nigdy": 300, "znasz": 50, "skala": 50, "szacowanie": 50, "telepatia": 50, "tak": 50,
 	"rozmowy": 16, "wyzwania": 25, "blef": 49, "rysowanie": 40,
 }
 
+// withTopic lists the modes in which both answer the same question: their topic sorts the round into the couple's profile.
+var withTopic = map[string]bool{"wolisz": true, "kto": true, "nigdy": true, "znasz": true, "skala": true, "szacowanie": true, "tak": true}
+
 // templated lists the modes still allowed to start more than a quarter of a tone the same way;
 // they drop out as new questions dilute "Kto prędzej…", "Jak bardzo…", "Ile razy…" and "O tym…".
-var templated = map[string]bool{"kto": true, "skala": true, "szacowanie": true, "blef": true}
+var templated = map[string]bool{"skala": true, "szacowanie": true, "blef": true}
 
 // lookalike lists the words to draw or guess that the loose comparison takes for one word, but no drawing would
 // mix up.
@@ -53,6 +56,10 @@ var (
 	// forms the engine turns into the other gender (see gender), cut out before looking for the ones it cannot
 	genderPairs = strings.NewReplacer("łeś/aś", "", "ł(a)", "", "mógłbyś/mogłabyś", "", "powinieneś/powinnaś", "", "nastolatek/ka", "")
 	reOneGender = regexp.MustCompile(`(łeś|łaś|łbyś|łabyś|powinieneś|powinnaś|nastolatek|nastolatka)($|[^\p{L}])`)
+	// a gender mark is turned only in the forms of gender (forms.go); any other shows as written ("sam/a"),
+	// and "ł(a)" works only before "by…" or at the end of a word: "weszł(a)ś" would read "weszłś"
+	reMark   = regexp.MustCompile(`\p{L}*\(a\)\p{L}*|\p{L}+/\p{L}+`)
+	reMarkOK = regexp.MustCompile(`^(\p{L}*(ł|sam)\(a\)(by\p{L}*)?|\p{L}*(łeś/aś|y/a|ym/ą)|mógłbyś/mogłabyś|powinieneś/powinnaś|nastolatek/ka|powinienem/powinnam)$`)
 	// a question that does not fit "wcale … bardzo" under the scale
 	reScaleEnds = regexp.MustCompile(`^(Jak często|Jak szybko|Jak długo|Jak wcześnie|Jak późno|Ile|Czy|Kiedy)\b`)
 	reWord      = regexp.MustCompile(`\p{L}+`)
@@ -84,6 +91,9 @@ func TestBuiltinPacks(t *testing.T) {
 		for _, q := range qs {
 			if !q.valid(mode) {
 				bad(q, "missing what the mode needs")
+			}
+			if want := withTopic[mode]; want && !slices.ContainsFunc(topics, func(o opt) bool { return o.ID == q.Topic }) || !want && q.Topic != "" {
+				bad(q, "topic %q: one of the profile's topics in %s, none in the other modes", q.Topic, mode)
 			}
 			// the same question twice, also in two tones: the mixed tone deals from all of them
 			key := plain(q.Q)
@@ -135,6 +145,14 @@ func TestBuiltinPacks(t *testing.T) {
 				}
 				if m := reOneGender.FindStringSubmatch(genderPairs.Replace(s)); m != nil {
 					bad(q, "%q has a form for one gender only: write łeś/aś, ł(a)byś", m[1])
+				}
+				for _, m := range reMark.FindAllString(s, -1) {
+					if !reMarkOK.MatchString(m) {
+						bad(q, "%q: the game cannot turn this form, write łeś/aś, ł(a)byś, sam(a), y/a or ym/ą", m)
+					}
+				}
+				if m := reMark.FindString(s); mode == "kto" && m != "" { // the phones would turn it by their owner, who may not be meant
+					bad(q, "%q: „kto” takes the masculine („Kto pierwszy powiedział…?”), with no gender forms", m)
 				}
 				lower := strings.ToLower(s)
 				for _, w := range reWord.FindAllStringIndex(s, -1) {
