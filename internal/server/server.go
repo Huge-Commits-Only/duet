@@ -31,7 +31,7 @@ var bodyTime = 30 * time.Second
 const maxStreams = 32
 
 // homeSuffixes end the names a home network gives its machines; nobody can register one on the internet.
-var homeSuffixes = []string{".local", ".lan", ".home.arpa", ".internal"}
+var homeSuffixes = []string{".local", ".lan", ".home.arpa", ".internal", ".home", ".localdomain"}
 
 // knownHost tells whether a request is addressed to the game itself: by an IP address, a home network
 // name or the PUBLIC_URL domain. A web page on any other domain may point its name at this server

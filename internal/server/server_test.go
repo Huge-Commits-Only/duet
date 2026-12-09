@@ -140,8 +140,8 @@ func TestKnownHost(t *testing.T) {
 	t.Setenv("PUBLIC_URL", "https://Duet.Example.duckdns.org/")
 	for host, want := range map[string]bool{
 		"192.168.1.10:8080": true, "[::1]:8080": true, "localhost:8080": true, "raspberrypi": true, "duet.local": true,
-		"pi.lan:8080": true, "duet.home.arpa": true, "box.internal": true, "duet.example.duckdns.org": true, "duet.example.duckdns.org.": true,
-		"evil.example": false, "evil.example:8080": false, "duet.example.duckdns.org.evil.example": false, "local.evil.example": false,
+		"pi.lan:8080": true, "duet.home.arpa": true, "box.internal": true, "pi.home": true, "pi.localdomain:8080": true, "duet.example.duckdns.org": true, "duet.example.duckdns.org.": true,
+		"evil.example": false, "evil.example:8080": false, "duet.example.duckdns.org.evil.example": false, "local.evil.example": false, "home.evil.example": false,
 	} {
 		if knownHost(host) != want {
 			t.Errorf("knownHost(%q) = %v", host, !want)

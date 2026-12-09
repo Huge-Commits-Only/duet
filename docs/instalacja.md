@@ -70,7 +70,7 @@ Przywrócenie: `docker compose stop duet`, potem `docker run --rm -v duet_duet-d
 | Zmienna | Domyślnie | Opis |
 |---|---|---|
 | `PORT` | `8080` | Port serwera w kontenerze |
-| `PUBLIC_URL` | *(brak)* | Adres gry, np. `https://duet.twoja-domena.duckdns.org`. **Wymagany, gdy grasz pod domeną** (np. przez Nginx Proxy Manager): gra odpowiada tylko pod adresem IP, nazwą z sieci domowej (`raspberrypi`, `*.local`, `*.lan`) i tym adresem. Inne nazwy dostają błąd 421, żeby obca strona nie mogła podszyć się pod grę. Trafia też do kodu QR |
+| `PUBLIC_URL` | *(brak)* | Adres gry, np. `https://duet.twoja-domena.duckdns.org`. **Wymagany, gdy grasz pod domeną** (np. przez Nginx Proxy Manager): gra odpowiada tylko pod adresem IP, nazwą z sieci domowej (`raspberrypi`, `*.local`, `*.lan`, `*.home`) i tym adresem. Inne nazwy dostają błąd 421, żeby obca strona nie mogła podszyć się pod grę. Trafia też do kodu QR |
 | `TZ` | `Europe/Warsaw` | Strefa czasowa: kiedy kończy się wieczór i miesiąc (podsumowanie miesiąca, rocznica, kapsuła czasu) |
 
 Dane (lista zadanych pytań, Wasza lista wspólnych TAK, historia gier, własne paczki pytań, stan trwającej gry) leżą w wolumenie `duet-data` pod `/data`. Restart kontenera nie przerywa gry, bo telefony same do niej wracają.
