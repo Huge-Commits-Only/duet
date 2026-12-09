@@ -37,16 +37,12 @@ func TestOwnPacks(t *testing.T) {
 
 // packMin is the least number of questions per mode and tone; "rozmowy" counts per level, "wyzwania" per kind.
 var packMin = map[string]int{
-	"wolisz": 300, "kto": 300, "nigdy": 300, "znasz": 50, "skala": 50, "szacowanie": 50, "telepatia": 300, "tak": 300,
+	"wolisz": 300, "kto": 300, "nigdy": 300, "znasz": 300, "skala": 300, "szacowanie": 300, "telepatia": 300, "tak": 300,
 	"rozmowy": 40, "wyzwania": 100, "blef": 120, "rysowanie": 120,
 }
 
 // withTopic lists the modes in which both answer the same question: their topic sorts the round into the couple's profile.
 var withTopic = map[string]bool{"wolisz": true, "kto": true, "nigdy": true, "znasz": true, "skala": true, "szacowanie": true, "tak": true}
-
-// templated lists the modes still allowed to start more than a quarter of a tone the same way;
-// they drop out as new questions dilute "Kto prędzej…", "Jak bardzo…", "Ile razy…" and "O tym…".
-var templated = map[string]bool{"skala": true, "szacowanie": true}
 
 // lookalike lists the words to draw or guess that the loose comparison takes for one word, but no drawing would
 // mix up.
@@ -256,7 +252,7 @@ func TestBuiltinPacks(t *testing.T) {
 				}
 			}
 			for start, n := range starts[tone] {
-				if total := perTone[tone]; !templated[mode] && n*4 > total && total >= 20 {
+				if total := perTone[tone]; n*4 > total && total >= 20 {
 					t.Errorf("%s/%s: %d of %d start with %q, at most a quarter may", mode, tone, n, total, start)
 				}
 			}

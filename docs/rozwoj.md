@@ -55,14 +55,14 @@ printf 'wolisz\0\0Kawa\0Herbata' | sha256sum | cut -c1-16   # tryb, q, a, b
 ## CI/CD
 | Workflow | Plik | Kiedy | Co robi |
 |---|---|---|---|
-| Go Verification | `go-test.yml` | PR, `main` | `go mod verify`, `go mod tidy -diff`, `gofmt`, kompilacja |
-| Unit Test Verification | `unit-test.yml` | PR, `main` | `go test -race`, fuzzing akcji z telefonów i kopii zapasowej (po 30 s), podsumowanie pokrycia i próg minimalny (85%) |
-| Lint Verification | `lint-test.yml` | PR, `main` | `golangci-lint` |
-| Security Verification | `security-test.yml` | PR, `main` | `govulncheck` + Trivy (podatności, sekrety, konfiguracja) |
+| Go Verification | `go-test.yml` | PR | `go mod verify`, `go mod tidy -diff`, `gofmt`, kompilacja |
+| Unit Test Verification | `unit-test.yml` | PR | `go test -race`, fuzzing akcji z telefonów i kopii zapasowej (po 30 s), podsumowanie pokrycia i próg minimalny (85%) |
+| Lint Verification | `lint-test.yml` | PR | `golangci-lint` |
+| Security Verification | `security-test.yml` | PR | `govulncheck` + Trivy (podatności, sekrety, konfiguracja) |
 | CodeQL Verification | `codeql.yml` | PR, `main`, co tydzień | CodeQL `security-extended` dla Go, JS i workflowów; nowy alert o wadze wysokiej lub krytycznej blokuje merge |
 | Container Verification | `container-test.yml` | PR | Buduje obraz, sprawdza czy kontener startuje, skanuje go Trivy |
-| E2E Verification | `e2e-test.yml` | PR, `main` | Playwright: projektor i dwa telefony rozgrywają każdy tryb w prawdziwej przeglądarce |
-| Workflow Verification | `workflow-test.yml` | PR, `main` | `actionlint` dla workflowów |
+| E2E Verification | `e2e-test.yml` | PR | Playwright: projektor i dwa telefony rozgrywają każdy tryb w prawdziwej przeglądarce |
+| Workflow Verification | `workflow-test.yml` | PR | `actionlint` dla workflowów |
 | Dependabot Auto-Merge | `dependabot-auto-merge.yml` | PR od Dependabota | Łatki i drobne wersje scalają się same po przejściu wymaganych checków; duże wersje czekają na człowieka. Merge tokenem workflowu nie uruchamia workflowów na `main`, więc obraz z nową zależnością powstaje przy następnym merge'u |
 | PR Automation | `pr-automation.yml` | nowy PR | Przypisuje autora i reviewera, nadaje etykiety z nazwy brancha, ustawia milestone |
 | Release Draft | `release-draft.yml` | `main` | Aktualizuje szkic notatek wydania |
