@@ -65,6 +65,6 @@ Te zasady trzymają wbudowane paczki. Test `TestBuiltinPacks` pilnuje tych, któ
 | Głębokie rozmowy | jedno otwarte pytanie; poziom 1 na rozgrzewkę, 2 wartości i wybory, 3 lęki i najgłębsze potrzeby |
 | Wyzwania | prawda: pytanie, na które trzeba szczerze odpowiedzieć; wyzwanie: zadanie teraz, w domu, do 2 minut, z jasnym warunkiem zaliczenia |
 | Blef | temat na trzy krótkie zdania o sobie |
-| Rysowanie | konkretny rzeczownik do narysowania w minutę; `alt` to synonimy, bo zdrobnienia i inne formy gra uznaje sama |
+| Rysowanie | konkretny rzeczownik do narysowania w minutę; `alt` to synonimy, bo zdrobnienia i inne formy gra uznaje sama; tylko przy słowach z trzech liter zdrobnienie też idzie do `alt` (Kot → Kotek) |
 
 **Poprawka istniejącego pytania** zmienia jego id, więc w `prev` dopisz stare id, żeby historia par poszła za nowym tekstem. Jak policzyć id, opisuje [rozwój](rozwoj.md#id-pytania).
