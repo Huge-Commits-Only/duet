@@ -87,9 +87,11 @@ func (g *Game) do(id, act, key, value string) error {
 		if err != nil || err2 != nil || n < 1 || n > maxPairs || seat < 0 || seat >= len(g.pairs[n-1].players) {
 			return ErrBad
 		}
-		kp := g.pairs[n-1]
-		kp.players = slices.Delete(kp.players, seat, seat+1)
-		kp.stakes = [2]string{}
+		// the household clears any seat; a guest only their own couple's and bots
+		if kp := g.pairs[n-1]; p != g.pairs[0] && kp != p && !kp.players[seat].Bot {
+			return ErrBad
+		}
+		g.pairs[n-1].leave(seat)
 		g.lead()
 	case act == "list" && g.phase == "lobby":
 		g.showList, g.showStats, g.showProfile, g.showLetters = !g.showList, false, false, false
@@ -276,8 +278,10 @@ func (g *Game) present() []string {
 }
 
 // agreed reports whether someone said yes and nobody present is still missing.
+// With nobody here nothing goes through: the round waits for the phones to come back.
 func (g *Game) agreed(set map[string]bool) bool {
-	return len(set) > 0 && !slices.ContainsFunc(g.present(), func(id string) bool { return !set[id] })
+	here := g.present()
+	return len(set) > 0 && len(here) > 0 && !slices.ContainsFunc(here, func(id string) bool { return !set[id] })
 }
 
 // carryOut does what everyone agreed on: the next round after a reveal, or a vote.

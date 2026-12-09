@@ -436,10 +436,10 @@ await a.getByRole('button', { name: 'Usuń gracza Kasia' }).click(); // the gues
 // the section stays open across the update, so the download link is right there
 const [download] = await Promise.all([a.waitForEvent('download'), a.getByText('Pobierz kopię zapasową').click()]);
 const backup = JSON.parse(readFileSync(await download.path(), 'utf8'));
-check(backup.history.length >= 13 && backup.asked.length > 50 && Array.isArray(backup.yes), 'the backup must hold history, asked questions and the list');
+check(backup.history.length >= 13 && Object.keys(backup.asked).length > 50 && Array.isArray(backup.yes), 'the backup must hold history, asked questions and the list');
 await a.locator('details input[type=file]').setInputFiles(await download.path());
 await a.getByText('Kopia wczytana.').waitFor();
-console.log(`✔ kopia zapasowa: ${backup.history.length} gier, ${backup.asked.length} zadanych pytań`);
+console.log(`✔ kopia zapasowa: ${backup.history.length} gier, ${Object.keys(backup.asked).length} zadanych pytań`);
 
 // ---- text size on the projector ----
 await screen.keyboard.press('+');

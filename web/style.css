@@ -62,6 +62,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .screen header { display: flex; justify-content: center; }
 .screen h1 { font-size: calc(var(--u) * 7); transition: font-size .4s; background: linear-gradient(90deg, var(--pink), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 .3em rgba(255, 61, 154, .6)); }
 .screen.ingame h1 { font-size: calc(var(--u) * 3.5); }
+.unsaved { align-self: center; padding: calc(var(--u) * .8) calc(var(--u) * 2.4); border-radius: 999px; background: var(--pink); color: var(--bg); font-size: calc(var(--u) * 2.6); font-weight: 700; }
 .screen h2 { font-size: calc(var(--u) * 7); text-shadow: 0 0 calc(var(--u) * 3) rgba(155, 92, 255, .55); }
 .screen h2.long { font-size: calc(var(--u) * 5); }
 .screen h2.word { font-size: calc(var(--u) * 14); text-transform: uppercase; letter-spacing: .05em; color: var(--violet); text-shadow: 0 0 calc(var(--u) * 4) var(--violet); }

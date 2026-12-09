@@ -289,7 +289,7 @@ function lobbyScreen(s, { p, other, menu, home }) {
 }
 
 // Everyone at the table as a card: color, initial, name and state. Your own card edits your name and color,
-// the others can be removed (their seat is freed); bots come and go here too.
+// the others can be removed (their seat is freed): by the household anyone, by a guest their partner and bots.
 function playersBox(s, other, menu) {
   return h('section', { className: 'players after' }, h('small', {}, '👥 Gracze'),
     s.pairs.flatMap(x => x.players.map((o, seat) => {
@@ -300,7 +300,7 @@ function playersBox(s, other, menu) {
           h('small', {}, [o.bot ? '🤖 bot' : o.online ? 'w grze' : '📵 brak połączenia', s.multi && `para ${x.n}`].filter(Boolean).join(' · '))),
         mine
           ? h('button', { type: 'button', ariaLabel: 'Zmień imię lub kolor', onclick: () => { editing = true; rerender(); } }, '✏️')
-          : h('button', { type: 'button', ariaLabel: `Usuń gracza ${o.name}`,
+          : (s.pair === 1 || x.n === s.pair || o.bot) && h('button', { type: 'button', ariaLabel: `Usuń gracza ${o.name}`,
               onclick: () => confirm(`Usunąć gracza ${o.name}? Zwolni się jego miejsce.`) && act('kick', String(x.n), String(seat)) }, '✕'));
     })),
     // trying things out alone: the bot partner can go, and a couple of bots can join for the ranking

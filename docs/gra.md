@@ -17,7 +17,7 @@
 
 ## Jak to działa
 1. Na projektorze otwierasz `https://twoja-domena/screen`; pojawia się kod QR.
-2. Oboje skanujecie kod telefonami, wpisujecie imię i wybieracie, jak się do Was zwracać („byłeś" czy „byłaś"), a telefon to zapamięta. Dołączyć może tylko ktoś, kto ma adres z kodu QR. Kto wejdzie z innego telefonu albo z gry dodanej do ekranu początkowego (ma osobną pamięć od Safari), wpisuje to samo imię i wraca na swoje miejsce w parze, także w trakcie gry.
+2. Oboje skanujecie kod telefonami, wpisujecie imię i wybieracie, jak się do Was zwracać („byłeś" czy „byłaś"), a telefon to zapamięta. Dołączyć może tylko ktoś, kto ma adres z kodu QR. Kto wejdzie z innego telefonu albo z gry dodanej do ekranu początkowego (ma osobną pamięć od Safari), wpisuje to samo imię i wraca na swoje miejsce w parze, także w trakcie gry. Najpierw zamknij grę na starym telefonie: dopóki jest połączony, nikt nie zajmie jego miejsca samym imieniem. Zgaszony telefon trzyma miejsce przez 2 minuty, a potem może je zająć ktoś nowy.
 3. Na telefonie przesuwacie karty z grami, wybieracie ton (lekko / romantycznie / pikantnie 18+ / mieszany, czyli pytania ze wszystkich tonów) i długość, a potem **Start**.
 4. Pytanie czytacie na projektorze. Telefon działa jak pad: duże przyciski mają ten sam kształt i kolor co odpowiedzi na ekranie (▲ ◆ ● ■), a pod spodem tekst odpowiedzi. Dopóki partner nie odpowie, możecie zmienić zdanie.
 5. Gdy oboje odpowiecie, telefon odlicza 3-2-1 razem z projektorem i każe podnieść wzrok: wynik jest tylko na projektorze. Przy zgodnej odpowiedzi leci konfetti.
@@ -37,7 +37,7 @@ Przy dołączaniu każdy wybiera numer pary (partnerzy ten sam). Gdy siedzą co 
 - **Po kolei:** Wyzwania, Blef, Rysowanie. Jedna para gra, reszta patrzy na ekran; kolejka idzie wokół stołu, a gra jest odpowiednio dłuższa, żeby każdy miał tyle samo rund.
 - **Wieczór mix** miesza jedne i drugie. **Głębokie rozmowy** i **Wieczór rocznicowy** są tylko dla jednej pary.
 
-Pod przyciskiem Start w menu telefonu są karty graczy: kolor, imię, stan (w grze, brak połączenia, bot) i para. Na swojej karcie zmieniasz imię i kolor (✏️), innych graczy usuwasz (✕), gdy ktoś zajął miejsce przez pomyłkę. Tam też usuwasz bota albo dodajesz parę botów.
+Pod przyciskiem Start w menu telefonu są karty graczy: kolor, imię, stan (w grze, brak połączenia, bot) i para. Na swojej karcie zmieniasz imię i kolor (✏️), innych graczy usuwasz (✕), gdy ktoś zajął miejsce przez pomyłkę. Para 1 (gospodarze) usuwa każdego, gość tylko kogoś ze swojej pary i boty. Kto zostaje w parze, zachowuje swoją stawkę. Tam też usuwasz bota albo dodajesz parę botów.
 
 **Para 1 to domownicy.** Tylko ona widzi zapisaną listę wspólnych TAK, statystyki, profil pary i kopię zapasową, i tylko wtedy, gdy nie siedzi nikt inny. Goście wybierają pary 2–4.
 

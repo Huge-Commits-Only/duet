@@ -14,6 +14,7 @@
   <header><h1>Duet</h1><button id="snd" type="button"></button></header>
   <!-- round and score: pinned to the top, outside #app, so they never move with the question -->
   <div id="top"></div>
+  <p id="unsaved" class="unsaved" role="alert" hidden>⚠️ Gra się nie zapisuje: zwolnij miejsce na karcie Raspberry Pi</p>
   <!-- the stage takes whatever height is left; fit() shrinks #app when it would not fit -->
   <div class="stage">
     <aside id="joinbox">
@@ -199,6 +200,7 @@ function render(s) {
   // entrance animations only when a new screen appears, not on every small update
   const fresh = !prev || s.phase !== prev.phase || s.round !== prev.round || !!s.list !== !!prev.list || !!s.stats !== !!prev.stats || !!s.profile !== !!prev.profile || !!s.month !== !!prev.month || !!s.letters !== !!prev.letters;
   $('app').classList.toggle('fresh', fresh);
+  $('unsaved').hidden = !s.unsaved;
   prev = s;
   // ready: at least one couple, and nobody still waiting for a partner or offline
   const both = s.pairs.length > 0 && s.pairs.every(p => p.players.length === 2 && p.players.every(x => x.online));

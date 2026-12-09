@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -14,11 +15,12 @@ type store struct {
 	dir     string
 	asked   map[string]int // question id → when it was last asked: 1, 2, 3… the higher, the more recently
 	yes     []yesItem
-	history []record        // finished games, oldest first (history.json)
-	banned  map[string]bool // ids of questions the couple never wants to see again (banned.json)
-	rounds  []roundRec      // answered rounds of the household, oldest first, for the profile (rounds.json)
-	letters []letter        // the time capsule (letters.json)
-	meta    meta            // small flags (meta.json)
+	history []record         // finished games, oldest first (history.json)
+	banned  map[string]bool  // ids of questions the couple never wants to see again (banned.json)
+	rounds  []roundRec       // answered rounds of the household, oldest first, for the profile (rounds.json)
+	letters []letter         // the time capsule (letters.json)
+	meta    meta             // small flags (meta.json)
+	errs    map[string]error // files whose last save failed
 }
 
 // yesItem is one idea from "Wspólne TAK" on the couple's saved list.
@@ -28,7 +30,7 @@ type yesItem struct {
 }
 
 func openStore(dir string) *store {
-	s := &store{dir: dir, banned: map[string]bool{}}
+	s := &store{dir: dir, banned: map[string]bool{}, errs: map[string]error{}}
 	// So own packs can be dropped in with `docker cp` (the scratch image has no shell to mkdir).
 	if err := os.MkdirAll(filepath.Join(dir, "questions"), 0o755); err != nil {
 		log.Printf("katalog danych %s jest niedostępny: %v", dir, err)
@@ -142,21 +144,57 @@ func sorted(set map[string]bool) []string {
 }
 
 func (s *store) read(name string, v any) {
-	if b, err := os.ReadFile(filepath.Join(s.dir, name)); err == nil {
-		if err := json.Unmarshal(b, v); err != nil {
-			log.Printf("uszkodzony plik %s, zaczynam od pustego: %v", name, err)
-		}
+	path := filepath.Join(s.dir, name)
+	b, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(b, v) == nil {
+		return
+	}
+	// the next save would overwrite it: the damaged file is kept aside for repair
+	bad := path + ".corrupt-" + clock().Format("20060102-150405")
+	log.Printf("uszkodzony plik %s, zaczynam od pustego, stary zostaje jako %s", name, bad)
+	if err := os.Rename(path, bad); err != nil {
+		log.Printf("nie odłożono %s: %v", name, err)
 	}
 }
 
 func (s *store) write(name string, v any) {
-	b, _ := json.Marshal(v)
-	tmp := filepath.Join(s.dir, name+".tmp")
-	err := os.WriteFile(tmp, b, 0o644)
+	b, err := json.Marshal(v)
 	if err == nil {
-		err = os.Rename(tmp, filepath.Join(s.dir, name)) // atomic: never a half-written file
+		err = writeFile(filepath.Join(s.dir, name), b)
 	}
 	if err != nil {
 		log.Printf("nie zapisano %s (gra działa dalej): %v", name, err)
+		s.errs[name] = err
+		return
 	}
+	delete(s.errs, name)
+}
+
+// failed returns one save that failed and has not succeeded since, or nil.
+func (s *store) failed() error {
+	for name, err := range s.errs {
+		return fmt.Errorf("nie zapisano %s: %w", name, err)
+	}
+	return nil
+}
+
+// writeFile replaces a file atomically, never leaving it half-written, and makes sure the data
+// reached the card: a Pi pulled from the socket keeps the last save.
+func writeFile(path string, b []byte) error {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	return err
 }

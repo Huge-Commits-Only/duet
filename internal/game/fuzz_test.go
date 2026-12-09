@@ -19,6 +19,10 @@ func FuzzRestore(f *testing.F) {
 		if g.Restore("a", data) != nil {
 			return
 		}
+		g.showStats, g.showProfile = true, true // the menu shows what was restored
+		if !json.Valid(g.view("a")) {
+			t.Fatal("the menu does not render after the restore")
+		}
 		b, err := g.Backup("a")
 		if err != nil {
 			t.Fatalf("backup after an accepted restore: %v", err)

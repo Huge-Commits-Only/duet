@@ -120,7 +120,8 @@ func (g *Game) start() error {
 	}
 	all, length := loadQuestions(g.store.dir), g.cfg["length"]
 	var deck []card
-	g.playing = playing // cards() sizes the deck by it
+	before := g.playing
+	g.playing = playing // cards() sizes the deck by it; back as it was if the game does not start
 	switch g.cfg["mode"] {
 	case "mix":
 		// Shuffled modes take turns, two rounds each, until the evening is full.
@@ -148,6 +149,7 @@ func (g *Game) start() error {
 	case "rocznica":
 		var err error
 		if deck, err = g.anniversary(all, roundsFor[length]); err != nil {
+			g.playing = before
 			return err
 		}
 	default:
@@ -157,9 +159,9 @@ func (g *Game) start() error {
 		deck = g.withRepeat(deck, all)
 	}
 	if len(deck) == 0 {
+		g.playing = before
 		return errNoQuestions
 	}
-	g.playing = playing
 	for _, p := range playing {
 		p.matches, p.score, p.points, p.found = 0, 0, [2]int{}, nil
 	}

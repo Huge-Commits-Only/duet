@@ -10,6 +10,8 @@ FROM scratch
 COPY --from=build /duet /duet
 COPY --from=build --chown=1000:1000 /data /data
 USER 1000
+# when an evening and a month end; another zone: docker run -e TZ=Europe/London
+ENV TZ=Europe/Warsaw
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s CMD ["/duet", "-health"]
 VOLUME /data

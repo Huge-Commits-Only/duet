@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestJoin(t *testing.T) {
@@ -29,8 +30,18 @@ func TestJoin(t *testing.T) {
 		t.Error("rejoin with same id must update in place")
 	}
 	g.Unsubscribe(b)
+	if g.join("c", "Trzeci", "#00ffaa") != ErrFull {
+		t.Error("a phone that just went away (screen off) keeps its seat for a while")
+	}
+	defer func(was func() time.Time) { clock = was }(clock)
+	clock = func() time.Time { return time.Now().Add(seatHold) }
 	if g.join("c", "Trzeci", "#00ffaa") != nil || g.players[1].ID != "c" {
-		t.Error("new phone must take the offline player's seat")
+		t.Error("new phone must take the seat of a phone gone for a while")
+	}
+	for _, name := range []string{"Ala\x1b[2J", "Ala\nKot"} {
+		if g.join("d", name, "#0000ff") != ErrBad {
+			t.Errorf("name %q: control characters must be rejected", name)
+		}
 	}
 
 	var v struct {
@@ -374,7 +385,17 @@ func all(g *Game, act string) error {
 
 func TestRejoinOnAnotherPhone(t *testing.T) {
 	g := started(t, "wolisz")
-	g.Subscribe("a2") // Natalia's home-screen app: new storage, new id, while Safari still holds her seat
+	g.Subscribe("a2") // Natalia's home-screen app: new storage, new id
+	if g.JoinAs("a2", "natalia", "#ff00aa", "f", g.key, 0) != ErrTaken {
+		t.Fatal("while Safari still holds her seat, the name alone must not take it: a guest can read it off the projector")
+	}
+	byID := map[string]chan []byte{}
+	g.mu.Lock()
+	for ch, id := range g.subs {
+		byID[id] = ch
+	}
+	g.mu.Unlock()
+	g.Unsubscribe(byID["a"]) // Safari closed
 	if err := g.JoinAs("a2", "natalia", "#ff00aa", "f", g.key, 0); err != nil {
 		t.Fatalf("the same name takes back its own seat, even mid-game: %v", err)
 	}
@@ -384,5 +405,65 @@ func TestRejoinOnAnotherPhone(t *testing.T) {
 	g.Subscribe("x")
 	if g.JoinAs("x", "Obcy", "#123456", "", g.key, 0) != ErrFull {
 		t.Fatal("someone else still finds the couple complete")
+	}
+}
+
+// A guest clears only their own couple's seats and bots; the household any. The partner left keeps their stake.
+func TestKickRules(t *testing.T) {
+	g := New(t.TempDir())
+	for i, id := range []string{"a", "b", "c", "d"} {
+		g.Subscribe(id)
+		if err := g.JoinAs(id, "Gracz "+id, fmt.Sprintf("#00000%d", i), "", g.key, i/2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.Act("a", "stake", "", "masaż")
+	if g.Act("c", "kick", "1", "1") == nil {
+		t.Fatal("a guest must not remove the household")
+	}
+	if err := g.Act("c", "kick", "2", "1"); err != nil || len(g.pairs[1].players) != 1 {
+		t.Fatalf("a guest clears a seat in their own couple: %v", err)
+	}
+	if err := g.Act("a", "kick", "1", "1"); err != nil || g.pairs[0].stakes != [2]string{"masaż"} {
+		t.Fatalf("the partner left keeps their stake: %v %q", err, g.pairs[0].stakes)
+	}
+	if err := g.Act("a", "kick", "2", "0"); err != nil || len(g.pairs[1].players) != 0 {
+		t.Fatalf("the household clears any seat: %v", err)
+	}
+}
+
+// A game that cannot start leaves the lobby as it was.
+func TestFailedStart(t *testing.T) {
+	g := New(t.TempDir())
+	g.Subscribe("a")
+	g.Subscribe("b")
+	g.join("a", "Natalia", "#ff00aa")
+	g.join("b", "Jan", "#00ffaa")
+	if g.Act("a", "config", "mode", "rocznica") != nil || g.Act("a", "start", "", "") == nil || g.playing != nil || g.phase != "lobby" {
+		t.Fatalf("an anniversary without history must not start: playing=%v phase=%s", g.playing, g.phase)
+	}
+}
+
+// A saved game with a card the rules cannot handle is not resumed: the players wait in the lobby.
+func TestBrokenSaveStartsInLobby(t *testing.T) {
+	g := started(t, "szacowanie")
+	g.mu.Lock()
+	g.cur.Max = 0 // a hand-edited game.json: the score would divide by it
+	g.save()
+	g.mu.Unlock()
+	if r := New(g.store.dir); r.phase != "lobby" || len(r.pairs[0].players) != 2 {
+		t.Fatalf("phase %s, %d players", r.phase, len(r.pairs[0].players))
+	}
+}
+
+func TestSharedOncePerBroadcast(t *testing.T) {
+	g, n := &Game{}, 0
+	f := func() int { n++; return n }
+	shared(g, "x", f)
+	shared(g, "x", f)
+	g.memo = map[string]any{}
+	first, again := shared(g, "x", f), shared(g, "x", f)
+	if first != 3 || again != 3 || n != 3 {
+		t.Fatalf("worked out each time outside a broadcast, once within one: %d", n)
 	}
 }

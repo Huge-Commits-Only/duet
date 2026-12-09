@@ -103,3 +103,20 @@ func TestEveryoneMovesOn(t *testing.T) {
 		t.Fatalf("a dropped phone does not block a vote: round=%d", g.round)
 	}
 }
+
+// With everyone gone, a proposal waits: nothing is skipped or used up while nobody watches.
+func TestNobodyHereAgreesToNothing(t *testing.T) {
+	g := started(t, "wolisz")
+	g.Act("a", "skip", "", "")
+	byID := map[string]chan []byte{}
+	g.mu.Lock()
+	for ch, id := range g.subs {
+		byID[id] = ch
+	}
+	g.mu.Unlock()
+	g.Unsubscribe(byID["a"]) // the one who proposed goes first: the other one still has a say
+	g.Unsubscribe(byID["b"])
+	if g.round != 1 || g.vote == nil {
+		t.Fatalf("the skip went through with nobody here: round=%d", g.round)
+	}
+}

@@ -63,3 +63,29 @@ func TestBan(t *testing.T) {
 		t.Fatal("bans belong in the backup")
 	}
 }
+
+// A damaged file is put aside instead of being overwritten by the next save, and a failed save
+// shows in the health check until the file is saved again.
+func TestDamagedAndFailedSaves(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "history.json"), []byte(`[{"when":`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := openStore(dir)
+	if kept, _ := filepath.Glob(filepath.Join(dir, "history.json.corrupt-*")); len(kept) != 1 || len(s.history) != 0 {
+		t.Fatalf("the damaged history must stay on disk: %v", kept)
+	}
+	blocker := filepath.Join(dir, "yes.json.tmp")
+	if err := os.Mkdir(blocker, 0o755); err != nil { // the save cannot create its temporary file
+		t.Fatal(err)
+	}
+	s.addYes("Seks na stole")
+	if err := s.failed(); err == nil || !strings.Contains(err.Error(), "yes.json") {
+		t.Fatalf("a failed save must be reported: %v", err)
+	}
+	os.Remove(blocker)
+	s.addYes("Kąpiel we dwoje")
+	if err := s.failed(); err != nil || len(openStore(dir).yes) != 2 {
+		t.Fatalf("saved again: %v", err)
+	}
+}
