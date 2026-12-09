@@ -24,7 +24,7 @@
 
 **Duet jak aplikacja:** w Safari stuknij Udostępnij i wybierz „Do ekranu początkowego”. Gra otwiera się wtedy na pełnym ekranie, bez paska Safari; telefon podpowiada to raz po dołączeniu. Na ekranie początkowym iPhone trzyma osobne dane, więc za pierwszym razem wpiszesz imię jeszcze raz.
 
-Menu na telefonie ma na wierzchu karty z grami, ton, długość, przycisk Start i pod nim karty graczy; lista wspólnych TAK, statystyki, profil pary, wyciszenie dźwięków telefonu i kopia zapasowa są pod „Więcej". Po wyniku przycisk „Dalej” odblokowuje się po 5 sekundach, żeby nikt nie przeskoczył wyniku przed przeczytaniem. Ekran projektora dopasowuje się do każdej rozdzielczości i proporcji (16:9, 16:10, 4:3), a gdy treść się nie mieści, sam ją pomniejsza.
+Menu na telefonie ma na wierzchu karty z grami, ton, długość, przycisk Start i pod nim karty graczy; lista wspólnych TAK, statystyki, profil pary, wyciszenie dźwięków telefonu i kopia zapasowa są pod „Więcej". Po wyniku przycisk „Dalej” odblokowuje się po 5 sekundach, żeby nikt nie przeskoczył wyniku przed przeczytaniem. „Wyczyść” przy rysowaniu i „Menu” po końcu gry działają dopiero po drugim stuknięciu w ciągu 3 sekund, więc przypadkowy dotyk nie kasuje rysunku ani podsumowania. Na telefonie bez https (sam adres IP) ekran może gasnąć w trakcie gry; telefon raz o tym podpowiada. Ekran projektora dopasowuje się do każdej rozdzielczości i proporcji (16:9, 16:10, 4:3), a gdy treść się nie mieści, sam ją pomniejsza.
 
 Rozmiar tekstu na projektorze zmienisz klawiszami `+` i `-` (`0` przywraca domyślny), a `m` wycisza dźwięk.
 

@@ -47,7 +47,9 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .stack:empty, [hidden] { display: none !important; } /* wins over any display set by a class */
 .pad { background: #fff; aspect-ratio: 1; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .timer { font-weight: 800; color: var(--pink); font-variant-numeric: tabular-nums; }
-.ends { display: flex; justify-content: space-between; width: 100%; color: var(--dim); }
+.ends { display: flex; justify-content: space-between; gap: 1rem; width: 100%; color: var(--dim); }
+.ends span:first-child { text-align: left; }
+.ends span:last-child { text-align: right; }
 /* line icons in the color of the text */
 .ico { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; font-style: normal; }
 .ico svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -65,7 +67,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .unsaved { align-self: center; padding: calc(var(--u) * .8) calc(var(--u) * 2.4); border-radius: 999px; background: var(--pink); color: var(--bg); font-size: calc(var(--u) * 2.6); font-weight: 700; }
 .screen h2 { font-size: calc(var(--u) * 7); text-shadow: 0 0 calc(var(--u) * 3) rgba(155, 92, 255, .55); }
 .screen h2.long { font-size: calc(var(--u) * 5); }
-.screen h2.word { font-size: calc(var(--u) * 14); text-transform: uppercase; letter-spacing: .05em; color: var(--violet); text-shadow: 0 0 calc(var(--u) * 4) var(--violet); }
+.screen h2.word { font-size: min(calc(var(--u) * 14), calc(var(--u) * 140 / var(--n, 10))); overflow-wrap: anywhere; text-transform: uppercase; /* a long word gets smaller, with room for fit() enlarging the screen 1.5x */ letter-spacing: .05em; color: var(--violet); text-shadow: 0 0 calc(var(--u) * 4) var(--violet); }
 .screen p { font-size: calc(var(--u) * 3.5); }
 .screen .big { font-size: calc(var(--u) * 30); font-weight: 800; line-height: 1; color: var(--pink); text-shadow: 0 0 calc(var(--u) * 8) var(--pink); }
 .screen .big.half { font-size: calc(var(--u) * 14); }
@@ -86,7 +88,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .screen #url { font-size: calc(var(--u) * 2.5); }
 
 /* the top line: the round on the left, the score on the right next to the sound switch */
-#top { position: absolute; z-index: 2; top: calc(var(--u) * 2); left: calc(var(--u) * 5); right: calc(var(--u) * 12.4); }
+#top { --u: calc(min(1vh, .75vw) * var(--zoom, 1)); position: absolute; z-index: 2; top: calc(var(--u) * 2); left: calc(var(--u) * 5); right: calc(var(--u) * 12.4); }
 #top:empty { display: none; }
 .topbar { display: flex; justify-content: space-between; gap: calc(var(--u) * 2); width: 100%; }
 .pill { padding: calc(var(--u) * .8) calc(var(--u) * 2.4); border-radius: 999px; background: rgba(26, 16, 48, .8); border: calc(var(--u) * .25) solid var(--line); color: var(--dim); font-size: calc(var(--u) * 2.6); font-weight: 700; }
@@ -166,7 +168,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
   box-shadow: 0 0 calc(var(--u) * 3) -1px var(--k), inset 0 0 calc(var(--u) * 6) -2px color-mix(in srgb, var(--k) 35%, transparent);
   font-size: calc(var(--u) * 5); font-weight: 700; text-shadow: 0 calc(var(--u) * .3) calc(var(--u) * 1.2) rgba(0, 0, 0, .45); transition: opacity .4s, filter .4s, transform .4s; }
 .choices .choice { max-width: calc(50% - var(--u) * 1.8); } /* a third answer alone: centered, as wide as the others */
-.choices:has(.or) .choice { max-width: none; }
+.choices:has(.or) .choice { max-width: none; min-width: 0; } /* the names under a picked card never push the other one down */
 .choice .shape { display: block; margin-bottom: calc(var(--u) * .4); font-style: normal; font-size: calc(var(--u) * 5); line-height: 1; color: #fff; text-shadow: 0 0 calc(var(--u) * 2) var(--k); }
 .choices.revealed .choice:not(.picked) { opacity: .3; filter: saturate(.4); }
 .choices.revealed .choice.picked { transform: scale(1.03); filter: brightness(1.12); box-shadow: 0 0 calc(var(--u) * 5) 0 var(--k); }
@@ -184,11 +186,12 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 /* Skala and Szacowanie: the bar, with the two marks once both answered */
 .scale { width: 80%; padding: calc(var(--u) * 6) 0 calc(var(--u) * 1); }
 .scale:not(:has(.mark)) { padding-top: calc(var(--u) * 2); }
-.scale .ends { margin-top: calc(var(--u) * 6); font-size: calc(var(--u) * 3); }
+.scale .ends { margin-top: calc(var(--u) * 9); font-size: calc(var(--u) * 3); }
 .scale:not(:has(.mark)) .ends { margin-top: calc(var(--u) * 2); }
 .track { position: relative; height: calc(var(--u) * 3); border-radius: calc(var(--u) * 3); background: linear-gradient(90deg, var(--violet), var(--pink)); }
-.mark { position: absolute; transform: translateX(-50%); padding: calc(var(--u) * .5) calc(var(--u) * 2.14); border-radius: calc(var(--u) * 5); background: var(--c); color: #000; font-size: calc(var(--u) * 3.2); font-weight: 700; white-space: nowrap; }
-.mark::after { content: ""; position: absolute; left: 50%; width: calc(var(--u) * .5); height: calc(var(--u) * 3); margin-left: calc(var(--u) * -.25); background: var(--c); }
+/* --p: where the answer lies, 0-100; the label leans inwards at the ends, so a long name stays on the screen */
+.mark { position: absolute; left: calc(var(--p) * 1%); transform: translateX(calc(var(--p) * -1%)); padding: calc(var(--u) * .5) calc(var(--u) * 2.14); border-radius: calc(var(--u) * 5); background: var(--c); color: #000; font-size: calc(var(--u) * 3.2); font-weight: 700; white-space: nowrap; }
+.mark::after { content: ""; position: absolute; left: calc(var(--p) * 1%); width: calc(var(--u) * .5); height: calc(var(--u) * 3); margin-left: calc(var(--u) * -.25); background: var(--c); }
 .mark.up { bottom: calc(var(--u) * 5); }
 .mark.up::after { top: 100%; }
 .mark.down { top: calc(var(--u) * 5); }
@@ -231,17 +234,17 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .statlist .talk p, .statlist p.dim { display: block; border-bottom: 0; }
 .bars { display: grid; grid-template-columns: auto 1fr auto calc(var(--u) * 7); align-items: center; gap: calc(var(--u) * 1.2) calc(var(--u) * 1.78); margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 2.8); }
 .bars i { height: calc(var(--u) * 2.2); min-width: calc(var(--u) * 20); border-radius: calc(var(--u) * 2); background: linear-gradient(90deg, var(--violet), var(--pink)) left / var(--v) 100% no-repeat, var(--panel); }
-.bars small { font-size: calc(var(--u) * 2.2); }
+.bars small { font-size: calc(var(--u) * 3); }
 .bars .up { color: var(--green); }
 .bars .down { color: var(--pink); }
 .talk { display: flex; flex-direction: column; gap: calc(var(--u) * 1); margin: calc(var(--u) * 1) 0 calc(var(--u) * 2.5); }
 .talk p { margin: 0; padding: calc(var(--u) * 1) calc(var(--u) * 2); border-left: calc(var(--u) * .5) solid var(--pink); border-radius: calc(var(--u) * 1); background: var(--panel); text-align: left; font-size: calc(var(--u) * 2.6); }
-.talk small { display: block; margin-top: calc(var(--u) * .6); font-size: calc(var(--u) * 2.2); color: var(--dim); }
+.talk small { display: block; margin-top: calc(var(--u) * .6); font-size: calc(var(--u) * 3); color: var(--dim); }
 .medals { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 1); }
 .medal { padding: calc(var(--u) * 1) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.5); border: calc(var(--u) * .3) dashed var(--line); opacity: .45; }
 .medal.on { opacity: 1; border-style: solid; border-color: var(--green); background: var(--panel); }
 .medal b { display: block; font-size: calc(var(--u) * 2.6); }
-.medal small { font-size: calc(var(--u) * 2); color: var(--dim); }
+.medal small { font-size: calc(var(--u) * 3); color: var(--dim); }
 .letters { display: flex; flex-direction: column; gap: calc(var(--u) * 2); max-width: calc(var(--u) * 110); }
 .letters figure { margin: 0; padding: calc(var(--u) * 2) calc(var(--u) * 3); border-radius: calc(var(--u) * 2); background: var(--panel); border-left: calc(var(--u) * .6) solid var(--violet); text-align: left; }
 .letters blockquote { margin: 0; font-size: calc(var(--u) * 3.6); }
@@ -251,7 +254,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 
 /* below the Dynamic Island and the status bar, with more room in a home-screen app, where iOS blurs the top */
 .phone { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1.25rem; min-height: 100vh; min-height: 100dvh; max-width: 30rem; margin: 0 auto;
-  padding: calc(env(safe-area-inset-top) + 1.5rem) 1rem calc(env(safe-area-inset-bottom) + 1.5rem); }
+  padding: calc(env(safe-area-inset-top) + 1.5rem) max(1rem, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 1.5rem) max(1rem, env(safe-area-inset-left)); } /* sideways the notch is on the left or right */
 @media (display-mode: standalone) { .phone { padding-top: calc(env(safe-area-inset-top) + 2.25rem); } }
 /* whatever scrolls up goes under a solid strip, not under the island */
 body:has(> main.phone)::after { content: ''; position: fixed; inset: 0 0 auto; z-index: 30; height: calc(env(safe-area-inset-top) + .75rem); pointer-events: none; background: linear-gradient(var(--bg) calc(100% - .75rem), transparent); }
@@ -266,21 +269,24 @@ body:has(> main.phone)::after { content: ''; position: fixed; inset: 0 0 auto; z
 /* #app's children are laid out directly in .phone, so the static stake box can sit between them */
 .phone #app { display: contents; }
 .phone #stakeBox { order: 1; font-size: .95rem; }
-.phone .after, .phone #err { order: 2; }
+.phone .after, .phone #err, .phone #note { order: 2; }
 .phone .roundline { order: -1; width: 100%; } /* the round always at the top, above the spacer */
 #err { color: #ff6b6b; }
-#err:empty { display: none; }
+#note { color: var(--green); }
+#err:empty, #note:empty { display: none; }
 
 /* forms and buttons; 16px+ inputs, or iOS Safari zooms the page on focus */
 .phone form { gap: 1.25rem; }
 .phone label { width: 100%; text-align: left; color: var(--dim); }
-.phone input, .phone textarea { width: 100%; margin-top: .4rem; padding: 1rem; font-size: 1.25rem; border-radius: .8rem; border: 2px solid var(--line); background: var(--panel); color: var(--text); }
+.phone .ends { font-size: .9rem; }
+.phone input, .phone textarea { width: 100%; margin-top: .4rem; padding: 1rem; font-family: inherit; font-size: 1.25rem; border-radius: .8rem; border: 2px solid var(--line); background: var(--panel); color: var(--text); }
 .btn { position: relative; overflow: hidden; overflow-wrap: anywhere; width: 100%; padding: 1.1rem; font-size: 1.25rem; font-weight: 700; border: 0; border-radius: .8rem; background: linear-gradient(90deg, var(--pink), var(--violet)); color: #fff;
   transition: transform .12s, filter .12s, box-shadow .2s; }
 .btn:not(.ghost) { box-shadow: 0 .4rem 1.6rem -.4rem var(--pink), inset 0 1px 0 rgba(255, 255, 255, .25); }
 .btn:active { filter: brightness(1.3); transform: scale(.97); }
 .btn.ghost { padding: .8rem; border: 2px solid var(--line); border-radius: .9rem; background: none; color: var(--text); font-size: 1rem; font-weight: 400; }
 .btn.ghost + .btn.ghost { margin-top: -.5rem; }
+.btn.ghost.armed { border-color: var(--pink); color: var(--pink); font-weight: 700; } /* the second tap of "Wyczyść" or "Menu" */
 a.btn, label.btn { display: block; text-align: center; text-decoration: none; cursor: pointer; }
 .btn.start { padding: 1.3rem; font-size: 1.5rem; letter-spacing: .04em; }
 /* Dalej waits while the result is read: a dark button whose bar fills up */
@@ -290,8 +296,8 @@ a.btn, label.btn { display: block; text-align: center; text-decoration: none; cu
 .badge { width: 100%; font-size: 1.15rem; font-weight: 700; padding: .45rem; border-radius: 1rem; background: var(--panel); border: 3px solid var(--c); box-shadow: 0 0 1.5rem var(--c); }
 
 /* joining: name, color, form of address, couple */
-.colors { display: flex; justify-content: space-between; gap: .5rem; width: 100%; }
-.colors button { flex: 1; aspect-ratio: 1; border-radius: 50%; border: 4px solid transparent; background: var(--c); }
+.colors { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; gap: .6rem; width: 100%; } /* two rows of four: big enough for a thumb on a 320 px phone */
+.colors button { width: min(100%, 3.25rem); aspect-ratio: 1; border-radius: 50%; border: 4px solid transparent; background: var(--c); }
 .colors button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 1rem var(--c); }
 #forms { grid-template-columns: 1fr 1fr; gap: .4rem; }
 .phone #forms button:not([aria-pressed="true"]) { background: rgba(255, 255, 255, .05); }
@@ -307,6 +313,7 @@ a.btn, label.btn { display: block; text-align: center; text-decoration: none; cu
 .picker button:disabled { opacity: .35; }
 .phone .picker:not(.mode) { position: relative; gap: 0; margin-top: 1.6rem; padding: .25rem; border-radius: 1rem; background: var(--panel); border: 2px solid var(--line); }
 .phone .picker:not(.mode) legend { position: absolute; top: -1.55rem; left: .2rem; padding: 0; } /* above the box, not on its border */
+#join > small { margin-top: -.85rem; color: var(--dim); font-size: .85rem; }
 .phone .picker:not(.mode) button { border: 0; border-radius: .75rem; background: none; }
 .phone .picker:not(.mode) button[aria-pressed="true"] { background: linear-gradient(90deg, var(--pink), var(--violet)); box-shadow: 0 0 1rem -.2rem var(--pink); color: #fff; }
 /* the games as swipeable cards, fading out at the edges */
@@ -318,7 +325,7 @@ a.btn, label.btn { display: block; text-align: center; text-decoration: none; cu
 .picker .mode-card[aria-pressed="true"] { transform: translateY(-3px); border-color: var(--pink); box-shadow: 0 0 1.4rem -.2rem var(--pink), inset 0 0 1.4rem -.6rem var(--pink); background: linear-gradient(160deg, #3a1550, #1d1035); }
 .mode-card .icon { font-size: 2.4rem; line-height: 1; filter: drop-shadow(0 0 .5rem rgba(255, 255, 255, .25)); }
 .mode-card b { font-size: 1rem; }
-.mode-card small { font-size: .76rem; line-height: 1.25; color: var(--dim); }
+.mode-card small { font-size: .85rem; line-height: 1.25; color: var(--dim); }
 /* add to the home screen: one line */
 .hint { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .55rem .6rem .55rem .9rem; border-radius: .9rem; border: 1.5px dashed var(--violet); background: rgba(155, 92, 255, .08); text-align: left; }
 .hint p { flex: 1; font-size: .88rem; color: var(--dim); }
@@ -359,7 +366,7 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .yes button[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
 
 /* ⋯ in the corner, and the panel with the rare actions it opens */
-.more { position: fixed; z-index: 31; top: calc(env(safe-area-inset-top) + 1rem); right: 1rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .8rem; border: 1.5px solid var(--line); background: rgba(26, 16, 48, .85); color: var(--text); font-size: 1.4rem; line-height: 1; }
+.more { position: fixed; z-index: 31; top: calc(env(safe-area-inset-top) + 1rem); right: calc(env(safe-area-inset-right) + 1rem); display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .8rem; border: 1.5px solid var(--line); background: rgba(26, 16, 48, .85); color: var(--text); font-size: 1.4rem; line-height: 1; }
 @media (display-mode: standalone) { .more { top: calc(env(safe-area-inset-top) + 1.75rem); } }
 .more .ico { width: 1.4rem; height: 1.4rem; }
 .sheet-bg, .overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; padding: 1rem 1rem calc(env(safe-area-inset-bottom) + 1rem); background: rgba(8, 4, 16, .72); }
@@ -383,7 +390,7 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .do { --c: var(--pink); width: 100%; padding-left: .8rem; border-left: 4px solid var(--c); font-size: 1.15rem; font-weight: 600; text-align: left; }
 .phone .again { font-size: .95rem; }
 .phone .spot { width: 100%; padding: .6rem 1rem; border-width: 2px; border-radius: 1rem; box-shadow: 0 0 1.2rem -.4rem var(--violet); }
-.phone .spot small { font-size: .8rem; }
+.phone .spot small { font-size: .85rem; }
 .phone .spot b { font-size: 1.8rem; text-shadow: 0 0 1rem var(--c); }
 /* nothing to do: look at the projector */
 .look { display: flex; flex-direction: column; align-items: center; gap: .4rem; padding: 2.5rem 0 1rem; }
@@ -400,6 +407,11 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .padgrid.n2 .pick { min-height: 8.5rem; font-size: 1.35rem; }
 .padgrid.n3 .pick { min-height: 5.8rem; }
 .padgrid.n4 .pick { min-height: 7.5rem; font-size: 1.1rem; }
+@media (max-width: 359px) {
+  .padgrid.n4 { grid-template-columns: 1fr; gap: .5rem; }
+  .padgrid.n4 .pick { flex-direction: row; justify-content: flex-start; min-height: 2.9rem; padding: .55rem .9rem; font-size: 1rem; text-align: left; }
+  .padgrid.n4 .pick > span { flex: 1 1 auto; min-width: 0; }
+}
 .padgrid .shape { flex: none; display: grid; place-items: center; font-style: normal; font-size: 1.5rem; line-height: 1; color: #fff; text-shadow: 0 0 .8rem var(--k); }
 .padgrid .pick > span { flex: none; }
 .padgrid .pick[aria-pressed="true"] { border: 3px solid #fff; background: linear-gradient(150deg, color-mix(in srgb, var(--k) 80%, #1a1030), color-mix(in srgb, var(--k) 40%, #1a1030)); box-shadow: 0 0 1.8rem -.2rem var(--k); }
@@ -425,7 +437,7 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .phone form:has(.stmt) { gap: .7rem; }
 .stmt { display: flex; align-items: center; gap: .6rem; width: 100%; }
 .stmt [name=st] { flex: 1; min-width: 0; margin: 0; padding: .55rem .8rem; font-size: 1rem; font-family: inherit; resize: none; } /* long sentences wrap instead of scrolling out of sight */
-.stmt label { width: auto; display: flex; flex-direction: column; align-items: center; font-size: .8rem; }
+.stmt label { width: auto; display: flex; flex-direction: column; align-items: center; font-size: .85rem; }
 .stmt input[type=radio] { width: 1.6rem; height: 1.6rem; margin: 0 0 .2rem; padding: 0; accent-color: var(--pink); }
 /* Rysowanie: the pad, the colors and the buttons, in the middle of the phone */
 .phone.drawing { gap: .75rem; }
@@ -435,10 +447,18 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .swatches { display: flex; justify-content: center; gap: .4rem; }
 .swatches button { width: min(2.75rem, 12vw); height: min(2.75rem, 12vw); /* six fit on a 320 px screen */ border-radius: 50%; border: 3px solid var(--panel); background: var(--c); }
 .swatches button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 .8rem var(--c); }
-@media (max-height: 500px) { /* a phone turned sideways: pad, colors and buttons on one screen */
-  .phone.drawing { gap: .4rem; }
-  .phone.drawing .pad { max-width: min(100%, 48dvh); }
-  .swatches button { width: 2.2rem; height: 2.2rem; }
+@media (max-height: 500px) { /* a phone turned sideways: less height for the title, the colors in one row */
+  .phone h1 { font-size: 1.4rem; }
+  .colors { grid-template-columns: repeat(8, 1fr); }
+  .stmt [name=st] { height: 2.6rem; }
+}
+@media (max-height: 500px) and (orientation: landscape) { /* drawing sideways: the pad as tall as the screen, the rest beside it */
+  .phone.drawing { display: grid; grid-template-columns: auto minmax(0, 18rem); align-content: center; justify-content: center; gap: .6rem 1.25rem; max-width: none;
+    padding-top: calc(env(safe-area-inset-top) + .75rem); padding-bottom: calc(env(safe-area-inset-bottom) + .75rem); }
+  .phone.drawing > h1, .phone.drawing::after { display: none; }
+  .phone.drawing .pad { grid-column: 1; grid-row: 1 / span 4; width: min(55vw, calc(100dvh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))); max-width: none; }
+  .phone.drawing #app > :not(.pad), .phone.drawing > p { grid-column: 2; }
+  .phone.drawing .swatches { display: grid; grid-template-columns: repeat(3, auto); justify-content: center; } /* 3 + 3, never 5 + 1 */
 }
 /* the result: 3-2-1 with the projector, then look up */
 .phone .count { padding: 3rem 0 1rem; font-size: 9rem; text-shadow: 0 0 2rem var(--pink), 0 0 4rem rgba(255, 61, 154, .5); }
@@ -466,10 +486,11 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 /* entrance animations only move things: content is never hidden waiting for them */
 @keyframes pop { from { transform: scale(.85); } 70% { transform: scale(1.04); } to { transform: none; } }
 @keyframes rise { from { transform: translateY(calc(var(--u) * 3)); } to { transform: none; } }
-@keyframes drop { from { opacity: 0; transform: translateX(-50%) scale(.3); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes drop { from { opacity: 0; transform: translateX(calc(var(--p) * -1%)) scale(.3); } to { opacity: 1; transform: translateX(calc(var(--p) * -1%)); } }
 @keyframes glow { 50% { filter: brightness(1.35); } }
 @keyframes fall { to { transform: translateY(110vh) rotate(var(--r)); opacity: .6; } }
 @keyframes appear { from { opacity: 0; transform: translateY(.6rem); } }
+@keyframes fade { from { opacity: 0; } }
 @keyframes slidein { from { transform: translateY(.6rem); } }
 @keyframes beat { from { transform: scale(1.25); opacity: .6; } }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.15); } }
@@ -488,6 +509,7 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .btn.later { animation: appear .3s both; }
 @media (prefers-reduced-motion: reduce) {
   .btn.start, .dots i, .look.up .eye { animation: none; }
+  .btn.later { animation-name: fade; } /* still shows up when the count ends, without moving */
 }
 /* the rest only for those who do not prefer less motion; #app (projector) and .phone get .fresh only when a new screen appears */
 @media (prefers-reduced-motion: no-preference) {

@@ -65,7 +65,7 @@ func (g *Game) do(id, act, key, value string) error {
 		if err := g.start(); err != nil {
 			return err
 		}
-	case act == "stake" && g.phase == "lobby":
+	case act == "stake" && g.phase != "end": // also just after Start: the phone sent it as the partner tapped Start
 		value = strings.TrimSpace(value)
 		if utf8.RuneCountInString(value) > 80 {
 			return ErrBad

@@ -213,8 +213,8 @@ func Handler(gm *game.Game) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer") // the join code is in the /play address
 		h.Set("X-Frame-Options", "DENY")
-		// shortcut: inline scripts and styles stay allowed; dropping 'unsafe-inline' means moving them into files
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:")
+		// scripts only from files of the game; styles stay inline: the pages set colors per player in style=""
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		mux.ServeHTTP(w, r)
 	})
 }

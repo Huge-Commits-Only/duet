@@ -61,12 +61,19 @@ func TestAPI(t *testing.T) {
 	if h.Get("Location") != "/screen" {
 		t.Errorf("redirect to %q", h.Get("Location"))
 	}
-	for _, path := range []string{"/screen", "/play", "/static/style.css", "/static/common.js", "/static/icon-180.png", "/static/manifest.json", "/healthz"} {
+	for _, path := range []string{"/screen", "/play", "/static/style.css", "/static/common.js", "/static/play.js", "/static/screen.js", "/static/icon-180.png", "/static/manifest.json", "/healthz"} {
 		code, _, _ := do("GET", path, "")
 		expect(path, code, http.StatusOK)
 	}
 	if _, _, h := do("GET", "/play", ""); h.Get("X-Frame-Options") != "DENY" || h.Get("Referrer-Policy") != "no-referrer" || !strings.Contains(h.Get("Content-Security-Policy"), "default-src 'self'") {
 		t.Errorf("security headers missing: %v", h)
+	}
+	// no inline script may run: the pages load theirs from files
+	for _, page := range []string{"/play", "/screen"} {
+		_, body, h := do("GET", page, "")
+		if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self';") || !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(body, "<script>") {
+			t.Errorf("%s: inline scripts allowed or present: %s", page, csp)
+		}
 	}
 	code, _, h = do("GET", "/qr.png", "")
 	expect("qr", code, http.StatusOK)

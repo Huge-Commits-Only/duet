@@ -467,3 +467,18 @@ func TestSharedOncePerBroadcast(t *testing.T) {
 		t.Fatalf("worked out each time outside a broadcast, once within one: %d", n)
 	}
 }
+
+// A stake typed as the partner taps Start still counts for that game; once it is over, the rewards stand.
+func TestStakeRightAfterStart(t *testing.T) {
+	g := started(t, "wolisz")
+	if err := g.Act("a", "stake", "", "kolacja"); err != nil || g.pairs[0].stakes[0] != "kolacja" {
+		t.Fatalf("stake after Start: %v %q", err, g.pairs[0].stakes[0])
+	}
+	all(g, "quit")
+	g.mu.Lock()
+	g.phase = "end"
+	g.mu.Unlock()
+	if g.Act("a", "stake", "", "inna") == nil {
+		t.Fatal("the end screen shows the rewards: they do not change any more")
+	}
+}
