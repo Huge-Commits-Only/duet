@@ -68,7 +68,7 @@ var (
 	// words before an accusative "partnera" ("pocałuj partnera"); a word missing here and in genitiveBefore
 	// (forms.go) would give a partnerka the wrong case
 	accusativeBefore = map[string]bool{"": true,
-		"doprowadzaj": true, "dosiądź": true, "drażnij": true, "klep": true, "o": true, "obudź": true, "prowadź": true, "przykuj": true, "przytrzymaj": true, "skuj": true, "ucisz": true, "ujeżdżaj": true, "weź": true, "zaskocz": true, "zatrzymuj": true,
+		"doprowadzaj": true, "dosiądź": true, "drażnij": true, "klep": true, "o": true, "obudź": true, "prowadź": true, "przykuj": true, "przytrzymaj": true, "skuj": true, "ucisz": true, "ujeżdżaj": true, "weź": true, "zaskocz": true, "zatrzymuj": true, "gryź": true, "pytaj": true, "zwiąż": true, "przyduś": true, "głaszcz": true, "posadź": true, "uwieść": true, "przyciągnij": true,
 		"na": true, "przez": true, "po": true, "w": true, "licząc": true, "trzymając": true,
 		"pocałuj": true, "pocałować": true, "całuj": true, "ucałuj": true, "przytul": true, "obejmij": true, "otul": true, "pieść": true, "pogłaszcz": true, "poklep": true, "ugryź": true, "złap": true, "chwyć": true, "poderwij": true, "poliż": true, "liż": true, "lizać": true,
 		"rozbierz": true, "rozbierać": true, "rozbierasz": true, "nakarm": true, "narysuj": true, "naśladuj": true, "opisz": true, "poucz": true, "poproś": true, "spytaj": true, "zaproś": true, "rozśmiesz": true, "przyciśnij": true, "dociśnij": true,
