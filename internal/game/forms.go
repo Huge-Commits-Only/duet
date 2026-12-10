@@ -26,6 +26,7 @@ var (
 	rePartner = regexp.MustCompile(`(?:(\p{L}+) )?(nagiego )?([Pp])artner(owi|em|ze|a)?($|[^\p{L}])`)
 	// words followed by the genitive: nouns the partner "owns", and a few prepositions
 	genitiveBefore = map[string]bool{
+		"dominacji": true, "ciężarem": true, "tyłkiem": true, "koniec": true, "palców": true, "ustami": true, "słów": true, "rozkazie": true, "słowie": true, "dyktando": true, "kutasie": true, "dźwięk": true, "twarzą": true, "fantazji": true, "zawołanie": true, "rozkazu": true, "zaskoczenie": true,
 		"dla": true, "do": true, "od": true, "u": true, "bez": true,
 		"dłoni": true, "majtki": true, "palec": true, "piosenki": true, "plecach": true, "sutki": true,
 		"szyję": true, "ud": true, "finał": true, "ucha": true, "kolanach": true, "ramiona": true,

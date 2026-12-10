@@ -244,12 +244,16 @@ func TestWyzwania(t *testing.T) {
 	if g.points != [2]int{1, 0} || g.round != 2 || g.kara == "" {
 		t.Fatalf("passing scores nothing and brings a penalty: %v %q", g.points, g.kara)
 	}
+	want := 2
+	if g.kara == "kara" { // a penalty card is used up too
+		want = 3
+	}
 	all(g, "skip")
-	if len(g.store.asked) != 2 {
+	if len(g.store.asked) != want {
 		t.Fatalf("only the picked cards are used up, got %d", len(g.store.asked))
 	}
 	all(g, "skip") // skipped before picking: nothing was shown
-	if len(g.store.asked) != 2 || g.round != 4 {
+	if len(g.store.asked) != want || g.round != 4 {
 		t.Fatalf("skip while picking: asked=%d round=%d", len(g.store.asked), g.round)
 	}
 }

@@ -158,8 +158,8 @@ func TestMixedTone(t *testing.T) {
 		t.Fatalf("a single tone draws only from it: %v", got)
 	}
 	g.cfg["tone"] = "mieszany"
-	if got := tones(); len(got) != 3 {
-		t.Fatalf("the mixed tone draws from all three: %v", got)
+	if got := tones(); len(got) != 4 { // one couple: Ostro joins the mix
+		t.Fatalf("the mixed tone draws from all four: %v", got)
 	}
 	twice := map[string][]question{"telepatia": {{Tone: "lekko", Q: "Kot"}, {Tone: "pikantnie", Q: "Kot"}}}
 	if n := len(g.cards("telepatia", "mieszany", twice, 10)); n != 1 {
