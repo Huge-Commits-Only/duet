@@ -49,7 +49,7 @@ jobs:
         run: |
           echo "⚙️ Starting the container and requesting the projector page:"
           docker run -d --name duet -p 8080:8080 "$IMAGE"
-          if curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:8080/screen; then
+          if curl -fsS --retry 10 --retry-all-errors --retry-delay 1 -o /dev/null http://localhost:8080/screen; then
               echo ""
               echo "✅ Container started and serves /screen."
           else
