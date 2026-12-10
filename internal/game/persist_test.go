@@ -97,6 +97,16 @@ func TestRestartKeepsTheStats(t *testing.T) {
 	}
 }
 
+// Couples that are not playing keep answers out of tonight's range (0 from New, or the last game's):
+// they must not throw away a "blef" round, which takes none before the statements, on a restart.
+func TestOtherCouplesAnswersResume(t *testing.T) {
+	g := started(t, "blef")
+	g.Flush()
+	if r := New(g.store.dir); r.phase != "question" || r.mode != "blef" {
+		t.Fatalf("phase %s, mode %s after a restart", r.phase, r.mode)
+	}
+}
+
 // Hand-edited files with a seat, an answer or a record the game has no place for start empty instead of
 // crashing it; the file is kept aside.
 func TestOutOfRangeFilesStartEmpty(t *testing.T) {

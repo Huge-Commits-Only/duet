@@ -164,8 +164,8 @@ func (g *Game) load() {
 	// …nor a seat or an answer the arrays and option lists do not have
 	top := (&Game{mode: s.Mode, cur: s.Cur, stmts: s.Stmts}).maxAnswer()
 	broken = broken || s.Subj < -1 || s.Subj > 1 || subjectModes[s.Mode] != (s.Subj >= 0) || !slices.Contains([]string{"lobby", "question", "reveal", "end"}, s.Phase) ||
-		slices.ContainsFunc(s.Pairs, func(p savedPair) bool {
-			return slices.ContainsFunc(p.Answers[:], func(a int) bool { return a < -1 || a > top })
+		slices.ContainsFunc(s.Playing, func(i int) bool { // the others keep 0s or another game's answers
+			return i >= 0 && i < len(s.Pairs) && slices.ContainsFunc(s.Pairs[i].Answers[:], func(a int) bool { return a < -1 || a > top })
 		})
 	if broken && s.Phase != "" && s.Phase != "lobby" {
 		log.Printf("gra z game.json nie pasuje do zasad, zaczynam od menu")

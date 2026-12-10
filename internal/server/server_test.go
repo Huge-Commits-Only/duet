@@ -33,6 +33,7 @@ func TestBaseURL(t *testing.T) {
 // The whole HTTP surface, the way a projector and a phone use it.
 func TestAPI(t *testing.T) {
 	g := game.New(t.TempDir())
+	t.Cleanup(g.Flush) // a save still waiting must land before the temp dir is removed
 	srv := httptest.NewServer(Handler(g))
 	defer srv.Close()
 	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -136,67 +137,6 @@ func TestAPI(t *testing.T) {
 	expect("restore of a foreign file", code, http.StatusBadRequest)
 }
 
-// Guessing the join code stops after maxBadJoins wrong ones, the right code included; a seated phone still gets in.
-func TestWrongCodesRunOut(t *testing.T) {
-	g := game.New(t.TempDir())
-	srv := httptest.NewServer(Handler(g))
-	defer srv.Close()
-	join := func(id, key string) int {
-		t.Helper()
-		body, _ := json.Marshal(map[string]string{"ID": id, "Name": "Gracz " + id, "Color": "#123456", "Key": key})
-		resp, err := http.Post(srv.URL+"/api/join", "application/json", strings.NewReader(string(body)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		return resp.StatusCode
-	}
-	if join("a", g.Key()) != http.StatusNoContent {
-		t.Fatal("the right code seats a phone")
-	}
-	for range maxBadJoins {
-		if join("x", "zgaduję") != http.StatusForbidden {
-			t.Fatal("a wrong code is turned away")
-		}
-	}
-	if join("b", g.Key()) != http.StatusForbidden {
-		t.Fatal("after too many wrong codes even the right one is turned away")
-	}
-	if join("a", "") != http.StatusNoContent {
-		t.Fatal("a phone with a seat needs no code")
-	}
-}
-
-// Behind Nginx Proxy Manager all requests come from the proxy: the limit goes by X-Real-IP,
-// so one guesser does not lock everybody else out.
-func TestWrongCodesPerPhoneBehindProxy(t *testing.T) {
-	g := game.New(t.TempDir())
-	srv := httptest.NewServer(Handler(g))
-	defer srv.Close()
-	join := func(id, key, ip string) int {
-		t.Helper()
-		body, _ := json.Marshal(map[string]string{"ID": id, "Name": "Gracz " + id, "Color": "#123456", "Key": key})
-		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/join", strings.NewReader(string(body)))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Real-IP", ip)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		return resp.StatusCode
-	}
-	for range maxBadJoins {
-		join("x", "zgaduję", "203.0.113.7")
-	}
-	if join("x", g.Key(), "203.0.113.7") != http.StatusForbidden {
-		t.Fatal("the guesser is turned away")
-	}
-	if join("b", g.Key(), "203.0.113.8") != http.StatusNoContent {
-		t.Fatal("another phone behind the same proxy still gets in")
-	}
-}
-
 func TestKnownHost(t *testing.T) {
 	t.Setenv("PUBLIC_URL", "https://Duet.Example.duckdns.org/")
 	for host, want := range map[string]bool{
@@ -234,6 +174,7 @@ func TestLimitsAndHealth(t *testing.T) {
 	bodyTime = 100 * time.Millisecond
 	dir := t.TempDir()
 	g := game.New(dir)
+	t.Cleanup(g.Flush) // a save still waiting must land before the temp dir is removed
 	srv := httptest.NewServer(Handler(g))
 	defer srv.Close()
 

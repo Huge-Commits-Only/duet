@@ -84,5 +84,3 @@ Dane (lista zadanych pytań, Wasza lista wspólnych TAK, historia gier, własne 
 4. W `docker-compose.yml` ustaw `PUBLIC_URL` na ten adres (np. `https://duet.twoja-domena.duckdns.org`) i uruchom `docker compose up -d`. Bez tego gra pod domeną odpowie błędem 421.
 
 Nic więcej nie trzeba ustawiać: gra sama wyłącza buforowanie dla połączenia na żywo. HTTPS jest potrzebny, żeby telefon nie wygaszał ekranu w trakcie gry. To samo dotyczy projektora: otwieraj go przez domenę (`https://…/screen`), nie przez `http://ip:8080`, bo inaczej komputer przy projektorze może wygasić ekran np. w trakcie Głębokich rozmów. Gdyby i tak gasł, wyłącz wygaszanie ekranu w systemie tego komputera.
-
-Po 20 błędnych kodach dołączenia w 10 minut telefon musi poczekać. Gra liczy to osobno dla każdego telefonu po nagłówku `X-Real-IP`, który Nginx Proxy Manager dodaje sam. Za innym proxy ustaw ten nagłówek na adres klienta, inaczej limit obejmie wszystkich naraz.

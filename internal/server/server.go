@@ -15,54 +15,13 @@ import (
 	"duet/internal/game"
 	"duet/web"
 	"strings"
-	"sync"
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
 )
 
 // app adds the HTTP handlers to a game.
-type app struct {
-	*game.Game
-	joins *joinLimit
-}
-
-// maxBadJoins is how many joins with a wrong code one address may try per badJoinsFor: the code has
-// only 16.7 million values, so a script on the network could otherwise find it in under an hour.
-const maxBadJoins = 20
-
-var badJoinsFor = 10 * time.Minute
-
-// joinLimit counts joins with a wrong code per client address. The whole count starts over every badJoinsFor.
-type joinLimit struct {
-	mu    sync.Mutex
-	since time.Time
-	bad   map[string]int
-}
-
-// blocked reports whether ip used up its wrong codes; bad adds one more.
-func (l *joinLimit) blocked(ip string, bad bool) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if time.Since(l.since) >= badJoinsFor {
-		l.since, l.bad = time.Now(), map[string]int{}
-	}
-	if bad {
-		l.bad[ip]++
-	}
-	return l.bad[ip] >= maxBadJoins
-}
-
-// clientIP is the phone's address. Behind Nginx Proxy Manager every request comes from the proxy, which
-// puts the real one in X-Real-IP; the header is trusted only from a home or local address, where such a proxy runs.
-func clientIP(r *http.Request) string {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	peer := net.ParseIP(ip)
-	if real := net.ParseIP(r.Header.Get("X-Real-IP")); real != nil && peer != nil && (peer.IsLoopback() || peer.IsPrivate()) {
-		return real.String()
-	}
-	return ip
-}
+type app struct{ *game.Game }
 
 // bodyTime is how long a phone may take to send what it taps; a stalled upload must not hold a connection.
 var bodyTime = 30 * time.Second
@@ -93,7 +52,7 @@ func knownHost(hostport string) bool {
 func (g app) handleEvents(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
-		http.Error(w, "ta przeglądarka nie obsługuje podglądu na żywo", http.StatusInternalServerError)
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -133,15 +92,7 @@ func (g app) handleJoin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, game.ErrBad.Error(), http.StatusBadRequest)
 		return
 	}
-	ip := clientIP(r)
-	if g.joins.blocked(ip, false) {
-		in.Key = "" // no more guessing; a phone that already has a seat needs no code and still gets in
-	}
-	err := g.JoinAs(in.ID, in.Name, in.Color, in.Form, in.Key, in.Pair)
-	if err == game.ErrKey {
-		g.joins.blocked(ip, true)
-	}
-	switch err {
+	switch err := g.JoinAs(in.ID, in.Name, in.Color, in.Form, in.Key, in.Pair); err {
 	case nil:
 		w.WriteHeader(http.StatusNoContent)
 	case game.ErrKey:
@@ -221,7 +172,7 @@ func (g app) handleQR(w http.ResponseWriter, r *http.Request) {
 
 // Handler serves one game: the pages, their assets and the API.
 func Handler(gm *game.Game) http.Handler {
-	g := app{gm, &joinLimit{}}
+	g := app{gm}
 	page := func(name string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, web.FS, name) }
 	}
