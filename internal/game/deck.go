@@ -45,9 +45,13 @@ func (g *Game) pick(mode string, pool []question, want int) []question {
 func (g *Game) cards(mode string, all map[string][]question, want int) []card {
 	var pool, picked []question
 	seen := map[string]bool{} // the same text in two tones or packs is one question
+	// shortcut: several couples in a spotlight mode share one seat in it (g.subj), so cards for a gender
+	// are left out; deal them per couple if such games feel too tame.
+	several := len(g.playing) > 1 && subjectModes[mode]
 	for _, q := range all[mode] {
 		id := q.id(mode)
-		if (q.Tone == g.cfg["tone"] || g.cfg["tone"] == "mieszany") && q.valid(mode) && !g.store.banned[id] && !seen[id] {
+		if (q.Tone == g.cfg["tone"] || g.cfg["tone"] == "mieszany") && q.valid(mode) && !g.store.banned[id] && !seen[id] &&
+			q.fits(g.playing, -1) && !(several && (q.Who != "" || q.To != "")) {
 			seen[id] = true
 			pool = append(pool, q)
 		}
@@ -91,6 +95,30 @@ func (g *Game) cards(mode string, all map[string][]question, want int) []card {
 		out[i] = card{mode: mode, q: q}
 	}
 	return out
+}
+
+// fits reports whether a card written for a gender suits every couple in pairs, with seat subj in
+// the spotlight (-1: none, so either partner may be who). Someone with no form gets only cards
+// that say nothing about them.
+func (q question) fits(pairs []*pair, subj int) bool {
+	for _, p := range pairs {
+		form := func(seat int) string {
+			if seat < len(p.players) {
+				return p.players[seat].Form
+			}
+			return ""
+		}
+		as := func(s int) bool { return (q.Who == "" || q.Who == form(s)) && (q.To == "" || q.To == form(1-s)) }
+		if subj >= 0 && !as(subj) || subj < 0 && !as(0) && !as(1) {
+			return false
+		}
+	}
+	return true
+}
+
+// fits reports whether the card suits the couples; in "wyzwania" both the truth and the dare must.
+func (c card) fits(pairs []*pair, subj int) bool {
+	return c.q.fits(pairs, subj) && (c.dare == nil || c.dare.fits(pairs, subj))
 }
 
 func byKind(pool []question, kind string) []question {
@@ -183,15 +211,12 @@ func (g *Game) next() {
 		g.store.record(g)
 		return
 	}
-	g.mode, g.cur = g.deck[g.round].mode, g.deck[g.round].q
+	g.mode = g.deck[g.round].mode
 	g.round++
 	for _, p := range g.playing {
 		p.answers, p.texts = [2]int{-1, -1}, [2]string{}
 	}
 	g.stmts, g.subj, g.pending = nil, -1, nil
-	if g.deck[g.round-1].dare != nil {
-		g.pending = &g.deck[g.round-1]
-	}
 	g.strokes, g.colors, g.ink, g.guesses = nil, nil, 0, nil
 	// Whose round it is. When couples take turns they go round the table, and the spotlight
 	// moves to the other partner once everyone had a go. Counted from the earlier rounds of the
@@ -209,11 +234,29 @@ func (g *Game) next() {
 		}
 		g.pair, g.subj = g.playing[k%n], k/n%2
 	}
+	turn := g.subj
 	// a question asked again is about the same person as before, so the answers can be compared
 	if g.before = g.deck[g.round-1].before; g.before != nil && g.subj >= 0 && g.before.Subj >= 0 {
 		if seat := slices.IndexFunc(g.players, func(pl *player) bool { return pl.Name == g.before.Names[g.before.Subj] }); seat >= 0 {
 			g.subj = seat
 		}
+	}
+	// A card for a gender that does not suit this turn trades places with the nearest one of the mode
+	// further on that does, and with none the round is skipped. One asked before is not taken: it
+	// brings its own spotlight.
+	if !g.deck[g.round-1].fits(g.playing, g.subj) {
+		rest := g.deck[g.round:]
+		j := slices.IndexFunc(rest, func(c card) bool { return c.mode == g.mode && c.before == nil && c.fits(g.playing, turn) })
+		if j < 0 {
+			g.next()
+			return
+		}
+		g.deck[g.round-1], rest[j] = rest[j], g.deck[g.round-1]
+		g.subj, g.before = turn, nil
+	}
+	g.cur = g.deck[g.round-1].q
+	if g.deck[g.round-1].dare != nil {
+		g.pending = &g.deck[g.round-1]
 	}
 	if g.mode == "rysowanie" {
 		g.deadline = time.Now().Add(drawTime)

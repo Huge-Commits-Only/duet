@@ -104,6 +104,11 @@ func TestBuiltinPacks(t *testing.T) {
 			if want := withTopic[mode]; want && !slices.ContainsFunc(topics, func(o opt) bool { return o.ID == q.Topic }) || !want && q.Topic != "" {
 				bad(q, "topic %q: one of the profile's topics in %s, none in the other modes", q.Topic, mode)
 			}
+			// a card for a gender needs someone in the spotlight, or a text about both in the third person (see fits)
+			forms, gendered := map[string]bool{"": true, "m": true, "f": true}, q.Who != "" || q.To != ""
+			if !forms[q.Who] || !forms[q.To] || gendered && !slices.Contains([]string{"wolisz", "tak", "znasz", "skala", "szacowanie", "wyzwania", "blef"}, mode) {
+				bad(q, "who %q, to %q: m or f, and only where someone is in the spotlight, in wolisz or in tak", q.Who, q.To)
+			}
 			// the same question twice, also in two tones: the mixed tone deals from all of them
 			key := plain(q.Q)
 			if mode == "wolisz" {
@@ -152,7 +157,10 @@ func TestBuiltinPacks(t *testing.T) {
 						bad(q, "a dash between words in %q: only ranges like 2–3 take one", s)
 					}
 				}
-				if m := reOneGender.FindStringSubmatch(genderPairs.Replace(s)); m != nil {
+				if m := reMark.FindString(s); gendered && m != "" {
+					bad(q, "%q: a card for a gender is written in its form, with no marks", m)
+				}
+				if m := reOneGender.FindStringSubmatch(genderPairs.Replace(s)); q.Who == "" && m != nil {
 					bad(q, "%q has a form for one gender only: write łeś/aś, ł(a)byś", m[1])
 				}
 				for _, m := range reMark.FindAllString(s, -1) {
@@ -167,7 +175,7 @@ func TestBuiltinPacks(t *testing.T) {
 				if n := len(rePartner.FindAllString(s, -1)); n > 1 { // „całuj partnera… partnera” reads stiff
 					bad(q, "„partner” %d times: Polish leaves the repeat out („Zawiąż partnerowi oczy i całuj po całym ciele”) or rephrase", n)
 				}
-				if g := rePartnerMasculine.FindStringSubmatch(s); g != nil && !notVerb[g[1]] {
+				if g := rePartnerMasculine.FindStringSubmatch(s); q.To != "m" && g != nil && !notVerb[g[1]] {
 					bad(q, "%q stays masculine for a partnerka: use the present tense or rephrase", g[0])
 				}
 				for _, g := range rePartner.FindAllStringSubmatch(s, -1) {
@@ -177,7 +185,7 @@ func TestBuiltinPacks(t *testing.T) {
 				}
 				for _, w := range reWord.FindAllStringIndex(s, -1) {
 					word := s[w[0]:w[1]]
-					if strings.Contains(lower, "partner") && partnerPronoun[strings.ToLower(word)] {
+					if q.To != "m" && strings.Contains(lower, "partner") && partnerPronoun[strings.ToLower(word)] {
 						bad(q, "%q about the partner stays masculine when she is a woman: leave it out or rephrase", word)
 					}
 					if before := strings.TrimSpace(s[:w[0]]); capitalPronoun[word] && before != "" && !strings.ContainsAny(before[len(before)-1:], ".?!:") {

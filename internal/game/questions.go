@@ -28,6 +28,8 @@ import (
 //   - blef:   q (a theme for two truths and a lie)
 //   - rysowanie: q (the word to draw; one word, it is compared with what the partner types),
 //     optionally alt: other words that count as a correct guess
+//
+// wolisz, tak, znasz, skala, szacowanie, wyzwania and blef may also have who and to (see fits).
 type question struct {
 	Tone    string   `json:"tone"`
 	Q       string   `json:"q,omitempty"`
@@ -40,6 +42,8 @@ type question struct {
 	Max     int      `json:"max,omitempty"`
 	Prev    []string `json:"prev,omitempty"`  // ids the question had before its text was corrected (see migrate)
 	Topic   string   `json:"topic,omitempty"` // for the couple's profile; not part of the id, so tagging keeps bans and history
+	Who     string   `json:"who,omitempty"`   // "m" or "f": written for the one in the spotlight of that form; not part of the id either
+	To      string   `json:"to,omitempty"`    // "m" or "f": written for their partner of that form
 	key     string   // the id in its pack's mode, worked out once when the pack is read
 }
 

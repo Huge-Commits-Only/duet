@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -163,5 +164,105 @@ func TestMixedTone(t *testing.T) {
 	twice := map[string][]question{"telepatia": {{Tone: "lekko", Q: "Kot"}, {Tone: "pikantnie", Q: "Kot"}}}
 	if n := len(g.cards("telepatia", twice, 10)); n != 1 {
 		t.Fatalf("the same text in two tones is one question, dealt %d times", n)
+	}
+}
+
+// dealt seats couples with the given forms ("" = not chosen), two per couple, and starts a game of mode
+// dealt from qs alone.
+func dealt(t *testing.T, mode string, qs []question, want int, forms ...string) *Game {
+	t.Helper()
+	g := New(t.TempDir())
+	for i, f := range forms {
+		id := fmt.Sprint("p", i)
+		g.Subscribe(id)
+		if err := g.JoinAs(id, "Gracz "+id, fmt.Sprintf("#0000%02x", i), f, g.key, i/2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.playing = g.live()
+	g.deck = g.cards(mode, map[string][]question{mode: qs}, want)
+	g.rounds, g.round, g.phase = len(g.deck), 0, "question"
+	return g
+}
+
+// genderedCards makes cards of mode for every pair of forms in who and to, n of each.
+func genderedCards(mode string, n int) []question {
+	var out []question
+	for _, who := range []string{"", "m", "f"} {
+		for _, to := range []string{"", "m", "f"} {
+			for i := range n {
+				q := question{Tone: "lekko", Who: who, To: to, Q: fmt.Sprintf("Pytanie %s %s %d?", who, to, i), Options: []string{"Tak", "Nie"},
+					A: fmt.Sprint("A ", who, to, i), B: "B"}
+				if mode == "wyzwania" {
+					q.Kind = "wyzwanie"
+					out = append(out, q)
+					q.Q, q.Kind = q.Q+" Prawda", "prawda"
+				}
+				out = append(out, q)
+			}
+		}
+	}
+	return out
+}
+
+// played goes through the game and checks every card against the forms of the one in the spotlight and their
+// partner (either way round when nobody is); it returns the cards played.
+func played(t *testing.T, g *Game) []question {
+	t.Helper()
+	suits := func(q question, p *pair, s int) bool {
+		return (q.Who == "" || q.Who == p.players[s].Form) && (q.To == "" || q.To == p.players[1-s].Form)
+	}
+	var out []question
+	for g.next(); g.phase != "end"; g.next() {
+		qs := []question{g.cur}
+		if g.pending != nil {
+			qs = append(qs, *g.pending.dare)
+		}
+		for _, q := range qs {
+			for _, p := range g.playing {
+				if g.subj >= 0 && !suits(q, p, g.subj) || g.subj < 0 && !suits(q, p, 0) && !suits(q, p, 1) {
+					t.Fatalf("round %d: who %q, to %q dealt with seat %d in the spotlight of %q and %q",
+						g.round, q.Who, q.To, g.subj, p.players[0].Form, p.players[1].Form)
+				}
+			}
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func TestGenderedCards(t *testing.T) {
+	for _, mode := range []string{"wyzwania", "znasz", "wolisz"} {
+		// him and her: the cards for a gender come, each to whom it suits
+		g := dealt(t, mode, genderedCards(mode, 3), 8, "m", "f")
+		if qs := played(t, g); !slices.ContainsFunc(qs, func(q question) bool { return q.Who != "" || q.To != "" }) {
+			t.Errorf("%s: no card for a gender in %d", mode, len(qs))
+		}
+		// her and her: never one for him, not even in the deck
+		g = dealt(t, mode, genderedCards(mode, 3), 8, "f", "f")
+		for _, c := range g.deck {
+			if c.q.Who == "m" || c.q.To == "m" || c.dare != nil && (c.dare.Who == "m" || c.dare.To == "m") {
+				t.Fatalf("%s: a card for him dealt to two women", mode)
+			}
+		}
+		played(t, g)
+		// one with no form gets nothing that speaks of him or her; played checks it
+		played(t, dealt(t, mode, genderedCards(mode, 3), 8, "f", ""))
+	}
+
+	// a card that suits nobody in this turn and has nothing to trade with: the round is skipped
+	var his []question
+	for i := range 8 {
+		his = append(his, question{Tone: "lekko", Who: "m", Q: fmt.Sprint("Pytanie ", i, "?"), Options: []string{"Tak", "Nie"}})
+	}
+	if n := len(played(t, dealt(t, "znasz", his, 8, "m", "f"))); n != 4 {
+		t.Errorf("only his turns can play cards for him: %d of 8", n)
+	}
+
+	// three couples in one spotlight: no cards for a gender at all
+	for _, c := range dealt(t, "znasz", genderedCards("znasz", 3), 8, "m", "f", "f", "m", "f", "f").deck {
+		if c.q.Who != "" || c.q.To != "" {
+			t.Fatalf("several couples got who %q, to %q", c.q.Who, c.q.To)
+		}
 	}
 }
