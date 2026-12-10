@@ -43,8 +43,8 @@ func run(args []string, getenv func(string) string) int {
 		dataDir = "/data"
 	}
 	log.Printf("duet: http://0.0.0.0:%s/screen", port)
-	// no WriteTimeout: it would cut the long-lived event streams
-	srv := &http.Server{Addr: ":" + port, Handler: server.Handler(game.New(dataDir)), ReadHeaderTimeout: 10 * time.Second}
+	// no WriteTimeout: it would cut the long-lived event streams; IdleTimeout: otherwise an idle keep-alive connection is held forever
+	srv := &http.Server{Addr: ":" + port, Handler: server.Handler(game.New(dataDir)), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	log.Print(srv.ListenAndServe())
 	return 1
 }

@@ -75,7 +75,7 @@ func (g *Game) usable(all map[string][]question, r roundRec) (question, bool) {
 	q, ok := lookup(all, r)
 	hotter := slices.IndexFunc(menu["tone"], func(o opt) bool { return o.ID == q.Tone }) >
 		slices.IndexFunc(menu["tone"], func(o opt) bool { return o.ID == g.cfg["tone"] })
-	return q, ok && r.sameCouple(g.names()) && !g.store.banned[r.ID] && !hotter
+	return q, ok && r.sameCouple(g.names()) && !g.store.banned[r.ID] && !hotter && q.valid(r.Mode) && g.hasGear(q)
 }
 
 // withRepeat swaps one card of the deck for a question the couple answered at least two months ago,

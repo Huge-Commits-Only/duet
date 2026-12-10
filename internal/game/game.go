@@ -107,6 +107,7 @@ type Game struct {
 func New(dataDir string) *Game {
 	g := &Game{
 		conns: map[string]int{}, gone: map[string]time.Time{}, subs: map[chan []byte]string{}, store: openStore(dataDir), botStage: map[string]string{},
+		ready: map[string]bool{}, // a game resumed by load() skips next(), which would make it
 		phase: "lobby", cfg: map[string]string{"mode": "mix", "tone": "lekko", "length": "krotka"},
 	}
 	for i := range g.pairs {

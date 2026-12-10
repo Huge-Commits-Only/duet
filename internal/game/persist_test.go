@@ -24,6 +24,9 @@ func TestRestartKeepsTheGame(t *testing.T) {
 	if err := r.Act("a", "answer", "", "31"); err != nil || r.phase != "reveal" || r.points != [2]int{3, 3} {
 		t.Fatalf("the restored game must simply continue: %v phase=%s points=%v", err, r.phase, r.points)
 	}
+	if err := r.Act("a", "next", "", ""); err != nil || r.round != 3 { // "Dalej" in the first reveal after a restart
+		t.Fatalf("the reveal after a restart must move on: %v round=%d", err, r.round)
+	}
 
 	// the join code: needed for a new phone, not for one that already has a seat
 	if r.JoinAs("c", "Obcy", "#123456", "", "zły kod", 0) != ErrKey || r.JoinAs("a", "Natalia", "#ff00aa", "f", "", 0) != nil || r.players[0].Form != "f" {

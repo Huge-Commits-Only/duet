@@ -8,6 +8,24 @@ import (
 	"time"
 )
 
+// A bot's id is as secret as a phone's: anyone who could guess it would act as the bot without the join
+// code, and as a bot of couple 1 take the household's backup.
+func TestBotIDCannotBeGuessed(t *testing.T) {
+	g := New(t.TempDir())
+	g.Subscribe("a")
+	g.join("a", "Natalia", "#ff00aa")
+	g.Act("a", "bot", "", "")
+	g.Act("a", "botpair", "", "")
+	for _, id := range []string{"bot:0:1", "bot:1:0", "bot:1:1"} {
+		if _, err := g.Backup(id); err == nil || g.Act(id, "start", "", "") == nil || g.phase != "lobby" {
+			t.Fatalf("%s acts as a bot", id)
+		}
+	}
+	if a, b := g.pairs[0].players[1].ID, g.pairs[1].players[0].ID; a == b || !strings.HasPrefix(a, "bot:") {
+		t.Fatalf("bot ids: %q %q", a, b)
+	}
+}
+
 func TestPlayingAloneWithBots(t *testing.T) {
 	botDelay = time.Millisecond
 	defer func() { botDelay = 1500 * time.Millisecond }()
