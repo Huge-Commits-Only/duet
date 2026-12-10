@@ -51,6 +51,12 @@ func TestLateTapIsDropped(t *testing.T) {
 	if g.round != 3 {
 		t.Fatalf("skip twice skipped two rounds: round=%d", g.round)
 	}
+	g.Act("a", "skip", "", "") // proposed, but b answers instead: the reveal ends the proposal
+	g.Act("a", "answer", "", "0")
+	g.Act("b", "answer", "", "0")
+	if g.phase != "reveal" || g.vote != nil {
+		t.Fatalf("a skip proposal must not outlive its question: phase=%s vote=%v", g.phase, g.vote)
+	}
 	g = started(t, "blef")
 	step = g.step()
 	for range 2 { // the second "Gotowe" must not become a guess at the statements

@@ -15,13 +15,43 @@ import (
 	"duet/internal/game"
 	"duet/web"
 	"strings"
+	"sync"
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
 )
 
 // app adds the HTTP handlers to a game.
-type app struct{ *game.Game }
+type app struct {
+	*game.Game
+	joins *joinLimit
+}
+
+// maxBadJoins is how many joins with a wrong code one address may try per badJoinsFor: the code has
+// only 16.7 million values, so a script on the network could otherwise find it in under an hour.
+const maxBadJoins = 20
+
+var badJoinsFor = 10 * time.Minute
+
+// joinLimit counts joins with a wrong code per client address. The whole count starts over every badJoinsFor.
+type joinLimit struct {
+	mu    sync.Mutex
+	since time.Time
+	bad   map[string]int
+}
+
+// blocked reports whether ip used up its wrong codes; bad adds one more.
+func (l *joinLimit) blocked(ip string, bad bool) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if time.Since(l.since) >= badJoinsFor {
+		l.since, l.bad = time.Now(), map[string]int{}
+	}
+	if bad {
+		l.bad[ip]++
+	}
+	return l.bad[ip] >= maxBadJoins
+}
 
 // bodyTime is how long a phone may take to send what it taps; a stalled upload must not hold a connection.
 var bodyTime = 30 * time.Second
@@ -92,7 +122,15 @@ func (g app) handleJoin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, game.ErrBad.Error(), http.StatusBadRequest)
 		return
 	}
-	switch err := g.JoinAs(in.ID, in.Name, in.Color, in.Form, in.Key, in.Pair); err {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr) // behind a proxy this is the proxy's: then the limit is for everyone
+	if g.joins.blocked(ip, false) {
+		in.Key = "" // no more guessing; a phone that already has a seat needs no code and still gets in
+	}
+	err := g.JoinAs(in.ID, in.Name, in.Color, in.Form, in.Key, in.Pair)
+	if err == game.ErrKey {
+		g.joins.blocked(ip, true)
+	}
+	switch err {
 	case nil:
 		w.WriteHeader(http.StatusNoContent)
 	case game.ErrKey:
@@ -172,7 +210,7 @@ func (g app) handleQR(w http.ResponseWriter, r *http.Request) {
 
 // Handler serves one game: the pages, their assets and the API.
 func Handler(gm *game.Game) http.Handler {
-	g := app{gm}
+	g := app{gm, &joinLimit{}}
 	page := func(name string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, web.FS, name) }
 	}

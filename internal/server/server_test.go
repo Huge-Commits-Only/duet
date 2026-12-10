@@ -136,6 +136,37 @@ func TestAPI(t *testing.T) {
 	expect("restore of a foreign file", code, http.StatusBadRequest)
 }
 
+// Guessing the join code stops after maxBadJoins wrong ones, the right code included; a seated phone still gets in.
+func TestWrongCodesRunOut(t *testing.T) {
+	g := game.New(t.TempDir())
+	srv := httptest.NewServer(Handler(g))
+	defer srv.Close()
+	join := func(id, key string) int {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"ID": id, "Name": "Gracz " + id, "Color": "#123456", "Key": key})
+		resp, err := http.Post(srv.URL+"/api/join", "application/json", strings.NewReader(string(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if join("a", g.Key()) != http.StatusNoContent {
+		t.Fatal("the right code seats a phone")
+	}
+	for range maxBadJoins {
+		if join("x", "zgaduję") != http.StatusForbidden {
+			t.Fatal("a wrong code is turned away")
+		}
+	}
+	if join("b", g.Key()) != http.StatusForbidden {
+		t.Fatal("after too many wrong codes even the right one is turned away")
+	}
+	if join("a", "") != http.StatusNoContent {
+		t.Fatal("a phone with a seat needs no code")
+	}
+}
+
 func TestKnownHost(t *testing.T) {
 	t.Setenv("PUBLIC_URL", "https://Duet.Example.duckdns.org/")
 	for host, want := range map[string]bool{
@@ -208,6 +239,7 @@ func TestLimitsAndHealth(t *testing.T) {
 	if err := g.JoinAs("a", "Natalia", "#ff00aa", "", g.Key(), 0); err != nil {
 		t.Fatal(err)
 	}
+	g.Flush()
 	resp, err = http.Get(srv.URL + "/healthz")
 	if err != nil || resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("health with a failed save: %v %v", err, resp)

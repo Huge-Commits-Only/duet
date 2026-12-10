@@ -18,6 +18,17 @@ function choice(s, i) {
       who.map(p => h('span', { style: '--c:' + p.color }, short(p.name)))));
 }
 
+// The server sends only what the drawing gained: strokes from stroke `from` on, the first `at` numbers of it
+// already here. A fresh stream, or one that missed an update, gets it all (from 0). Applied to every state as
+// it comes, even one the countdown never shows.
+let sketch = [], inks = [];
+function whole(s) {
+  const k = s.from || 0, [tail, ...more] = s.strokes || [];
+  sketch = tail ? [...sketch.slice(0, k), (sketch[k] || []).slice(0, s.at || 0).concat(tail), ...more] : [];
+  inks = [...inks.slice(0, k), ...(s.colors || [])];
+  s.strokes = sketch, s.colors = inks;
+}
+
 // One canvas for the whole round: each state paints only the points added since the one before
 // (repainting everything every 120 ms made the projector stutter). An undo or a clear repaints it all.
 let board = null, boardOf = '', done = []; // done: per stroke its length, first point and color, as painted
@@ -342,6 +353,7 @@ function joinCode(key) {
 // States arriving meanwhile are kept, and the newest one is shown when it ends.
 let counting = null;
 function show(s) {
+  whole(s);
   if (counting) { counting = s; return; }
   if (s.phase !== 'reveal' || !prev || prev.phase !== 'question' || prev.round !== s.round || s.mode === 'rysowanie') return render(s);
   counting = s;

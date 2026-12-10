@@ -600,6 +600,51 @@ func TestRysowanie(t *testing.T) {
 	drawTime = 60 * time.Second
 }
 
+// The projector gets only what the drawing gained since its last update; a new stream, an update it
+// missed and an undo bring the whole drawing again.
+func TestDrawingGoesOutInParts(t *testing.T) {
+	drawTime = 60 * time.Second
+	g := started(t, "rysowanie")
+	screen := g.Subscribe("")
+	got := func() string {
+		var v struct {
+			Strokes  [][]int
+			Colors   []int
+			From, At int
+		}
+		json.Unmarshal(<-screen, &v)
+		return fmt.Sprint(v.Strokes, v.Colors, v.From, v.At)
+	}
+	got()
+	for _, c := range []struct{ key, value, want string }{
+		{"new", "1,2,3,4", "[[1 2 3 4]] [0] 0 0"},
+		{"", "5,6", "[[5 6]] [0] 0 4"},
+		{"new:2", "7,8", "[[] [7 8]] [0 2] 0 6"},
+		{"", "9,10", "[[9 10]] [2] 1 2"},
+	} {
+		if g.Act("a", "draw", c.key, c.value); got() != c.want {
+			t.Fatalf("after %s: want %s", c.value, c.want)
+		}
+	}
+	g.Act("a", "draw", "", "11,12") // the projector does not read this one…
+	g.Act("a", "draw", "", "13,14") // …so it gets everything again
+	if v := got(); v != "[[1 2 3 4 5 6] [7 8 9 10 11 12 13 14]] [0 2] 0 0" {
+		t.Fatalf("after a missed update: %s", v)
+	}
+	if g.Act("a", "undo", "", ""); got() != "[[1 2 3 4 5 6]] [0] 0 0" {
+		t.Fatal("after an undo the projector repaints it all")
+	}
+	if g.Act("a", "draw", "", "15,16"); got() != "[[15 16]] [0] 0 6" {
+		t.Fatal("and goes on in parts")
+	}
+	if second := g.Subscribe(""); !strings.Contains(string(<-second), `"strokes":[[1,2,3,4,5,6,15,16]],"colors":[0]`) {
+		t.Fatal("a projector opened now gets the whole drawing")
+	}
+	if v := got(); v != "[[]] [0] 0 8" {
+		t.Fatalf("the one open all along gets nothing new: %s", v)
+	}
+}
+
 func TestSkipAndRules(t *testing.T) {
 	g := started(t, "znasz")
 	rule := func(id string) string {

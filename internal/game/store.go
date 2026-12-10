@@ -44,6 +44,19 @@ func openStore(dir string) *store {
 	s.read("history.json", &s.history)
 	s.read("rounds.json", &s.rounds)
 	s.read("letters.json", &s.letters)
+	// values the menu cannot show (a hand-edited file) would make it panic: checked as a restored backup is
+	if err := (backup{History: s.history}).check(); err != nil {
+		s.history = nil
+		s.reject("history.json", err)
+	}
+	if err := (backup{Rounds: s.rounds}).check(); err != nil {
+		s.rounds = nil
+		s.reject("rounds.json", err)
+	}
+	if err := (backup{Letters: s.letters}).check(); err != nil {
+		s.letters = nil
+		s.reject("letters.json", err)
+	}
 	s.read("meta.json", &s.meta)
 	var ids []string
 	s.read("banned.json", &ids)
@@ -84,6 +97,9 @@ func (s *store) mark(id string) {
 	last := 0
 	for _, n := range s.asked {
 		last = max(last, n)
+	}
+	if n := s.asked[id]; n > 0 && n == last { // a round marks its question when settled and again when it moves on
+		return
 	}
 	s.asked[id] = last + 1
 	s.saveAsked()
@@ -170,7 +186,13 @@ func (s *store) read(name string, v any) {
 			return
 		}
 	}
-	// the next save would overwrite it: a damaged or unreadable file (say, root's after a docker cp) is kept aside for repair
+	s.reject(name, err)
+}
+
+// reject starts file name from empty. The next save would overwrite it: a damaged or unreadable file
+// (say, root's after a docker cp) is kept aside for repair.
+func (s *store) reject(name string, err error) {
+	path := filepath.Join(s.dir, name)
 	bad := path + ".corrupt-" + clock().Format("20060102-150405")
 	log.Printf("nie odczytano pliku %s (%v), zaczynam od pustego, stary zostaje jako %s", name, err, bad)
 	if err := os.Rename(path, bad); err != nil {
@@ -183,6 +205,11 @@ func (s *store) write(name string, v any) {
 	if err == nil {
 		err = writeFile(filepath.Join(s.dir, name), b)
 	}
+	s.noted(name, err)
+}
+
+// noted keeps the outcome of saving file name, for failed.
+func (s *store) noted(name string, err error) {
 	if err != nil {
 		log.Printf("nie zapisano %s (gra działa dalej): %v", name, err)
 		s.errs[name] = err

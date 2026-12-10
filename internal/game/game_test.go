@@ -321,6 +321,7 @@ func TestCouplesTakingTurns(t *testing.T) {
 		t.Fatalf("then the next couple: score=%d", g.pairs[0].score)
 	}
 	// a restart keeps whose turn it is
+	g.Flush()
 	if r := New(g.store.dir); r.pair != r.pairs[1] || r.round != 2 {
 		t.Fatalf("restored turn: round=%d", r.round)
 	}
@@ -396,6 +397,10 @@ func TestRejoinOnAnotherPhone(t *testing.T) {
 	}
 	g.mu.Unlock()
 	g.Unsubscribe(byID["a"]) // Safari closed
+	if g.JoinAs("a2", "natalia", "#ff00aa", "f", g.key, 0) != ErrTaken {
+		t.Fatal("a phone that just went away (screen off) keeps its seat for seatHold, also against its name")
+	}
+	at(t, time.Now().Add(seatHold))
 	if err := g.JoinAs("a2", "natalia", "#ff00aa", "f", g.key, 0); err != nil {
 		t.Fatalf("the same name takes back its own seat, even mid-game: %v", err)
 	}
@@ -451,6 +456,7 @@ func TestBrokenSaveStartsInLobby(t *testing.T) {
 	g.cur.Max = 0 // a hand-edited game.json: the score would divide by it
 	g.save()
 	g.mu.Unlock()
+	g.Flush()
 	if r := New(g.store.dir); r.phase != "lobby" || len(r.pairs[0].players) != 2 {
 		t.Fatalf("phase %s, %d players", r.phase, len(r.pairs[0].players))
 	}
