@@ -52,8 +52,8 @@ func (g *Game) cards(mode, tone string, all map[string][]question, want int) []c
 	for _, q := range all[mode] {
 		id := q.id(mode)
 		if (q.Tone == tone || tone == "mieszany" || tone == "rozkrecanie") && q.valid(mode) && !g.store.banned[id] && !seen[id] &&
-			q.fits(g.playing, -1) && !(several && (q.Who != "" || q.To != "")) &&
-			q.Kind != "final" && q.Kind != "kara" && g.hasGear(q) && !(q.Tone == "ostro" && len(g.playing) > 1) { // a finale only ends a game, a penalty follows a pass; Ostro is for one couple
+			q.fits(g.playing, -1) && (!several || q.Who == "" && q.To == "") &&
+			q.Kind != "final" && q.Kind != "kara" && g.hasGear(q) && (q.Tone != "ostro" || len(g.playing) <= 1) { // a finale only ends a game, a penalty follows a pass; Ostro is for one couple
 			seen[id] = true
 			pool = append(pool, q)
 		}
@@ -355,8 +355,8 @@ func (g *Game) next() {
 	if g.deck[g.round-1].dare != nil {
 		g.pending = &g.deck[g.round-1]
 	}
-	if g.mode == "wyzwania" && g.cur.Kind != "final" && g.pair.nopass[g.subj] { // the penalty "pas" holds for one round
-		g.noPass, g.pair.nopass[g.subj] = true, false
+	if g.mode == "wyzwania" && g.cur.Kind != "final" && g.nopass[g.subj] { // the penalty "pas" holds for one round
+		g.noPass, g.nopass[g.subj] = true, false
 	}
 	if g.mode == "rysowanie" {
 		g.deadline = time.Now().Add(drawTime)

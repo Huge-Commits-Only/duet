@@ -427,12 +427,12 @@ func TestPenalties(t *testing.T) {
 			}
 			continue
 		case "kupon":
-			if g.pair.coupons != [2]int{0, 1} {
-				t.Fatalf("the partner gets the coupon: %v", g.pair.coupons)
+			if g.coupons != [2]int{0, 1} {
+				t.Fatalf("the partner gets the coupon: %v", g.coupons)
 			}
 		case "pas":
-			if g.pair.nopass != [2]bool{true, false} {
-				t.Fatalf("the next one of the one who passed: %v", g.pair.nopass)
+			if g.nopass != [2]bool{true, false} {
+				t.Fatalf("the next one of the one who passed: %v", g.nopass)
 			}
 		}
 		if g.Act("b", "answer", "", "0") == nil || g.Act("a", "answer", "", "0") == nil {
@@ -441,7 +441,7 @@ func TestPenalties(t *testing.T) {
 		if g.Act("b", "next", "", ""); g.round != 2 || g.kara != "" {
 			t.Fatalf("Dalej ends the penalty: round %d, %q", g.round, g.kara)
 		}
-		if seen["kupon"] && g.pair.coupons[1] > 0 {
+		if seen["kupon"] && g.coupons[1] > 0 {
 			for g.phase != "end" {
 				g.next()
 			}
@@ -478,7 +478,7 @@ func TestPenalties(t *testing.T) {
 
 func TestNoPassOnce(t *testing.T) {
 	g := dares(t, cardsOf(4, ""))
-	g.pair.nopass[1] = true // b passed earlier and drew "pas"
+	g.nopass[1] = true // b passed earlier and drew "pas"
 	g.Act("a", "answer", "", "0")
 	g.Act("b", "answer", "", "0")
 	if g.round != 2 || g.subj != 1 || !g.noPass || !viewOf(g, "a").NoPass {

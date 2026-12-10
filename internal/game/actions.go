@@ -343,9 +343,9 @@ func (g *Game) punish() {
 	case "wybor":
 		g.choices = g.pick("wyzwania", dares, 2)
 	case "kupon":
-		g.pair.coupons[1-g.subj]++
+		g.coupons[1-g.subj]++
 	case "pas":
-		g.pair.nopass[g.subj] = true
+		g.nopass[g.subj] = true
 	}
 }
 
@@ -356,7 +356,7 @@ func (g *Game) penaltyPool(kind string) []question {
 	for _, q := range loadQuestions(g.store.dir)["wyzwania"] {
 		id := q.id("wyzwania")
 		if q.Kind == kind && q.Tone == g.cur.Tone && !q.Secret && q.valid("wyzwania") && !g.store.banned[id] && g.hasGear(q) &&
-			q.fits(g.playing, g.subj) && !(len(g.playing) > 1 && (q.Who != "" || q.To != "")) && id != g.cur.id("wyzwania") {
+			q.fits(g.playing, g.subj) && (len(g.playing) <= 1 || q.Who == "" && q.To == "") && id != g.cur.id("wyzwania") {
 			out = append(out, q)
 		}
 	}
