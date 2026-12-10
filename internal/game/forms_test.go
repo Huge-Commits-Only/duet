@@ -77,6 +77,9 @@ func TestPartnerka(t *testing.T) {
 		"Zrób partnerowi malinkę w miejscu, które wybierzesz": "Zrób partnerce malinkę w miejscu, które wybierzesz",
 		"Partnera":            "Partnerkę",
 		"Partner zgaduje jak": "Partnerka zgaduje jak",
+		"Jak bardzo lubisz budzić się obok partnera?":      "Jak bardzo lubisz budzić się obok partnerki?",
+		"Chłodną dłonią dotknij partnera w pachwinę.":      "Chłodną dłonią dotknij partnerki w pachwinę.",
+		"Opisz tyłek partnera pięcioma sprośnymi słowami.": "Opisz tyłek partnerki pięcioma sprośnymi słowami.",
 	} {
 		if got := gender(in, "m", "f"); got != want {
 			t.Errorf("\n got %q\nwant %q", got, want)
