@@ -167,6 +167,36 @@ func TestWrongCodesRunOut(t *testing.T) {
 	}
 }
 
+// Behind Nginx Proxy Manager all requests come from the proxy: the limit goes by X-Real-IP,
+// so one guesser does not lock everybody else out.
+func TestWrongCodesPerPhoneBehindProxy(t *testing.T) {
+	g := game.New(t.TempDir())
+	srv := httptest.NewServer(Handler(g))
+	defer srv.Close()
+	join := func(id, key, ip string) int {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"ID": id, "Name": "Gracz " + id, "Color": "#123456", "Key": key})
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/join", strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Real-IP", ip)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	for range maxBadJoins {
+		join("x", "zgaduję", "203.0.113.7")
+	}
+	if join("x", g.Key(), "203.0.113.7") != http.StatusForbidden {
+		t.Fatal("the guesser is turned away")
+	}
+	if join("b", g.Key(), "203.0.113.8") != http.StatusNoContent {
+		t.Fatal("another phone behind the same proxy still gets in")
+	}
+}
+
 func TestKnownHost(t *testing.T) {
 	t.Setenv("PUBLIC_URL", "https://Duet.Example.duckdns.org/")
 	for host, want := range map[string]bool{

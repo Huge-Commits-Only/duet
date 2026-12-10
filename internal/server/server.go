@@ -53,6 +53,17 @@ func (l *joinLimit) blocked(ip string, bad bool) bool {
 	return l.bad[ip] >= maxBadJoins
 }
 
+// clientIP is the phone's address. Behind Nginx Proxy Manager every request comes from the proxy, which
+// puts the real one in X-Real-IP; the header is trusted only from a home or local address, where such a proxy runs.
+func clientIP(r *http.Request) string {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	peer := net.ParseIP(ip)
+	if real := net.ParseIP(r.Header.Get("X-Real-IP")); real != nil && peer != nil && (peer.IsLoopback() || peer.IsPrivate()) {
+		return real.String()
+	}
+	return ip
+}
+
 // bodyTime is how long a phone may take to send what it taps; a stalled upload must not hold a connection.
 var bodyTime = 30 * time.Second
 
@@ -122,7 +133,7 @@ func (g app) handleJoin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, game.ErrBad.Error(), http.StatusBadRequest)
 		return
 	}
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr) // behind a proxy this is the proxy's: then the limit is for everyone
+	ip := clientIP(r)
 	if g.joins.blocked(ip, false) {
 		in.Key = "" // no more guessing; a phone that already has a seat needs no code and still gets in
 	}
