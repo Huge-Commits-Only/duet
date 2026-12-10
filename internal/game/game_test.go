@@ -482,3 +482,25 @@ func TestStakeRightAfterStart(t *testing.T) {
 		t.Fatal("the end screen shows the rewards: they do not change any more")
 	}
 }
+
+// A phone opens its stream a moment after joining: until then its seat waits as for a phone that
+// went away, and a phone that lost its seat is not waited for any more.
+func TestJoinedSeatWaits(t *testing.T) {
+	g := New(t.TempDir())
+	a := g.Subscribe("a")
+	if g.join("a", "Natalia", "#ff00aa") != nil || g.join("b", "Jan", "#00ffaa") != nil {
+		t.Fatal("two players must fit")
+	}
+	if g.join("c", "Trzeci", "#0000ff") != ErrFull {
+		t.Error("a phone that has not opened its stream yet keeps its seat")
+	}
+	defer func(was func() time.Time) { clock = was }(clock)
+	clock = func() time.Time { return time.Now().Add(seatHold) }
+	if g.join("c", "Trzeci", "#0000ff") != nil {
+		t.Fatal("after seatHold the seat is free")
+	}
+	g.Unsubscribe(a)
+	if _, ok := g.gone["b"]; ok {
+		t.Error("the phone that lost its seat is still waited for")
+	}
+}

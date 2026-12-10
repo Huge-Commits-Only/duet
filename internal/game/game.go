@@ -564,6 +564,9 @@ func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 			old.leave(at)
 		}
 	}
+	if g.conns[id] == 0 { // its stream opens a moment after joining: until then the seat waits as for a phone that went away
+		g.gone[id] = clock()
+	}
 	g.lead()
 	g.save()
 	g.broadcast()
@@ -590,6 +593,11 @@ func (g *Game) Unsubscribe(ch chan []byte) {
 		if g.conns[id]--; g.conns[id] <= 0 {
 			delete(g.conns, id)
 			g.gone[id] = clock()
+		}
+		for gid := range g.gone { // phones that lost their seat (removed, replaced) are not waited for
+			if p, _ := g.find(gid); p == nil {
+				delete(g.gone, gid)
+			}
 		}
 	}
 	delete(g.subs, ch)

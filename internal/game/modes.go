@@ -341,6 +341,8 @@ func sameWord(a, b string) bool {
 	tail := 1
 	if n >= 4 {
 		tail = 2
+	} else if n < len(x) && !strings.ContainsRune("aeiouy", x[n]) || n < len(y) && !strings.ContainsRune("aeiouy", y[n]) {
+		return false // a short start takes only a vowel ending: "lis" and "lisa", not "lis" and "list" or "kura" and "kurs"
 	}
 	// one may add an ending, both may change the last letter: "kwiat" and "kwiatek", not "święta" and "świece"
 	return n >= 3 && max(len(x), len(y))-n <= tail && min(len(x), len(y))-n <= 1
