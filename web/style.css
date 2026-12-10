@@ -206,6 +206,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .list { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 1.5) calc(var(--u) * 1.78); max-width: 100%; }
 .list span { padding: calc(var(--u) * 1) calc(var(--u) * 3.56); border-radius: calc(var(--u) * 1.6); background: var(--panel); border: calc(var(--u) * .3) solid var(--green); font-size: calc(var(--u) * 3.2); }
 .list .done { opacity: .5; text-decoration: line-through; border-color: var(--line); }
+.list .wait { opacity: .5; } /* a couple still answering: dimmed, not crossed out */
 .stake { padding: calc(var(--u) * 1) calc(var(--u) * 3.56); border-radius: calc(var(--u) * 2); border: calc(var(--u) * .4) solid var(--c); background: var(--panel); }
 .ranking { border-collapse: separate; border-spacing: 0 calc(var(--u) * 1.2); font-size: calc(var(--u) * 4); text-align: left; }
 .ranking td { padding: calc(var(--u) * 1.2) calc(var(--u) * 3.56); background: var(--panel); }
@@ -309,7 +310,6 @@ a.btn, label.btn { display: block; text-align: center; text-decoration: none; cu
 
 /* option rows (tone, length, the joining form): segmented boxes with the label above */
 .picker { width: 100%; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
-.picker.mode { grid-template-columns: 1fr 1fr; }
 .picker.tone { grid-template-columns: 1fr 1fr; } /* two by two, so "Pikantnie 18+" fits */
 .picker.gear { grid-template-columns: 1fr 1fr; }
 .picker legend { padding: 0 0 .3rem; text-align: left; color: var(--dim); font-size: .9rem; }

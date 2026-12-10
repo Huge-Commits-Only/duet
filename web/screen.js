@@ -269,7 +269,7 @@ function render(s) {
              : (s.timer === 'done' ? '⏰ Czas minął · ' : '📱 ') + `${guesser(s).name} ocenia na telefonie`)]
         // who already answered, small at the bottom: the phones are the pad, nobody needs to be told
         : ranked(s)
-          ? h('div', { className: 'list' }, s.pairs.map(p => h('span', { className: p.done ? '' : 'done' }, (p.done ? '✓ ' : '… ') + pairName(p))))
+          ? h('div', { className: 'list' }, s.pairs.map(p => h('span', { className: p.done ? '' : 'wait' }, (p.done ? '✓ ' : '… ') + pairName(p))))
           : h('div', { className: 'slots mini' }, s.players.map((p, i) => slot(p, i, s.answered[i] ? '✓ gotowe' : 'myśli…'))),
     ];
   } else if (s.phase === 'reveal' && ranked(s)) {
