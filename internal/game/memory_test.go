@@ -84,6 +84,26 @@ func TestQuestionComesBack(t *testing.T) {
 	}
 }
 
+// A question coming back follows tonight's rules like any card: not without the gear it needs,
+// nor when its pack no longer gives the mode what it needs (a "szacowanie" without max divides by it).
+func TestComebackFollowsTheRules(t *testing.T) {
+	g := started(t, "wolisz")
+	q := question{Tone: "lekko", A: "x", B: "y", Need: []string{"opaska"}}
+	r := roundRec{Mode: "wolisz", ID: q.id("wolisz"), Names: g.names()}
+	if _, ok := g.usable(map[string][]question{"wolisz": {q}}, r); ok {
+		t.Fatal("a question needing gear not ticked came back")
+	}
+	g.store.meta.Gear = []string{"opaska"}
+	if _, ok := g.usable(map[string][]question{"wolisz": {q}}, r); !ok {
+		t.Fatal("with the gear ticked the question may come back")
+	}
+	broken := question{Tone: "lekko", Q: "Ile?"}
+	r = roundRec{Mode: "szacowanie", ID: broken.id("szacowanie"), Names: g.names()}
+	if _, ok := g.usable(map[string][]question{"szacowanie": {broken}}, r); ok {
+		t.Fatal("a question its mode cannot play came back")
+	}
+}
+
 func TestAnniversary(t *testing.T) {
 	at(t, march)
 	g := started(t, "skala")

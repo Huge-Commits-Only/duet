@@ -10,6 +10,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 	_ "time/tzdata" // the scratch image has no zone files: without these TZ is ignored and the clock runs in UTC
 
@@ -43,8 +45,16 @@ func run(args []string, getenv func(string) string) int {
 		dataDir = "/data"
 	}
 	log.Printf("duet: http://0.0.0.0:%s/screen", port)
-	// no WriteTimeout: it would cut the long-lived event streams
-	srv := &http.Server{Addr: ":" + port, Handler: server.Handler(game.New(dataDir)), ReadHeaderTimeout: 10 * time.Second}
+	// no WriteTimeout: it would cut the long-lived event streams; IdleTimeout: otherwise an idle keep-alive connection is held forever
+	g := game.New(dataDir)
+	go func() { // docker stop: the last changes are still waiting for their save (see game.Flush)
+		stop := make(chan os.Signal, 1)
+		signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
+		<-stop
+		g.Flush()
+		os.Exit(0)
+	}()
+	srv := &http.Server{Addr: ":" + port, Handler: server.Handler(g), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	log.Print(srv.ListenAndServe())
 	return 1
 }

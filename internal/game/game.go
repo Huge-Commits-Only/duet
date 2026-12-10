@@ -59,8 +59,13 @@ type Game struct {
 	gone  map[string]time.Time   // when a seated phone's last stream closed: its seat waits seatHold for it
 	subs  map[chan []byte]string // stream -> viewer id ("" = screen)
 	memo  map[string]any         // during a broadcast: parts of the view that are the same for every phone
+	to    chan []byte            // during a broadcast: the stream the view is for
+	sent  map[chan []byte][2]int // per projector stream: the drawing it has, as the last stroke and its length (see sketch)
 	store *store
 	key   string // join code: phones need it (from the QR link) to take a seat
+
+	saving  sync.Mutex // held while game.json is written (see Flush); taken before mu, never under it
+	unsaved []byte     // game.json waiting to be written, nil = nothing waiting
 
 	// The couple the single-couple modes are about: the first one playing (in the lobby, the first one seated).
 	// Embedded, so g.players, g.answers, g.points… mean that couple's.
@@ -106,7 +111,8 @@ type Game struct {
 
 func New(dataDir string) *Game {
 	g := &Game{
-		conns: map[string]int{}, gone: map[string]time.Time{}, subs: map[chan []byte]string{}, store: openStore(dataDir), botStage: map[string]string{},
+		conns: map[string]int{}, gone: map[string]time.Time{}, subs: map[chan []byte]string{}, sent: map[chan []byte][2]int{}, store: openStore(dataDir), botStage: map[string]string{},
+		ready: map[string]bool{}, // a game resumed by load() skips next(), which would make it
 		phase: "lobby", cfg: map[string]string{"mode": "mix", "tone": "lekko", "length": "krotka"},
 	}
 	for i := range g.pairs {
@@ -124,13 +130,13 @@ func New(dataDir string) *Game {
 }
 
 var (
-	ErrBad         = errors.New("niepoprawne dane")
-	ErrFull        = errors.New("ta para jest już w komplecie")
+	ErrBad         = errors.New("niepoprawne dane: odśwież stronę i spróbuj jeszcze raz")
+	ErrFull        = errors.New("ta para jest już w komplecie: wybierz inny numer pary")
 	ErrColor       = errors.New("ten kolor ma już ktoś inny, wybierz inny")
 	ErrTaken       = errors.New("to imię gra już na innym telefonie: zamknij tam grę albo poczekaj, aż się rozłączy")
 	ErrKey         = errors.New("zeskanuj kod QR z ekranu, żeby dołączyć")
-	errNoQuestions = errors.New("brak pytań dla tego trybu i tonu")
-	errAlone       = errors.New("ktoś czeka jeszcze na swoją drugą połowę")
+	errNoQuestions = errors.New("brak pytań dla tego trybu i tonu: wybierz inny ton albo tryb")
+	errAlone       = errors.New("ktoś czeka jeszcze na swoją drugą połowę: poczekajcie, aż dołączy")
 	errSolo        = errors.New("ten tryb jest tylko dla jednej pary")
 	colorRe        = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 )
@@ -292,7 +298,9 @@ type snapshot struct {
 	Month      *monthView        `json:"month,omitempty"`   // lobby: the previous month, until someone moves on
 	MyText     string            `json:"myText,omitempty"`  // own word in "telepatia"
 	Texts      *[2]string        `json:"texts,omitempty"`   // both words, in the reveal
-	Strokes    [][]int           `json:"strokes,omitempty"` // "rysowanie": only sent to the projector
+	Strokes    [][]int           `json:"strokes,omitempty"` // "rysowanie": only sent to the projector; from stroke From on, its first At numbers already sent
+	From       int               `json:"from,omitempty"`
+	At         int               `json:"at,omitempty"`
 	Colors     []int             `json:"colors,omitempty"`
 	Guesses    []string          `json:"guesses,omitempty"`
 	Left       int64             `json:"left,omitempty"`  // ms until the round times out
@@ -345,7 +353,7 @@ func (g *Game) view(id string) []byte {
 		v.Key, v.Unsaved, v.Told = g.key, g.store.failed() != nil, g.told
 	}
 	if id == "" && g.mode == "rysowanie" && (g.phase == "question" || g.phase == "reveal") {
-		v.Strokes, v.Colors = g.strokes, g.colors
+		v.Strokes, v.Colors, v.From, v.At = g.sketch()
 	}
 	// With several couples the projector shows the ranking, not one couple's answers,
 	// unless they take turns: then it shows the couple playing, like in a game for two.
@@ -496,14 +504,31 @@ func (g *Game) broadcast() {
 		g.cfg["tone"] = "pikantnie"
 	}
 	g.memo = map[string]any{}
-	defer func() { g.memo = nil }()
+	defer func() { g.memo, g.to = nil, nil }()
 	for ch, id := range g.subs {
 		select { // snapshots are complete, so a stale unread one can be dropped
 		case <-ch:
+			delete(g.sent, ch) // …but for the drawing, which then goes out whole
 		default:
 		}
+		g.to = ch
 		ch <- g.view(id)
 	}
+}
+
+// sketch is the drawing for the projector on stream g.to: only what came since its last update, as the
+// whole of it every 120 ms grew with the square of its size. A new stream, or one after an undo, gets all of it.
+func (g *Game) sketch() (strokes [][]int, colors []int, from, at int) {
+	pos, ok := g.sent[g.to]
+	if n := len(g.strokes); g.to != nil && n > 0 {
+		g.sent[g.to] = [2]int{n - 1, len(g.strokes[n-1])}
+	} else if g.to != nil {
+		g.sent[g.to] = [2]int{}
+	}
+	if !ok || pos[0] >= len(g.strokes) {
+		return g.strokes, g.colors, 0, 0
+	}
+	return append([][]int{g.strokes[pos[0]][pos[1]:]}, g.strokes[pos[0]+1:]...), g.colors[pos[0]:], pos[0], pos[1]
 }
 
 // shared works out a part of the view once per broadcast: the couple's profile and statistics
@@ -549,7 +574,8 @@ func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 	same := -1
 	if old == nil {
 		same = slices.IndexFunc(target.players, func(pl *player) bool { return !pl.Bot && strings.EqualFold(pl.Name, name) })
-		if same >= 0 && g.conns[target.players[same].ID] > 0 {
+		// a screen turned off for a moment does not free the seat either: like any seat, it waits seatHold
+		if same >= 0 && (g.conns[target.players[same].ID] > 0 || clock().Sub(g.gone[target.players[same].ID]) < seatHold) {
 			return ErrTaken
 		}
 	}
@@ -628,6 +654,7 @@ func (g *Game) Unsubscribe(ch chan []byte) {
 		}
 	}
 	delete(g.subs, ch)
+	delete(g.sent, ch)
 	if g.phase == "question" || g.phase == "reveal" || g.vote != nil { // the one everybody waited for may be the one who left
 		if g.phase == "question" {
 			g.settle()

@@ -33,6 +33,7 @@ func TestBaseURL(t *testing.T) {
 // The whole HTTP surface, the way a projector and a phone use it.
 func TestAPI(t *testing.T) {
 	g := game.New(t.TempDir())
+	t.Cleanup(g.Flush) // a save still waiting must land before the temp dir is removed
 	srv := httptest.NewServer(Handler(g))
 	defer srv.Close()
 	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -173,6 +174,7 @@ func TestLimitsAndHealth(t *testing.T) {
 	bodyTime = 100 * time.Millisecond
 	dir := t.TempDir()
 	g := game.New(dir)
+	t.Cleanup(g.Flush) // a save still waiting must land before the temp dir is removed
 	srv := httptest.NewServer(Handler(g))
 	defer srv.Close()
 
@@ -208,6 +210,7 @@ func TestLimitsAndHealth(t *testing.T) {
 	if err := g.JoinAs("a", "Natalia", "#ff00aa", "", g.Key(), 0); err != nil {
 		t.Fatal(err)
 	}
+	g.Flush()
 	resp, err = http.Get(srv.URL + "/healthz")
 	if err != nil || resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("health with a failed save: %v %v", err, resp)

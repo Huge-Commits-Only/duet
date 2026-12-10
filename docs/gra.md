@@ -17,14 +17,14 @@
 
 ## Jak to działa
 1. Na projektorze otwierasz `https://twoja-domena/screen`; pojawia się kod QR.
-2. Oboje skanujecie kod telefonami, wpisujecie imię i wybieracie, jak się do Was zwracać („byłeś" czy „byłaś"), a telefon to zapamięta. Dołączyć może tylko ktoś, kto ma adres z kodu QR. Kto wejdzie z innego telefonu albo z gry dodanej do ekranu początkowego (ma osobną pamięć od Safari), wpisuje to samo imię i wraca na swoje miejsce w parze, także w trakcie gry. Najpierw zamknij grę na starym telefonie: dopóki jest połączony, nikt nie zajmie jego miejsca samym imieniem. Zgaszony telefon trzyma miejsce przez 2 minuty, a potem może je zająć ktoś nowy.
+2. Oboje skanujecie kod telefonami, wpisujecie imię i wybieracie, jak się do Was zwracać („byłeś” czy „byłaś”), a telefon to zapamięta. Dołączyć może tylko ktoś, kto ma adres z kodu QR. Kto wejdzie z innego telefonu albo z gry dodanej do ekranu początkowego (ma osobną pamięć od Safari), wpisuje to samo imię i wraca na swoje miejsce w parze, także w trakcie gry. Najpierw zamknij grę na starym telefonie: dopóki jest połączony, nikt nie zajmie jego miejsca samym imieniem. Zgaszony telefon trzyma miejsce przez 2 minuty, a potem może je zająć ktoś nowy.
 3. Na telefonie przesuwacie karty z grami, wybieracie ton (zobacz [Tony](#tony)) i długość, a potem **Start**.
 4. Pytanie czytacie na projektorze. Telefon działa jak pad: duże przyciski mają ten sam kształt i kolor co odpowiedzi na ekranie (▲ ◆ ● ■), a pod spodem tekst odpowiedzi. Dopóki partner nie odpowie, możecie zmienić zdanie.
 5. Gdy oboje odpowiecie, telefon odlicza 3-2-1 razem z projektorem i każe podnieść wzrok: wynik jest tylko na projektorze. Przy zgodnej odpowiedzi leci konfetti.
 
 **Duet jak aplikacja:** w Safari stuknij Udostępnij i wybierz „Do ekranu początkowego”. Gra otwiera się wtedy na pełnym ekranie, bez paska Safari; telefon podpowiada to raz po dołączeniu. Na ekranie początkowym iPhone trzyma osobne dane, więc za pierwszym razem wpiszesz imię jeszcze raz.
 
-Menu na telefonie ma na wierzchu karty z grami, ton, długość, przycisk Start i pod nim karty graczy; lista wspólnych TAK, statystyki, profil pary, wyciszenie dźwięków telefonu i kopia zapasowa są pod „Więcej". Po wyniku przycisk „Dalej” odblokowuje się po 5 sekundach, żeby nikt nie przeskoczył wyniku przed przeczytaniem. „Wyczyść” przy rysowaniu i „Menu” po końcu gry działają dopiero po drugim stuknięciu w ciągu 3 sekund, więc przypadkowy dotyk nie kasuje rysunku ani podsumowania. Na telefonie bez https (sam adres IP) ekran może gasnąć w trakcie gry; telefon raz o tym podpowiada. Ekran projektora dopasowuje się do każdej rozdzielczości i proporcji (16:9, 16:10, 4:3), a gdy treść się nie mieści, sam ją pomniejsza.
+Menu na telefonie ma na wierzchu karty z grami, ton, długość, przycisk Start i pod nim karty graczy; lista wspólnych TAK, statystyki, profil pary, wyciszenie dźwięków telefonu i kopia zapasowa są pod „Więcej opcji”. Po wyniku przycisk „Dalej” odblokowuje się po 5 sekundach, żeby nikt nie przeskoczył wyniku przed przeczytaniem. „Wyczyść” przy rysowaniu i „Menu” po końcu gry działają dopiero po drugim stuknięciu w ciągu 3 sekund, więc przypadkowy dotyk nie kasuje rysunku ani podsumowania. Na telefonie bez https (sam adres IP) ekran może gasnąć w trakcie gry; telefon raz o tym podpowiada. Ekran projektora dopasowuje się do każdej rozdzielczości i proporcji (16:9, 16:10, 4:3), a gdy treść się nie mieści, sam ją pomniejsza.
 
 Rozmiar tekstu na projektorze zmienisz klawiszami `+` i `-` (`0` przywraca domyślny), a `m` wycisza dźwięk.
 
@@ -65,10 +65,10 @@ Pod przyciskiem Start w menu telefonu są karty graczy: kolor, imię, stan (w gr
 **Para 1 to domownicy.** Tylko ona widzi zapisaną listę wspólnych TAK, statystyki, profil pary i kopię zapasową, i tylko wtedy, gdy nie siedzi nikt inny. Goście wybierają pary 2–4.
 
 ## Test w pojedynkę
-Bez drugiej osoby też da się wszystko sprawdzić. Gdy siedzisz w parze sam, telefon pokazuje przycisk „Zagraj z botem". Bot zajmuje miejsce partnera i odpowiada losowo po krótkiej chwili. Z menu można jeszcze dosadzić parę botów, żeby zobaczyć ranking kilku par. Gry z botem nie liczą się do statystyk i nie zużywają pytań, a prawdziwy partner, który dołączy do Twojej pary, po prostu zastępuje bota.
+Bez drugiej osoby też da się wszystko sprawdzić. Gdy siedzisz w parze sam, telefon pokazuje przycisk „Zagraj z botem”. Bot zajmuje miejsce partnera i odpowiada losowo po krótkiej chwili. Z menu można jeszcze dosadzić parę botów, żeby zobaczyć ranking kilku par. Gry z botem nie liczą się do statystyk i nie zużywają pytań, a prawdziwy partner, który dołączy do Twojej pary, po prostu zastępuje bota.
 
 ## Statystyki
-Każda dokończona gra trafia do historii. Przycisk „Pokaż statystyki na ekranie" w menu telefonu wyświetla na projektorze liczbę wieczorów i gier, średnią zgodność, wykres zgodności w ostatnich grach, zgodność w poszczególnych trybach, bilans zwycięstw i ostatnie wyniki.
+Każda dokończona gra trafia do historii. Przycisk „Pokaż statystyki na ekranie” w menu telefonu wyświetla na projektorze liczbę wieczorów i gier, średnią zgodność, wykres zgodności w ostatnich grach, zgodność w poszczególnych trybach, bilans zwycięstw i ostatnie wyniki.
 
 ## Profil pary
 Pytania z trybów, w których oboje odpowiadacie na to samo (Co wolisz, Kto prędzej, Nigdy przenigdy, Jak dobrze mnie znasz, Skala, Szacowanie, Wspólne TAK), mają temat: codzienność, podróże, pieniądze i praca, przyszłość, rozrywka i znajomi, uczucia, charakter albo seks. Gra zapisuje każdą odpowiedzianą rundę domowników (`rounds.json` w wolumenie; gry z botem i z gośćmi się nie liczą).

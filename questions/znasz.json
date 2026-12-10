@@ -736,7 +736,6 @@
     {"tone": "pikantnie", "topic": "seks", "q": "Czy zdarza ci się śmiać w trakcie seksu?", "options": ["Często", "Czasem", "Rzadko", "Nigdy"]},
     {"tone": "pikantnie", "topic": "seks", "q": "Co czujesz po orgazmie?", "options": ["Chcę leżeć", "Drżenie", "Mam energię", "Zasypiam"]},
     {"tone": "pikantnie", "topic": "seks", "q": "Gdy bolą cię plecy podczas seksu?", "options": ["Zmieniam pozycję", "Chcę poduszki", "Kończymy", "Znoszę"]},
-    {"tone": "pikantnie", "topic": "seks", "q": "Co robisz zaraz po seksie?", "options": ["Zasypiam", "Przytulam się", "Idę pod prysznic", "Sięgam po telefon"]},
     {"tone": "pikantnie", "topic": "seks", "q": "Jak lubisz, gdy partner mówi o twoim ciele?", "options": ["Sprośnie", "Czule", "Zabawnie", "Wcale"]},
     {"tone": "pikantnie", "topic": "seks", "q": "Gdzie w biurze byłby seks?", "options": ["Na biurku", "W toalecie", "W sali konferencyjnej", "Nigdzie"]},
     {"tone": "pikantnie", "topic": "seks", "q": "Jak lubisz być rozbierany/a?", "options": ["Przez partnera", "Samodzielnie na oczach partnera", "Wspólnie", "Szybko"]},

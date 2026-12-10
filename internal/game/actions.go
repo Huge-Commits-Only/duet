@@ -175,10 +175,12 @@ func (g *Game) do(id, act, key, value string) error {
 		g.ink += len(pts)
 	case act == "clear" && g.phase == "question" && g.mode == "rysowanie" && me == g.subj:
 		g.strokes, g.colors, g.ink = nil, nil, 0
+		clear(g.sent) // a drawing that shrank goes out whole
 	case act == "undo" && g.phase == "question" && g.mode == "rysowanie" && me == g.subj:
 		if n := len(g.strokes); n > 0 {
 			g.ink -= len(g.strokes[n-1])
 			g.strokes, g.colors = g.strokes[:n-1], g.colors[:n-1]
+			clear(g.sent)
 		}
 	case act == "giveup" && g.phase == "question" && g.mode == "rysowanie" && me != g.subj:
 		g.endDrawing(false) // shows the word, unlike "skip"
@@ -410,6 +412,15 @@ func (g *Game) endDrawing(guessed bool) {
 		g.pair.score++
 	}
 	g.used()
+	g.reveal()
+}
+
+// reveal shows the result of the round. A proposal to skip it is over: once in the reveal nobody could
+// agree to it, and the one who left could carry it out past "Dalej".
+func (g *Game) reveal() {
+	if g.vote != nil && g.vote.kind == "skip" {
+		g.vote = nil
+	}
 	g.phase = "reveal"
 }
 
@@ -441,5 +452,5 @@ func (g *Game) settle() {
 		g.next() // no reveal: showing a card that did not match would expose who said yes
 		return
 	}
-	g.phase = "reveal"
+	g.reveal()
 }

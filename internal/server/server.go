@@ -197,7 +197,7 @@ func Handler(gm *game.Game) http.Handler {
 			defer func() { <-streams }()
 			g.handleEvents(w, r)
 		default:
-			http.Error(w, "za dużo otwartych ekranów", http.StatusServiceUnavailable)
+			http.Error(w, "za dużo otwartych ekranów: zamknij niepotrzebne karty z grą i odśwież stronę", http.StatusServiceUnavailable)
 		}
 	})
 	mux.HandleFunc("POST /api/join", g.handleJoin)

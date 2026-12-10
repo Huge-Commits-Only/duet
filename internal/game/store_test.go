@@ -8,6 +8,22 @@ import (
 	"testing"
 )
 
+// A question marked again while it is still the latest (settled, then moved on) does not rewrite asked.json.
+func TestMarkAgainWritesNothing(t *testing.T) {
+	s := openStore(t.TempDir())
+	s.mark("x")
+	path := filepath.Join(s.dir, "asked.json")
+	os.Remove(path)
+	if s.mark("x"); fileExists(path) || s.asked["x"] != 1 {
+		t.Fatalf("asked = %v, written again", s.asked)
+	}
+	if s.mark("y"); !fileExists(path) || s.asked["y"] != 2 {
+		t.Fatalf("asked = %v, a new one must be saved", s.asked)
+	}
+}
+
+func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }
+
 // asked.json and backups from before the numbering still load: as asked before anything numbered.
 func TestOldAsked(t *testing.T) {
 	dir := t.TempDir()

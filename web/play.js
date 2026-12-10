@@ -1,6 +1,7 @@
 // Quiet sounds on the phone (half the projector's volume): a tap unlocks them, muting is remembered here.
 try { muted = localStorage.getItem('duet-mute') === '1'; } catch {}
-addEventListener('pointerup', () => audio && audio.state !== 'running' && audio.resume().catch(() => {}));
+// iOS Safari may only honour resume() in touchend or click, not in pointerup
+for (const ev of ['pointerup', 'touchend']) addEventListener(ev, () => audio && audio.state !== 'running' && audio.resume().catch(() => {}));
 const beep = name => play(name, 0, .5);
 
 // Opened from the home screen the game has no browser bars; a one-time hint says how to get there.
@@ -59,7 +60,7 @@ async function post(path, body) {
   return r ? r.ok : null;
 }
 // a 5xx is the proxy's page while the game restarts, not a reason from the game
-const failure = async r => r && r.status < 500 ? r.text() : 'Brak połączenia z grą';
+const failure = async r => r && r.status < 500 ? r.text() : 'Brak połączenia z grą: sprawdź Wi-Fi i spróbuj jeszcze raz';
 // a double tap sends a lobby toggle (bot, list, stats…) once: its step does not change, so the game cannot tell
 const inFlight = new Set();
 const act = async (act, key, value) => {
@@ -94,7 +95,6 @@ function picker(s, key, title) {
   return h('fieldset', { className: 'picker ' + key }, h('legend', {}, title),
     s.menu[key].map(o => h('button', {
       type: 'button', ariaPressed: s.cfg[key] === o.id, onclick: () => act('config', key, o.id),
-      disabled: key === 'mode' && (s.solo || []).includes(o.id), // with several couples: only the modes everyone plays at once
     }, o.name)));
 }
 
@@ -113,7 +113,7 @@ function modeCards(s) {
   requestAnimationFrame(() => { // the row on the page (a re-render keeps the old one, with its scroll position)
     const on = document.querySelector('.picker.mode');
     if (!on || on.shown === s.cfg.mode) return;
-    on.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: on.shown ? 'smooth' : 'instant' });
+    on.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: on.shown && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
     on.shown = s.cfg.mode; // a property, not an attribute: morph() leaves it alone
   });
   return row;

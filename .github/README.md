@@ -14,7 +14,7 @@
   <img src="assets/demo.gif" alt="Natalia dołącza telefonem, wybiera tryb Co wolisz, oboje odpowiadają, a projektor pokazuje wynik" width="100%">
 </p>
 
-Projektor albo telewizor pokazuje grę, a telefony są pilotami: dołączacie, skanując kod QR. Gracie we dwoje albo z gośćmi, do czterech par przy jednym ekranie. Całość działa lokalnie w homelabie, bez kont i bez chmury.
+Duet to gra w pytania dla par: projektor albo telewizor pokazuje pytanie, a Wy odpowiadacie na telefonach i sprawdzacie, jak dobrze się znacie. Telefony są pilotami: dołączacie, skanując kod QR. Gracie we dwoje albo z gośćmi, do czterech par przy jednym ekranie. Całość działa lokalnie w homelabie, bez kont i bez chmury.
 
 ## ✨ Funkcje
 - Telefon jest padem: kolorowe przyciski w kształtach odpowiedzi z ekranu. Skanujesz kod QR i grasz, bez instalowania aplikacji, kont i logowania; można dodać Duet do ekranu początkowego.
@@ -27,10 +27,11 @@ Projektor albo telewizor pokazuje grę, a telefony są pilotami: dołączacie, s
 - Testy w prawdziwej przeglądarce, fuzzing, CodeQL oraz podpisane obrazy i binarki.
 
 ## 🚀 Szybki start
+Potrzebujesz Dockera z Compose na Raspberry Pi albo innym komputerze w sieci domowej. Pobierz [`docker-compose.yml`](../docker-compose.yml) do katalogu `duet` i uruchom:
 ```bash
 docker compose pull && docker compose up -d
 ```
-Otwórz `http://<adres-pi>:8080/screen` na projektorze i zeskanujcie kod QR telefonami. Bez Dockera: podpisana binarka z [Releases](https://github.com/Huge-Commits-Only/duet/releases). Domena, HTTPS, wersje i kopie zapasowe: [docs/instalacja.md](../docs/instalacja.md).
+Otwórz `http://<adres-ip>:8080/screen` na projektorze i zeskanujcie kod QR telefonami. Bez Dockera: podpisana binarka z [Releases](https://github.com/Huge-Commits-Only/duet/releases). Domena, HTTPS, wersje i kopie zapasowe: [docs/instalacja.md](../docs/instalacja.md).
 
 > [!WARNING]
 > Gra nie ma logowania, więc trzymaj ją wyłącznie w sieci domowej. Kod w adresie z QR nie jest hasłem.

@@ -3,8 +3,17 @@ package game
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
+	"log"
+	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 )
+
+// saveDelay is how long game.json waits for more changes: a tap of every phone, each written and synced
+// to the card under the game's lock, held up the whole table on a Pi. A var so tests can change it.
+var saveDelay = 1500 * time.Millisecond
 
 // saved is the game as written to game.json after every change, so a restarted
 // container picks the evening up where it was. Phones reconnect by their id.
@@ -60,7 +69,7 @@ type savedCard struct {
 	Before *roundRec // a question asked again
 }
 
-// save writes the current state. Caller holds mu. The drawing itself is not kept:
+// save writes the current state within saveDelay, see Flush. Caller holds mu. The drawing itself is not kept:
 // a drawing round cut short by a restart simply counts as out of time.
 func (g *Game) save() {
 	s := saved{
@@ -84,7 +93,32 @@ func (g *Game) save() {
 	for _, c := range g.deck {
 		s.Deck = append(s.Deck, savedCard{c.mode, c.q, c.dare, c.before})
 	}
-	g.store.write("game.json", s)
+	b, err := json.Marshal(s)
+	if err != nil {
+		g.store.noted("game.json", err)
+		return
+	}
+	if g.unsaved == nil {
+		time.AfterFunc(saveDelay, g.Flush)
+	}
+	g.unsaved = b
+}
+
+// Flush writes game.json now if a save is waiting, outside the game's lock; the server calls it before it stops.
+func (g *Game) Flush() {
+	g.saving.Lock() // an older state must never land after a newer one
+	defer g.saving.Unlock()
+	g.mu.Lock()
+	b := g.unsaved
+	g.unsaved = nil
+	g.mu.Unlock()
+	if b == nil {
+		return
+	}
+	err := writeFile(filepath.Join(g.store.dir, "game.json"), b)
+	g.mu.Lock()
+	g.store.noted("game.json", err)
+	g.mu.Unlock()
 }
 
 // load restores what save wrote, or leaves the fresh lobby when there is nothing usable.
@@ -102,6 +136,9 @@ func (g *Game) load() {
 		}
 		p := g.pairs[i]
 		for _, pl := range sp.Players[:min(2, len(sp.Players))] {
+			if pl.Bot && strings.Count(pl.ID, ":") < 3 { // saved before bot ids were secret (see toggleBot)
+				pl.ID += ":" + rand.Text()
+			}
 			p.players = append(p.players, &player{ID: pl.ID, Name: pl.Name, Color: pl.Color, Form: pl.Form, Bot: pl.Bot})
 		}
 		p.stakes = sp.Stakes
@@ -124,6 +161,15 @@ func (g *Game) load() {
 	// a hand-edited or damaged file must not bring in a card the rules cannot handle (a "szacowanie" with max 0 divides by it)
 	broken := !s.Cur.valid(s.Mode) || slices.ContainsFunc(s.Deck, func(c savedCard) bool { return !c.Q.valid(c.Mode) }) ||
 		s.Kara == "wybor" && (len(s.Choices) != 2 || slices.ContainsFunc(s.Choices, func(q question) bool { return !q.valid("wyzwania") }))
+	// …nor a seat or an answer the arrays and option lists do not have
+	top := (&Game{mode: s.Mode, cur: s.Cur, stmts: s.Stmts}).maxAnswer()
+	broken = broken || s.Subj < -1 || s.Subj > 1 || subjectModes[s.Mode] != (s.Subj >= 0) || !slices.Contains([]string{"lobby", "question", "reveal", "end"}, s.Phase) ||
+		slices.ContainsFunc(s.Playing, func(i int) bool { // the others keep 0s or another game's answers
+			return i >= 0 && i < len(s.Pairs) && slices.ContainsFunc(s.Pairs[i].Answers[:], func(a int) bool { return a < -1 || a > top })
+		})
+	if broken && s.Phase != "" && s.Phase != "lobby" {
+		log.Printf("gra z game.json nie pasuje do zasad, zaczynam od menu")
+	}
 	if s.Phase == "" || s.Phase == "lobby" || len(playing) == 0 || len(playing) != len(s.Playing) ||
 		s.Round < 1 || s.Round > len(s.Deck) || s.Rounds != len(s.Deck) || broken {
 		g.showList = s.Phase == "lobby" && s.ShowList

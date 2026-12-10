@@ -1,6 +1,7 @@
 package game
 
 import (
+	crand "crypto/rand"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -40,7 +41,8 @@ func (g *Game) toggleBot(p *pair) error {
 		return ErrBad
 	}
 	n := slices.Index(g.pairs[:], p)
-	p.players = append(p.players, &player{ID: fmt.Sprintf("bot:%d:1", n), Name: "Bot", Color: botColor, Bot: true})
+	// ids are secret like a phone's: a guessable one would let anybody act as the bot, without the join code
+	p.players = append(p.players, &player{ID: fmt.Sprintf("bot:%d:1:%s", n, crand.Text()), Name: "Bot", Color: botColor, Bot: true})
 	return nil
 }
 
@@ -61,7 +63,7 @@ func (g *Game) toggleBotPair() error {
 	for n, p := range g.pairs {
 		if len(p.players) == 0 {
 			for seat, name := range []string{"Bot Ala", "Bot Olek"} {
-				p.players = append(p.players, &player{ID: fmt.Sprintf("bot:%d:%d", n, seat), Name: name, Color: botColor, Bot: true})
+				p.players = append(p.players, &player{ID: fmt.Sprintf("bot:%d:%d:%s", n, seat, crand.Text()), Name: name, Color: botColor, Bot: true})
 			}
 			return nil
 		}
