@@ -32,11 +32,14 @@ Dźwięk gra głównie z urządzenia podłączonego do projektora; telefony cich
 
 ## Tony
 - **Lekko, Romantycznie, Pikantnie 18+:** pytania tylko z tego tonu.
-- **Ostro 18+:** najostrzejsze pytania i wyzwania, tylko dla jednej pary. Gdy siądzie druga para, opcja znika z menu, a wybrane Ostro wraca na Pikantnie.
+- **Ostro 18+:** ponad 5400 kart (we wszystkich trybach), najostrzejsze pytania i wyzwania, tylko dla jednej pary. Gdy siądzie druga para, opcja znika z menu, a wybrane Ostro wraca na Pikantnie.
 - **Rozkręcanie:** gra idzie od lekkich pytań przez romantyczne i pikantne do ostrych, po równo z każdego tonu (36 rund to po 9 z każdego). Przy kilku parach po równo z trzech tonów, bez Ostro.
 - **Mieszany:** pytania ze wszystkich tonów w losowej kolejności; Ostro tylko przy jednej parze.
 
 **Finał.** Przy Ostro i Rozkręcaniu (jedna para) ostatnia runda w każdym trybie to jedno duże wyzwanie dla obojga. Wygląda jak wyzwanie, ale bez wyboru prawda czy wyzwanie i bez oceniania: „Zrobione” na którymkolwiek telefonie kończy grę.
+
+## Pytania pod płeć
+Przy dołączaniu każdy może podać płeć (nieobowiązkowo). Część kart, głównie w Ostro, jest pisana pod konkretną osobę albo jej partnera (kto coś robi, a komu) i trafia tylko do pary, w której płci pasują. Kto płci nie poda, dostaje karty wspólne.
 
 ## Wyzwania: stoper, sekrety, gadżety, kary
 - **Stoper:** niektóre wyzwania mają czas. Oba telefony pokazują Start, a projektor odlicza od dotknięcia i dzwoni na koniec. Potem partner ocenia jak zwykle.
