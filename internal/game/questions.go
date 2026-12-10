@@ -24,7 +24,9 @@ import (
 //   - telepatia: q (the word to associate with)
 //   - tak:    q (an idea both can say yes or no to)
 //   - rozmowy: q + level 1-3 (depth)
-//   - wyzwania: q + kind "prawda" (a question to answer honestly) or "wyzwanie" (a task)
+//   - wyzwania: q + kind "prawda" (a question to answer honestly), "wyzwanie" (a task), "final" (the last
+//     round of a hot evening, for both) or "kara" (a penalty for passing); a dare may have secs (a timer
+//     started on the phones) and secret (only the one doing it reads it until it is judged)
 //   - blef:   q (a theme for two truths and a lie)
 //   - rysowanie: q (the word to draw; one word, it is compared with what the partner types),
 //     optionally alt: other words that count as a correct guess
@@ -44,6 +46,9 @@ type question struct {
 	Topic   string   `json:"topic,omitempty"` // for the couple's profile; not part of the id, so tagging keeps bans and history
 	Who     string   `json:"who,omitempty"`   // "m" or "f": written for the one in the spotlight of that form; not part of the id either
 	To      string   `json:"to,omitempty"`    // "m" or "f": written for their partner of that form
+	Secs    int      `json:"secs,omitempty"`
+	Secret  bool     `json:"secret,omitempty"`
+	Need    []string `json:"need,omitempty"` // gear the card needs (see gear); dealt only when the couple has it
 	key     string   // the id in its pack's mode, worked out once when the pack is read
 }
 

@@ -108,6 +108,12 @@ function ranking(s, round) {
     h('td', {}, `${p.score} pkt`))));
 }
 
+// Polish plural: 1 wieczór, 2-4 wieczory (but 12-14 wieczorów), 5+ wieczorów.
+const plural = (n, one, few, many) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+// wishes won when the partner passed on a truth or dare, to claim tonight
+const coupons = s => (s.coupons || []).map((n, i) => n > 0 && s.players[i] && h('p', { className: 'stake', style: '--c:' + s.players[i].color },
+  `🎟️ ${s.players[i].name}: ${n} ${plural(n, 'kupon', 'kupony', 'kuponów')} na życzenie, spełnia ${s.players[1 - i].name}`));
+
 // End of game: compatibility (or the mutual yeses), points and the revealed rewards.
 // phone: the phone's version, without what is read together on the projector (talk, letters)
 function summary(s, phone = false) {
@@ -119,6 +125,7 @@ function summary(s, phone = false) {
       ranking(s),
       s.found && h('p', { className: 'dim' }, 'Wasze wspólne TAK z tego wieczoru'),
       s.found && chips(s.found),
+      phone && coupons(s), // the projector shows every couple at once, the coupons are each couple's own
     ];
   }
   if (s.cfg.mode === 'rozmowy') return [h('h2', {}, 'Koniec rozmowy'), h('p', { className: 'dim' }, 'Dobrze było pogadać.')];
@@ -134,6 +141,7 @@ function summary(s, phone = false) {
     s.scored && h('h2', {}, s.winner < 0 ? 'Remis!' : `Wygrywa ${s.players[s.winner].name}!`),
     s.scored && h('p', {}, score(s)),
     (s.stakes || []).map((t, i) => t && h('p', { className: 'stake', style: '--c:' + s.players[i].color }, `Nagroda dla: ${s.players[i].name} · ${t}`)),
+    coupons(s),
     // where the two answers were furthest apart: something to talk about after the game
     !phone && s.talk && [h('p', { className: 'dim' }, 'Do pogadania'), h('div', { className: 'talk' }, s.talk.map(q => h('p', {}, q)))],
     !phone && s.letters && [h('p', { className: 'dim' }, '📬 Wasze listy z kapsuły czasu'), letterList(s.letters)],
@@ -217,6 +225,7 @@ const SFX = { // [frequency Hz, start s, length s, waveform]
   hit: [[523, 0, .12], [659, .1, .12], [784, .2, .35]],
   miss: [[196, 0, .4, 'sawtooth']],
   clock: [[1200, 0, .04]],
+  ring: [[988, 0, .25], [988, .35, .25], [988, .7, .5]],
   end: [[523, 0, .15], [659, .15, .15], [784, .3, .15], [1047, .45, .6]],
 };
 let audio, muted = false;

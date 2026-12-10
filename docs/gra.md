@@ -38,6 +38,18 @@ Dźwięk gra głównie z urządzenia podłączonego do projektora; telefony cich
 
 **Finał.** Przy Ostro i Rozkręcaniu (jedna para) ostatnia runda w każdym trybie to jedno duże wyzwanie dla obojga. Wygląda jak wyzwanie, ale bez wyboru prawda czy wyzwanie i bez oceniania: „Zrobione” na którymkolwiek telefonie kończy grę.
 
+## Wyzwania: stoper, sekrety, gadżety, kary
+- **Stoper:** niektóre wyzwania mają czas. Oba telefony pokazują Start, a projektor odlicza od dotknięcia i dzwoni na koniec. Potem partner ocenia jak zwykle.
+- **Sekretne:** treść widzi tylko telefon robiącego. Partner i projektor widzą „Sekretne wyzwanie”, a po ocenie projektor odsłania, co to było.
+- **Gadżety:** w menu Wyzwań i Wieczoru mix zaznaczacie, co macie w domu: kajdanki i sznur, opaskę na oczy, wibrator i dildo, wosk, lód i olejek. Na start nic nie jest zaznaczone, a wybór zostaje na kolejne wieczory. Wyzwania z niezaznaczonym gadżetem nie trafiają do gry.
+- **Kara za pas:** „Nie zaliczone” (także przy prawdzie) losuje jedną z czterech kar:
+  1. kara z talii, np. klapsy albo zdjęcie czegoś z siebie;
+  2. partner wybiera jedno z dwóch wyzwań i ocenia je jak zwykle, a odmowa nie daje kolejnej kary;
+  3. kupon na jedno życzenie partnera do wykorzystania tego wieczoru; ekran końcowy pokazuje, kto ma ile kuponów;
+  4. następna prawda albo wyzwanie bez pasa: bez „Nie zaliczone” i bez pomijania rundy.
+
+  Kar się nie ocenia, „Dalej” na telefonie idzie do następnej rundy. Gdy w talii brak kar albo wyzwań do wyboru, gra losuje z pozostałych rodzajów.
+
 ## Kilka par
 Przy dołączaniu każdy wybiera numer pary (partnerzy ten sam). Gdy siedzą co najmniej dwie pary, ekran pokazuje ranking: wygrywa najbardziej zgrana para.
 

@@ -240,16 +240,217 @@ func TestWyzwania(t *testing.T) {
 	if g.cur.Kind != "prawda" {
 		t.Fatalf("picked a truth, got %q", g.cur.Kind)
 	}
-	g.Act("a", "answer", "", "1") // gave up
-	if g.points != [2]int{1, 0} || g.round != 3 {
-		t.Fatalf("giving up scores nothing: %v", g.points)
+	g.Act("a", "answer", "", "1") // passed: a penalty before the next round
+	if g.points != [2]int{1, 0} || g.round != 2 || g.kara == "" {
+		t.Fatalf("passing scores nothing and brings a penalty: %v %q", g.points, g.kara)
 	}
+	all(g, "skip")
 	if len(g.store.asked) != 2 {
 		t.Fatalf("only the picked cards are used up, got %d", len(g.store.asked))
 	}
 	all(g, "skip") // skipped before picking: nothing was shown
 	if len(g.store.asked) != 2 || g.round != 4 {
 		t.Fatalf("skip while picking: asked=%d round=%d", len(g.store.asked), g.round)
+	}
+}
+
+// dares starts "wyzwania" on Ostro for a woman (a) and a man (b) with only the cards in items.
+func dares(t *testing.T, items string) *Game {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "questions"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "questions", "ostro.json"), []byte(`{"mode": "wyzwania", "items": [`+items+`]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g := New(dir)
+	for i, id := range []string{"a", "b"} {
+		g.Subscribe(id)
+		if err := g.JoinAs(id, "Gracz "+id, fmt.Sprintf("#0000%02x", i), []string{"f", "m"}[i], g.key, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.Act("a", "config", "mode", "wyzwania")
+	g.Act("a", "config", "tone", "ostro")
+	if err := g.Act("a", "start", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+// cardsOf writes n truths and n dares (with extra fields) of Ostro, and more.
+func cardsOf(n int, dare string, more ...string) string {
+	var items []string
+	for i := range n {
+		items = append(items, fmt.Sprintf(`{"tone": "ostro", "kind": "prawda", "q": "Prawda %d?"}`, i),
+			fmt.Sprintf(`{"tone": "ostro", "kind": "wyzwanie", "q": "Zadanie %d."%s}`, i, dare))
+	}
+	return strings.Join(append(items, more...), ", ")
+}
+
+type dareView struct {
+	Q       viewQ
+	Timer   string
+	Left    int64
+	Secret  bool
+	NoPass  bool
+	Told    string
+	Coupons [2]int
+	Gear    []string
+}
+
+func viewOf(g *Game, id string) (v dareView) {
+	json.Unmarshal(g.view(id), &v)
+	return v
+}
+
+func TestTimedDare(t *testing.T) {
+	g := dares(t, cardsOf(1, `, "secs": 10`))
+	g.Act("a", "answer", "", "1")
+	if v := viewOf(g, "b"); v.Timer != "ready" || v.Left != 0 {
+		t.Fatalf("the clock waits for Start: %+v", v)
+	}
+	if err := g.Act("b", "timer", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if v := viewOf(g, ""); v.Timer != "on" || v.Left <= 9000 || v.Left > 10000 || g.Act("a", "timer", "", "") == nil {
+		t.Fatalf("Start runs the clock once: %+v", v)
+	}
+	g.deadline = time.Now().Add(-time.Second) // the time is up
+	if v := viewOf(g, "a"); v.Timer != "done" {
+		t.Fatalf("then the partner judges: %+v", v)
+	}
+	if err := g.Act("b", "answer", "", "0"); err != nil || g.phase != "end" {
+		t.Fatalf("judged as usual: %v %s", err, g.phase)
+	}
+	if g := dares(t, cardsOf(1, "")); g.Act("b", "timer", "", "") == nil || viewOf(g, "a").Timer != "" {
+		t.Fatal("a truth or dare without secs has no clock")
+	}
+}
+
+func TestSecretDare(t *testing.T) {
+	g := dares(t, cardsOf(1, `, "secret": true`))
+	g.Act("a", "answer", "", "1")
+	for _, id := range []string{"b", ""} {
+		if v := viewOf(g, id); v.Q.Text != "Sekretne wyzwanie" || strings.Contains(string(g.view(id)), "Zadanie 0") {
+			t.Fatalf("%q sees %+v", id, v.Q)
+		}
+	}
+	if v := viewOf(g, "a"); v.Q.Text != "Zadanie 0." || !v.Secret {
+		t.Fatalf("the one doing it reads it: %+v", v)
+	}
+	g.Act("b", "answer", "", "0")
+	if v := viewOf(g, ""); v.Told != "Zadanie 0." {
+		t.Fatalf("once judged the projector reveals it: %+v", v)
+	}
+}
+
+func TestGear(t *testing.T) {
+	g := dares(t, cardsOf(2, "", `{"tone": "ostro", "kind": "wyzwanie", "q": "Skuj.", "need": ["wiazanie"]}`))
+	dealt := func() bool {
+		return slices.ContainsFunc(g.deck, func(c card) bool { return c.dare != nil && len(c.dare.Need) > 0 })
+	}
+	if dealt() {
+		t.Fatal("a card that needs gear the couple has not ticked is left out")
+	}
+	all(g, "quit")
+	if g.Act("a", "config", "gear", "lina") == nil || g.Act("b", "config", "gear", "wiazanie") != nil {
+		t.Fatal("only the gear of the menu can be ticked")
+	}
+	if v := viewOf(g, "a"); !slices.Equal(v.Gear, []string{"wiazanie"}) || !slices.Contains(openStore(g.store.dir).meta.Gear, "wiazanie") {
+		t.Fatalf("the gear is kept for the next evening: %+v", v)
+	}
+	for range 20 { // with three dares for two rounds the card with gear comes up soon
+		if g.Act("a", "start", "", ""); dealt() {
+			return
+		}
+		all(g, "quit")
+	}
+	t.Fatal("with the gear ticked the card is dealt")
+}
+
+func TestPenalties(t *testing.T) {
+	seen := map[string]bool{}
+	for try := 0; len(seen) < 4; try++ {
+		if try > 300 {
+			t.Fatalf("every penalty must come up, seen %v", seen)
+		}
+		g := dares(t, cardsOf(3, "", `{"tone": "ostro", "kind": "kara", "q": "Dziesięć klapsów od partnera."}`))
+		g.Act("a", "answer", "", "0") // a truth
+		g.Act("b", "answer", "", "1") // passed
+		seen[g.kara] = true
+		if g.round != 1 || g.points != [2]int{} {
+			t.Fatalf("a penalty is part of the round and scores nothing: round %d, points %v", g.round, g.points)
+		}
+		switch g.kara {
+		case "kara":
+			if v := viewOf(g, ""); v.Q.Kind != "dare" || v.Q.Text != "Dziesięć klapsów od partnera." || !slices.Equal(v.Q.Options, []string{"Kara"}) {
+				t.Fatalf("a penalty card is shown like a dare: %+v", v.Q)
+			}
+		case "wybor":
+			if v, own := viewOf(g, "b"), viewOf(g, "a"); v.Q.Kind != "choose" || len(v.Q.Options) != 2 || len(own.Q.Options) != 0 || g.Act("a", "answer", "", "0") == nil {
+				t.Fatalf("only the partner reads and picks the two dares: %+v / %+v", v.Q, own.Q)
+			}
+			picked := g.choices[1]
+			if g.Act("b", "answer", "", "1"); g.cur.Q != picked.Q || g.kara != "" || g.round != 1 {
+				t.Fatalf("the picked dare goes to the one who passed: %+v", g.cur)
+			}
+			if g.Act("b", "answer", "", "1"); g.kara != "" || g.round != 2 {
+				t.Fatalf("passing on the picked dare brings no other penalty: %q, round %d", g.kara, g.round)
+			}
+			continue
+		case "kupon":
+			if g.pair.coupons != [2]int{0, 1} {
+				t.Fatalf("the partner gets the coupon: %v", g.pair.coupons)
+			}
+		case "pas":
+			if g.pair.nopass != [2]bool{true, false} {
+				t.Fatalf("the next one of the one who passed: %v", g.pair.nopass)
+			}
+		}
+		if g.Act("b", "answer", "", "0") == nil || g.Act("a", "answer", "", "0") == nil {
+			t.Fatal("a penalty is not judged")
+		}
+		if g.Act("b", "next", "", ""); g.round != 2 || g.kara != "" {
+			t.Fatalf("Dalej ends the penalty: round %d, %q", g.round, g.kara)
+		}
+		if seen["kupon"] && g.pair.coupons[1] > 0 {
+			for g.phase != "end" {
+				g.next()
+			}
+			if viewOf(g, "a").Coupons != [2]int{0, 1} {
+				t.Fatal("the end screen counts the coupons")
+			}
+		}
+	}
+	// with no penalty cards and no two dares to pick from, only a coupon or no pass
+	for range 20 {
+		g := dares(t, cardsOf(1, ""))
+		g.Act("a", "answer", "", "1")
+		if g.Act("b", "answer", "", "1"); g.kara != "kupon" && g.kara != "pas" {
+			t.Fatalf("drew %q", g.kara)
+		}
+	}
+}
+
+func TestNoPassOnce(t *testing.T) {
+	g := dares(t, cardsOf(4, ""))
+	g.pair.nopass[1] = true // b passed earlier and drew "pas"
+	g.Act("a", "answer", "", "0")
+	g.Act("b", "answer", "", "0")
+	if g.round != 2 || g.subj != 1 || !g.noPass || !viewOf(g, "a").NoPass {
+		t.Fatalf("round %d for %d: no pass %v", g.round, g.subj, g.noPass)
+	}
+	g.Act("b", "answer", "", "0")
+	if g.Act("a", "answer", "", "1") == nil || all(g, "skip") == nil {
+		t.Fatal("no Nie zaliczone and no skip")
+	}
+	g.Act("a", "answer", "", "0")
+	g.Act("a", "answer", "", "0")
+	g.Act("b", "answer", "", "0")
+	if g.round != 4 || g.subj != 1 || g.noPass {
+		t.Fatalf("only once: round %d for %d, no pass %v", g.round, g.subj, g.noPass)
 	}
 }
 

@@ -109,6 +109,12 @@ func TestBuiltinPacks(t *testing.T) {
 			if !forms[q.Who] || !forms[q.To] || gendered && !slices.Contains([]string{"wolisz", "tak", "znasz", "skala", "szacowanie", "wyzwania", "blef"}, mode) {
 				bad(q, "who %q, to %q: m or f, and only where someone is in the spotlight, in wolisz or in tak", q.Who, q.To)
 			}
+			// a clock, a secret, gear and the kinds of cards only where the game handles them (see timed, viewQ, hasGear, punish)
+			gear := func(n string) bool { return !slices.ContainsFunc(menu["gear"], func(o opt) bool { return o.ID == n }) }
+			if q.Secs != 0 && (q.Secs < 10 || q.Secs > 900 || q.Kind != "wyzwanie") || q.Secret && q.Kind != "wyzwanie" ||
+				slices.ContainsFunc(q.Need, gear) || q.Kind != "" && mode != "wyzwania" {
+				bad(q, "secs %d: 10-900 on a dare; secret only on a dare; need %v: from menu[\"gear\"]; kind %q only in wyzwania", q.Secs, q.Need, q.Kind)
+			}
 			// the same question twice, also in two tones: the mixed tone deals from all of them
 			key := plain(q.Q)
 			if mode == "wolisz" {
@@ -135,7 +141,9 @@ func TestBuiltinPacks(t *testing.T) {
 			case "wyzwania":
 				kind += " " + q.Kind
 			}
-			count[kind]++
+			if q.Kind != "final" && q.Kind != "kara" { // a game takes one finale and few penalties: no minimum
+				count[kind]++
+			}
 			perTone[q.Tone]++
 			if w := reWord.FindAllString(foldWord(q.Q), 2); len(w) == 2 {
 				if starts[q.Tone] == nil {
@@ -206,7 +214,7 @@ func TestBuiltinPacks(t *testing.T) {
 					bad(q, "a question ends with a question mark, or … when the options finish it")
 				}
 			case "wyzwania":
-				if q.Kind == "wyzwanie" && !strings.HasSuffix(q.Q, ".") || q.Kind == "prawda" && !ends(q.Q, "?.") {
+				if q.Kind != "prawda" && !strings.HasSuffix(q.Q, ".") || q.Kind == "prawda" && !ends(q.Q, "?.") {
 					bad(q, "a dare ends with a full stop, a truth with a question mark")
 				}
 			default: // phrases, words, themes

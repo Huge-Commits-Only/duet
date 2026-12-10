@@ -85,10 +85,10 @@ var modes = []modeDef{
 	},
 	{
 		id: "wyzwania", name: "Wyzwania",
-		rule:   "Ekran losuje pytanie albo zadanie dla jednego z Was. Partner ocenia, czy zaliczone.",
+		rule:   "Ekran losuje pytanie albo zadanie dla jednego z Was. Partner ocenia, czy zaliczone. Za pas jest kara.",
 		rounds: [3]int{6, 14, 24}, subject: true, multi: "turns", mix: true,
 		valid: func(q question) bool {
-			return q.Q != "" && (q.Kind == "prawda" || q.Kind == "wyzwanie" || q.Kind == "final")
+			return q.Q != "" && (q.Kind == "prawda" || q.Kind == "wyzwanie" || q.Kind == "final" || q.Kind == "kara")
 		},
 	},
 	{
@@ -131,6 +131,8 @@ var (
 		"tone": {{"lekko", "Lekko"}, {"romantycznie", "Romantycznie"}, {"pikantnie", "Pikantnie 18+"}, {"ostro", "Ostro 18+"},
 			{"rozkrecanie", "Rozkręcanie"}, {"mieszany", "Mieszany"}},
 		"length": {{"krotka", "ok. 10 min"}, {"srednia", "ok. 25 min"}, {"dluga", "ok. 45 min"}},
+		// gear the couple has at home, ticked in the lobby and kept in meta.json: cards that need other gear are left out
+		"gear": {{"wiazanie", "Kajdanki i sznur"}, {"opaska", "Opaska na oczy"}, {"zabawki", "Wibrator i dildo"}, {"wosk", "Wosk, lód i olejek"}},
 	}
 )
 
@@ -173,7 +175,7 @@ const drawColors = 6
 
 // viewQ is the current question in the shape the pages render: a list of options, or a 0-100 scale.
 type viewQ struct {
-	Kind    string   `json:"kind"` // choice | scale | text | yesno | talk | pick | dare | write | draw
+	Kind    string   `json:"kind"` // choice | scale | text | yesno | talk | pick | dare | choose | write | draw
 	Text    string   `json:"text"`
 	Options []string `json:"options"`       // choices; the two end labels of a scale; the depth label of a talk card
 	Max     int      `json:"max,omitempty"` // "szacowanie": the top of the scale (0 = the usual 0-100)
@@ -182,7 +184,8 @@ type viewQ struct {
 // p and me are the viewer's couple and seat there (-1 for the projector):
 // in "rysowanie" only the one drawing may see the word before the reveal, and "kto" offers the couple's own names.
 func (g *Game) viewQ(p *pair, me int) *viewQ {
-	q := g.cur.gendered(g.forms(p, me))
+	you, other := g.forms(p, me)
+	q := g.cur.gendered(you, other)
 	switch g.mode {
 	case "rysowanie":
 		if drawing := p == g.pair && me == g.subj; !drawing && g.phase != "reveal" {
@@ -211,7 +214,24 @@ func (g *Game) viewQ(p *pair, me int) *viewQ {
 		if g.pending != nil {
 			return &viewQ{"pick", "Prawda czy wyzwanie?", []string{"Prawda", "Wyzwanie"}, 0}
 		}
-		return &viewQ{"dare", q.Q, []string{map[string]string{"prawda": "Prawda", "wyzwanie": "Wyzwanie", "final": "Finał"}[q.Kind]}, 0}
+		switch g.kara {
+		case "wybor": // only the partner, who picks, reads the two dares
+			var opts []string
+			for _, c := range g.choices {
+				if p == g.pair && me == 1-g.subj {
+					opts = append(opts, c.gendered(you, other).Q)
+				}
+			}
+			return &viewQ{"choose", gender("Partner wybiera dla ciebie jedno z dwóch wyzwań.", you, other), opts, 0}
+		case "kupon":
+			return &viewQ{"dare", gender("Partner dostaje kupon na jedno życzenie, które spełnisz jeszcze tego wieczoru.", you, other), []string{"Kara"}, 0}
+		case "pas":
+			return &viewQ{"dare", "Następna prawda albo wyzwanie bez pasa: nie odmówisz i nie pominiesz rundy.", []string{"Kara"}, 0}
+		}
+		if q.Secret && (p != g.pair || me != g.subj) {
+			q.Q = "Sekretne wyzwanie"
+		}
+		return &viewQ{"dare", q.Q, []string{map[string]string{"prawda": "Prawda", "wyzwanie": "Wyzwanie", "final": "Finał", "kara": "Kara"}[q.Kind]}, 0}
 	case "blef":
 		if g.stmts == nil {
 			return &viewQ{"write", q.Q, nil, 0}

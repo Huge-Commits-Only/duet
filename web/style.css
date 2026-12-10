@@ -308,6 +308,7 @@ a.btn, label.btn { display: block; text-align: center; text-decoration: none; cu
 .picker { width: 100%; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
 .picker.mode { grid-template-columns: 1fr 1fr; }
 .picker.tone { grid-template-columns: 1fr 1fr; } /* two by two, so "Pikantnie 18+" fits */
+.picker.gear { grid-template-columns: 1fr 1fr; }
 .picker legend { padding: 0 0 .3rem; text-align: left; color: var(--dim); font-size: .9rem; }
 .picker button { min-height: 2.75rem; padding: .45rem .2rem; font-size: .88rem; line-height: 1.15; border-radius: .7rem; border: 2px solid var(--line); background: var(--panel); }
 .picker button[aria-pressed="true"] { border-color: var(--pink); box-shadow: 0 0 1rem var(--pink); font-weight: 700; }

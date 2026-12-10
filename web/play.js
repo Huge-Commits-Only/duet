@@ -98,6 +98,10 @@ function picker(s, key, title) {
     }, o.name)));
 }
 
+// The gear the couple has at home, any of the four: a dare that needs other gear is left out.
+const gearPicker = s => (s.cfg.mode === 'wyzwania' || s.cfg.mode === 'mix') && h('fieldset', { className: 'picker gear' }, h('legend', {}, 'Gadżety do wyzwań'),
+  s.menu.gear.map(o => h('button', { type: 'button', ariaPressed: (s.gear || []).includes(o.id), onclick: () => act('config', 'gear', o.id) }, o.name)));
+
 // The games as a row of cards to swipe through. The row keeps its scroll position across re-renders,
 // and the chosen card slides into view when it changes or the menu comes back after a game.
 function modeCards(s) {
@@ -249,7 +253,7 @@ function lobbyScreen(s, { p, other, menu, home }) {
     wakeHint(),
     menu
       ? [modeCards(s),
-         picker(s, 'tone', 'Ton'), picker(s, 'length', 'Długość'),
+         picker(s, 'tone', 'Ton'), gearPicker(s), picker(s, 'length', 'Długość'),
          btn('Start', async () => { await saveStake(); beep('next'); act('start'); }, 'after start')]
       : other
       ? h('p', { className: 'dim' }, `Czekamy, aż ${other.name} wróci…`)
@@ -315,7 +319,10 @@ const TASK = {
   draw: (s, q) => `Co rysuje ${q.about.name}? Patrz na projektor i zgaduj`,
   text: () => 'Pierwsze skojarzenie, jedno słowo',
   yesno: () => 'Tajne: ekran pokaże tylko wspólne TAK',
-  dare: s => s.q.options[0] === 'Finał' ? 'Gdy skończycie, dotknijcie „Zrobione”' : 'Oceń, gdy skończy',
+  dare: (s, q) => s.q.options[0] === 'Finał' ? 'Gdy skończycie, dotknijcie „Zrobione”' : s.q.options[0] === 'Kara' ? 'Kary się nie ocenia. Dalej, gdy po wszystkim'
+    : s.timer === 'ready' ? 'Dotknij Start, gdy zaczynacie' : s.timer === 'on' ? 'Czas leci' : s.timer === 'done' ? '⏰ Czas minął' + (q.mineQ ? '' : ', oceń')
+    : q.mineQ ? '🤫 Sekretne, tylko Ty to widzisz' : 'Oceń, gdy skończy',
+  choose: (s, q) => `Wybierz wyzwanie, które zrobi ${q.about.name}`,
   write: () => 'Dwie prawdy i jedno kłamstwo o sobie, zaznacz kłamstwo',
   default: (s, q) => s.mode === 'blef' ? (q.mineQ ? 'Zaznaczone zdanie to Twoje kłamstwo' : 'Które zdanie to kłamstwo?')
     : !q.about ? 'Wybierz w tajemnicy' : q.mineQ ? '🙋 Pytanie o Ciebie, odpowiedz szczerze' : `🔮 Zgadujesz, co odpowie ${q.about.name}`,
@@ -340,8 +347,13 @@ const ANSWER = {
   pick: (s, q) => q.mineQ && h('div', { className: 'padgrid n2' }, s.q.options.map((text, i) => h('button', { className: 'btn pick', type: 'button',
     style: '--k:' + ['#9b5cff', '#ff3d9a'][i], onclick: () => act('answer', '', String(i)) }, h('i', { className: 'shape', ariaHidden: true }, ['💬', '🔥'][i]), h('span', {}, text)))),
   dare: (s, q) => s.q.options[0] === 'Finał' ? btn('Zrobione', () => act('answer', '', '0'))
-    : !q.mineQ && h('div', { className: 'padgrid n2' }, [['✓', 'Zaliczone', '#3dffa8'], ['✕', 'Nie zaliczone', '#ff3d9a']].map(([shape, label, k], i) =>
-    h('button', { className: 'btn pick', type: 'button', style: '--k:' + k, onclick: () => act('answer', '', String(i)) }, h('i', { className: 'shape', ariaHidden: true }, shape), h('span', {}, label)))),
+    : s.q.options[0] === 'Kara' ? btn('Dalej', () => act('next'))
+    : [s.timer === 'ready' ? btn('Start', () => act('timer')) : s.timer === 'on' && clock(s),
+    // the partner may judge at any time: the one doing it can give up before the clock ends; "bez pasa" leaves only Zaliczone
+    !q.mineQ && h('div', { className: 'padgrid n2' }, [['✓', 'Zaliczone', '#3dffa8'], ['✕', 'Nie zaliczone', '#ff3d9a']].slice(0, s.noPass ? 1 : 2).map(([shape, label, k], i) =>
+    h('button', { className: 'btn pick', type: 'button', style: '--k:' + k, onclick: () => act('answer', '', String(i)) }, h('i', { className: 'shape', ariaHidden: true }, shape), h('span', {}, label))))],
+  // a penalty: the partner picks one of two dares for the one who passed
+  choose: (s, q) => !q.mineQ && h('div', { className: 'stack' }, s.q.options.map((text, i) => btn(text, () => act('answer', '', String(i)), 'ghost'))),
   write: (s, q) => q.mineQ && h('form', { className: 'stack', onsubmit: e => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -384,6 +396,7 @@ const drawerScreen = s => [
 
 function questionScreen(s, c) {
   const k = s.q.kind, q = { ...c, about: subj(s), mineQ: s.me === s.subject, mine: s.myAnswer };
+  const penalty = k === 'choose' || k === 'dare' && s.q.options[0] === 'Kara'; // not judged, skipped or banned: Dalej ends it
   if (draftRound !== s.round) { draft = Math.round((s.q.max || 100) / 2); draftRound = s.round; }
   if (k === 'draw' && q.mineQ) return drawerScreen(s);
   // a question about one of you: what to do is underlined in the partner's color for the guesser
@@ -401,22 +414,24 @@ function questionScreen(s, c) {
   // nothing to do on the phone: say so, and point at the projector
   const idle = q.mine != null && k !== 'draw' ? c.waiting || '✓ Wysłane'
     : !q.mineQ && k === 'pick' ? 'Zaraz zobaczysz zadanie'
-    : q.mineQ && k === 'dare' && s.q.options[0] !== 'Finał' ? (s.q.options[0] === 'Prawda' ? 'Odpowiedz szczerze, na głos' : 'Zrób to teraz')
+    : q.mineQ && k === 'dare' && !penalty && s.q.options[0] !== 'Finał' && !s.timer && !s.secret ? (s.q.options[0] === 'Prawda' ? 'Odpowiedz szczerze, na głos' : 'Zrób to teraz')
+    : q.mineQ && k === 'choose' ? `${c.other.name} wybiera dla Ciebie wyzwanie`
     : !q.mineQ && k === 'write' ? `${q.about.name} pisze dwie prawdy i jedno kłamstwo, potem zgadujesz`
     : null;
   // (not over your own statements: writing them is the whole screen)
-  const turn = q.about && (k === 'pick' || k === 'dare' || s.mode === 'blef') && !(k === 'write' && q.mineQ) && spot(
-    k === 'dare' ? `${s.q.options[0]} dla${q.mineQ ? ' Ciebie' : ''}` : s.mode === 'blef' ? (q.mineQ ? 'Blefujesz' : 'Blefuje') : q.mineQ ? 'Twoja kolej' : 'Wybiera', q.about);
-  if (idle) return [top, turn, look(idle), actions(skipBtn(), banBtn(s), quitBtn())];
+  const turn = q.about && (k === 'pick' || k === 'dare' || k === 'choose' || s.mode === 'blef') && !(k === 'write' && q.mineQ) && spot(
+    k === 'dare' || k === 'choose' ? `${k === 'choose' ? 'Kara' : s.q.options[0]} dla${q.mineQ ? ' Ciebie' : ''}` : s.mode === 'blef' ? (q.mineQ ? 'Blefujesz' : 'Blefuje') : q.mineQ ? 'Twoja kolej' : 'Wybiera', q.about);
+  if (idle) return [top, turn, look(idle), actions(!s.noPass && !penalty && skipBtn(), !penalty && banBtn(s), quitBtn())];
   // a talk card: read it on the projector, talk, then Dalej here
   if (k === 'talk') return [top, look(`${s.q.options[0]} · porozmawiajcie`), ANSWER.talk(s), actions(skipBtn(), banBtn(s), quitBtn())];
   return [
     top,
     turn,
     !(k === 'pick' && q.mineQ) && h('p', { className: 'do', id: 'status', style: '--c:' + (quiz && !q.mineQ ? q.about.color : c.p.color) }, (TASK[k] || TASK.default)(s, q)),
+    k === 'dare' && q.mineQ && s.secret && h('h2', {}, s.q.text),
     (ANSWER[k] || ANSWER.default)(s, q),
     k === 'draw' ? btn('Poddaję się, pokaż hasło', () => act('giveup'), 'ghost') : null,
-    actions(k !== 'draw' && skipBtn(), banBtn(s), quitBtn()),
+    actions(k !== 'draw' && !s.noPass && !penalty && skipBtn(), !penalty && banBtn(s), quitBtn()),
   ];
 }
 

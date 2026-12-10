@@ -121,7 +121,18 @@ func (s *store) removeYes(text string) bool {
 
 // meta holds what does not fit elsewhere.
 type meta struct {
-	MonthShown string `json:"monthShown,omitempty"` // the month whose summary was already seen
+	MonthShown string   `json:"monthShown,omitempty"` // the month whose summary was already seen
+	Gear       []string `json:"gear,omitempty"`       // gear the couple has, ticked in the lobby (see menu)
+}
+
+// toggleGear ticks a piece of gear on or off.
+func (s *store) toggleGear(id string) {
+	if i := slices.Index(s.meta.Gear, id); i >= 0 {
+		s.meta.Gear = slices.Delete(s.meta.Gear, i, i+1)
+	} else {
+		s.meta.Gear = append(s.meta.Gear, id)
+	}
+	s.write("meta.json", s.meta)
 }
 
 func (s *store) markMonth(key string) {

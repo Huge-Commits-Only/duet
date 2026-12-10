@@ -135,7 +135,7 @@ func (g *Game) botsThink() {
 			}
 			act, _, _, wait := g.botMove(p, me)
 			// one timer per situation: the same question may be looked at many times while others act
-			stage := fmt.Sprint(g.epoch, g.round, g.pending != nil, g.stmts != nil, len(g.strokes) == 0)
+			stage := fmt.Sprint(g.epoch, g.round, g.pending != nil, g.stmts != nil, len(g.strokes) == 0, g.kara, g.chosen)
 			if act == "" || g.botStage[pl.ID] == stage {
 				continue
 			}

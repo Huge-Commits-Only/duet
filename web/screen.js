@@ -43,8 +43,6 @@ function drawing(s) {
   return board;
 }
 
-// Polish plural: 1 wieczór, 2-4 wieczory (but 12-14 wieczorów), 5+ wieczorów.
-const plural = (n, one, few, many) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
 
 // Statistics across the evenings: three headline numbers, compatibility over time and three short lists.
 const tile = (value, label) => h('div', { className: 'tile' }, h('b', {}, value), h('small', {}, label));
@@ -126,8 +124,8 @@ function question(s) {
     : s.texts && h('div', { className: 'who words' }, s.players.map((p, i) => h('span', { style: '--c:' + p.color }, h('small', {}, p.name), s.texts[i])));
   return [
     (s.cfg.mode === 'mix' || s.cfg.mode === 'rocznica') && h('p', { className: 'tag' }, modeName(s)),
-    about && !ranked(s) && (k === 'pick' || k === 'dare' || k === 'write' || k === 'draw' || s.mode === 'blef'
-      ? s.phase === 'question' && spot(k === 'pick' ? 'Wybiera' : k === 'dare' ? s.q.options[0] + ' dla' : s.mode === 'blef' ? 'Blefuje' : 'Rysuje', about)
+    about && !ranked(s) && (k === 'pick' || k === 'dare' || k === 'choose' || k === 'write' || k === 'draw' || s.mode === 'blef'
+      ? s.phase === 'question' && spot(k === 'pick' ? 'Wybiera' : k === 'dare' ? s.q.options[0] + ' dla' : k === 'choose' ? 'Kara dla' : s.mode === 'blef' ? 'Blefuje' : 'Rysuje', about)
       : h('p', { className: 'about', style: '--c:' + about.color }, 'Pytanie o ', h('b', {}, accusative(about.name)))),
     k === 'write' && h('p', { className: 'dim' }, 'Dwie prawdy i jedno kłamstwo na temat:'),
     k === 'text' && !s.texts && h('p', { className: 'dim' }, 'Wpiszcie pierwsze skojarzenie ze słowem'),
@@ -159,6 +157,9 @@ $('snd').onclick = async () => {
 if (audio) audio.onstatechange = soundButton;
 soundButton();
 
+// a secret dare, once judged: what it was
+const told = s => s.told && h('p', { className: 'again' }, `🤫 Sekretne wyzwanie: ${s.told}`);
+
 // What changed since the previous state decides which sound to play.
 let prev = null;
 function sounds(s) {
@@ -171,13 +172,14 @@ function sounds(s) {
     // modes without a reveal: the result of the previous card is known only now
     const scored = (s.found || []).length > (prev.found || []).length || s.points[0] + s.points[1] > prev.points[0] + prev.points[1];
     play(prev.phase === 'question' && scored ? 'hit' : 'next');
-  } else if (s.phase === 'question' && done(s) > done(prev)) play('tick');
+  } else if (s.timer === 'done' && prev.timer === 'on') play('ring');
+  else if (s.phase === 'question' && done(s) > done(prev)) play('tick');
   else if (s.phase === 'question' && (s.guesses || []).join() !== (prev.guesses || []).join()) play('miss');
   else if (online(s) > online(prev)) play('join');
 }
 setInterval(() => { // last seconds of a timed round
   const left = endAt - Date.now();
-  if (prev && prev.phase === 'question' && prev.mode === 'rysowanie' && left > 0 && left < 5500) play('clock');
+  if (prev && prev.phase === 'question' && (prev.mode === 'rysowanie' || prev.timer === 'on') && left > 0 && left < 5500) play('clock');
 }, 1000);
 
 function render(s) {
@@ -238,6 +240,7 @@ function render(s) {
   } else if (s.phase === 'question') {
     kids = [
       againLine(s),
+      told(s),
       question(s),
       m === 'rozmowy'
         ? h('p', { className: 'phones' }, '💬 Porozmawiajcie')
@@ -246,7 +249,13 @@ function render(s) {
         : m === 'rysowanie'
         ? [clock(s), h('p', { className: 'dim' }, s.guesses ? `${guesser(s).name}: ${s.guesses.join(' · ')}` : `${guesser(s).name} zgaduje na telefonie`)]
         : m === 'wyzwania'
-        ? s.q.kind === 'dare' && h('p', { className: 'phones' }, s.q.options[0] === 'Finał' ? '📱 Gdy skończycie, dotknijcie „Zrobione”' : `📱 ${guesser(s).name} ocenia na telefonie`)
+        ? [s.noPass && h('p', { className: 'phones' }, '🔒 Bez pasa'),
+           s.timer === 'on' && clock(s),
+           s.q.kind === 'choose' ? h('p', { className: 'phones' }, `📱 ${guesser(s).name} wybiera na telefonie`)
+           : s.q.kind === 'dare' && h('p', { className: 'phones' }, s.q.options[0] === 'Finał' ? '📱 Gdy skończycie, dotknijcie „Zrobione”'
+             : s.q.options[0] === 'Kara' ? '📱 Kary się nie ocenia, Dalej na telefonie'
+             : s.timer === 'ready' ? '📱 Dotknijcie Start na telefonie'
+             : (s.timer === 'done' ? '⏰ Czas minął · ' : '📱 ') + `${guesser(s).name} ocenia na telefonie`)]
         // who already answered, small at the bottom: the phones are the pad, nobody needs to be told
         : ranked(s)
           ? h('div', { className: 'list' }, s.pairs.map(p => h('span', { className: p.done ? '' : 'done' }, (p.done ? '✓ ' : '… ') + pairName(p))))
@@ -267,7 +276,7 @@ function render(s) {
       againLine(s),
     ];
   } else {
-    kids = summary(s);
+    kids = [summary(s), told(s)];
   }
   const v = s.phase !== 'lobby' && s.vote;
   if (v) kids.unshift(h('p', { className: 'rule' }, `${v.by} chce ${v.kind === 'skip' ? 'pominąć rundę' : 'zakończyć grę'} · czekamy na: ${v.waiting.join(', ')}`));

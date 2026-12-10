@@ -53,7 +53,7 @@ func (g *Game) cards(mode, tone string, all map[string][]question, want int) []c
 		id := q.id(mode)
 		if (q.Tone == tone || tone == "mieszany" || tone == "rozkrecanie") && q.valid(mode) && !g.store.banned[id] && !seen[id] &&
 			q.fits(g.playing, -1) && !(several && (q.Who != "" || q.To != "")) &&
-			q.Kind != "final" && !(q.Tone == "ostro" && len(g.playing) > 1) { // a finale only ends a game; Ostro is for one couple
+			q.Kind != "final" && q.Kind != "kara" && g.hasGear(q) && !(q.Tone == "ostro" && len(g.playing) > 1) { // a finale only ends a game, a penalty follows a pass; Ostro is for one couple
 			seen[id] = true
 			pool = append(pool, q)
 		}
@@ -156,6 +156,11 @@ func (q question) fits(pairs []*pair, subj int) bool {
 	return true
 }
 
+// hasGear reports whether the couple ticked every piece of gear the card needs.
+func (g *Game) hasGear(q question) bool {
+	return !slices.ContainsFunc(q.Need, func(n string) bool { return !slices.Contains(g.store.meta.Gear, n) })
+}
+
 // fits reports whether the card suits the couples; in "wyzwania" both the truth and the dare must.
 func (c card) fits(pairs []*pair, subj int) bool {
 	return c.q.fits(pairs, subj) && (c.dare == nil || c.dare.fits(pairs, subj))
@@ -240,7 +245,7 @@ func (g *Game) start() error {
 	if t := g.cfg["tone"]; (t == "ostro" || t == "rozkrecanie") && len(playing) == 1 && len(deck) > 0 {
 		var finals []question
 		for _, q := range all["wyzwania"] {
-			if q.Kind == "final" && q.valid("wyzwania") && !g.store.banned[q.id("wyzwania")] && q.fits(playing, -1) {
+			if q.Kind == "final" && q.valid("wyzwania") && !g.store.banned[q.id("wyzwania")] && q.fits(playing, -1) && g.hasGear(q) {
 				finals = append(finals, q)
 			}
 		}
@@ -253,7 +258,7 @@ func (g *Game) start() error {
 		return errNoQuestions
 	}
 	for _, p := range playing {
-		p.matches, p.score, p.points, p.found = 0, 0, [2]int{}, nil
+		p.matches, p.score, p.points, p.found, p.coupons, p.nopass = 0, 0, [2]int{}, nil, [2]int{}, [2]bool{}
 	}
 	g.deck, g.rounds, g.round, g.showList, g.showStats, g.showProfile, g.showLetters, g.talk = deck, len(deck), 0, false, false, false, false, nil
 	if m := g.store.month(); m != nil && g.home() { // the summary was there to see before the game
@@ -279,6 +284,7 @@ func (g *Game) next() {
 		p.answers, p.texts = [2]int{-1, -1}, [2]string{}
 	}
 	g.stmts, g.subj, g.pending = nil, -1, nil
+	g.kara, g.choices, g.chosen, g.noPass, g.told, g.deadline = "", nil, false, false, "", time.Time{}
 	g.strokes, g.colors, g.ink, g.guesses = nil, nil, 0, nil
 	// Whose round it is. When couples take turns they go round the table, and the spotlight
 	// moves to the other partner once everyone had a go. Counted from the earlier rounds of the
@@ -324,6 +330,9 @@ func (g *Game) next() {
 	g.cur = g.deck[g.round-1].q
 	if g.deck[g.round-1].dare != nil {
 		g.pending = &g.deck[g.round-1]
+	}
+	if g.mode == "wyzwania" && g.cur.Kind != "final" && g.pair.nopass[g.subj] { // the penalty "pas" holds for one round
+		g.noPass, g.pair.nopass[g.subj] = true, false
 	}
 	if g.mode == "rysowanie" {
 		g.deadline = time.Now().Add(drawTime)
