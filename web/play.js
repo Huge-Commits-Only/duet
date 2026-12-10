@@ -60,7 +60,7 @@ async function post(path, body) {
   return r ? r.ok : null;
 }
 // a 5xx is the proxy's page while the game restarts, not a reason from the game
-const failure = async r => r && r.status < 500 ? r.text() : 'Brak połączenia z grą';
+const failure = async r => r && r.status < 500 ? r.text() : 'Brak połączenia z grą: sprawdź Wi-Fi i spróbuj jeszcze raz';
 // a double tap sends a lobby toggle (bot, list, stats…) once: its step does not change, so the game cannot tell
 const inFlight = new Set();
 const act = async (act, key, value) => {

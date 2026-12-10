@@ -130,13 +130,13 @@ func New(dataDir string) *Game {
 }
 
 var (
-	ErrBad         = errors.New("niepoprawne dane")
-	ErrFull        = errors.New("ta para jest już w komplecie")
+	ErrBad         = errors.New("niepoprawne dane: odśwież stronę i spróbuj jeszcze raz")
+	ErrFull        = errors.New("ta para jest już w komplecie: wybierz inny numer pary")
 	ErrColor       = errors.New("ten kolor ma już ktoś inny, wybierz inny")
 	ErrTaken       = errors.New("to imię gra już na innym telefonie: zamknij tam grę albo poczekaj, aż się rozłączy")
 	ErrKey         = errors.New("zeskanuj kod QR z ekranu, żeby dołączyć")
-	errNoQuestions = errors.New("brak pytań dla tego trybu i tonu")
-	errAlone       = errors.New("ktoś czeka jeszcze na swoją drugą połowę")
+	errNoQuestions = errors.New("brak pytań dla tego trybu i tonu: wybierz inny ton albo tryb")
+	errAlone       = errors.New("ktoś czeka jeszcze na swoją drugą połowę: poczekajcie, aż dołączy")
 	errSolo        = errors.New("ten tryb jest tylko dla jednej pary")
 	colorRe        = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 )

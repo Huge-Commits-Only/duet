@@ -93,7 +93,7 @@ func knownHost(hostport string) bool {
 func (g app) handleEvents(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		http.Error(w, "ta przeglądarka nie obsługuje podglądu na żywo", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -246,7 +246,7 @@ func Handler(gm *game.Game) http.Handler {
 			defer func() { <-streams }()
 			g.handleEvents(w, r)
 		default:
-			http.Error(w, "za dużo otwartych ekranów", http.StatusServiceUnavailable)
+			http.Error(w, "za dużo otwartych ekranów: zamknij niepotrzebne karty z grą i odśwież stronę", http.StatusServiceUnavailable)
 		}
 	})
 	mux.HandleFunc("POST /api/join", g.handleJoin)

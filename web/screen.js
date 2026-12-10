@@ -79,7 +79,7 @@ function statsPanel(st) {
       lines('Zgodność w trybach', st.modes, l => `${l.value}% · ${l.note}`),
       lines('Zwycięstwa', st.wins, l => l.value),
       lines('Ostatnie gry', st.recent, l => `${l.value}%` + (l.note ? ` · ${l.note}` : ''))),
-    h('p', { className: 'dim' }, 'Ukryj na telefonie'),
+    h('p', { className: 'dim' }, 'Ukryjcie na telefonie'),
   ];
 }
 
@@ -101,7 +101,7 @@ function profilePanel(pr) {
         pr.changed.length > 0 && [h('small', {}, 'Wasza historia: kto zmienił zdanie'), h('div', { className: 'talk' }, pr.changed.map(c => h('p', {}, c.text, h('small', {}, `${c.who}: ${c.from} → ${c.to} · pierwszy raz ${c.when}`))))],
         h('small', {}, `Odznaki: ${pr.badges.filter(b => b.value).length} z ${pr.badges.length}`),
         h('div', { className: 'medals' }, pr.badges.map(b => h('div', { className: 'medal' + (b.value ? ' on' : '') }, h('b', {}, b.name), h('small', {}, b.note)))))),
-    h('p', { className: 'dim' }, 'Ukryj na telefonie'),
+    h('p', { className: 'dim' }, 'Ukryjcie na telefonie'),
   ];
 }
 
@@ -116,7 +116,7 @@ function monthPanel(m) {
     m.best && h('p', {}, `Najbardziej zgodni: ${m.best.name} (${m.best.value}%)`),
     m.change && h('p', {}, `Największa zmiana: ${m.change.name} (${m.change.value > 0 ? '▲' : '▼'} ${Math.abs(m.change.value)})`),
     m.badges.length > 0 && [h('p', { className: 'dim' }, 'Nowe odznaki'), h('div', { className: 'list' }, m.badges.map(b => h('span', {}, b.name)))],
-    h('p', { className: 'dim' }, 'Dalej na telefonie'),
+    h('p', { className: 'dim' }, 'Naciśnijcie Dalej na telefonie'),
   ];
 }
 
@@ -229,7 +229,7 @@ function render(s) {
         : h('div', { className: 'slots lobby' }, slot(s.players[0], 0, both && s.scored ? (s.stakeSet[0] ? '✓ stawka wpisana' : 'bez stawki') : undefined),
             h('span', { className: 'heart', ariaHidden: true }, '💞'), slot(s.players[1], 1, both && s.scored ? (s.stakeSet[1] ? '✓ stawka wpisana' : 'bez stawki') : undefined)),
       s.letters
-        ? [h('h2', {}, '📬 List sprzed roku'), letterList(s.letters), h('p', { className: 'dim' }, 'Schowaj na telefonie')]
+        ? [h('h2', {}, '📬 List sprzed roku'), letterList(s.letters), h('p', { className: 'dim' }, 'Schowajcie na telefonie')]
         : s.month
         ? monthPanel(s.month)
         : s.profile
@@ -246,7 +246,7 @@ function render(s) {
              h('div', {}, h('h2', {}, optName(s, 'mode')), h('p', { className: 'rule' }, s.rule),
                h('p', { className: 'chips' }, h('span', {}, optName(s, 'tone')), h('span', {}, optName(s, 'length'))))),
            h('p', { className: 'dim' }, 'Ustawcie grę na telefonie i naciśnijcie Start')]
-        : s.players.length < 2 && h('p', { className: 'dim' }, 'Zeskanujcie kod telefonami'), // someone who dropped out shows on their card
+        : s.players.length < 2 && h('p', { className: 'dim' }, 'Zeskanujcie kod QR telefonami'), // someone who dropped out shows on their card
     ];
   } else if (s.phase === 'question') {
     kids = [
@@ -264,7 +264,7 @@ function render(s) {
            s.timer === 'on' && clock(s),
            s.q.kind === 'choose' ? h('p', { className: 'phones' }, `📱 ${guesser(s).name} wybiera na telefonie`)
            : s.q.kind === 'dare' && h('p', { className: 'phones' }, s.q.options[0] === 'Finał' ? '📱 Gdy skończycie, dotknijcie „Zrobione”'
-             : s.q.options[0] === 'Kara' ? '📱 Kary się nie ocenia, Dalej na telefonie'
+             : s.q.options[0] === 'Kara' ? '📱 Kary się nie ocenia. Naciśnijcie Dalej na telefonie'
              : s.timer === 'ready' ? '📱 Dotknijcie Start na telefonie'
              : (s.timer === 'done' ? '⏰ Czas minął · ' : '📱 ') + `${guesser(s).name} ocenia na telefonie`)]
         // who already answered, small at the bottom: the phones are the pad, nobody needs to be told
