@@ -1,0 +1,66 @@
+name: Release Image
+run-name: "Release Image: ${{ github.event.release.tag_name || inputs.tag }}"
+
+# The image is built once, on main (docker-build.yml). A release only gives the image of its commit
+# the version tag, so the digest and its provenance attestation stay the same.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose image gets the version, e.g. v1.4.2"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  release-image:
+    name: Version Tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: 🔑 Docker -- Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 🏷️ Docker -- Tag the release commit's image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "❌ ${TAG} is not a release tag like v1.4.2."
+              exit 1
+          fi
+          sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" --jq .sha)
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          source="${image}:sha-${sha::7}"
+          # A release published right after a merge can come before main has built its image.
+          # shortcut: main builds no image for a merge by Dependabot's auto-merge, so a release on such a commit
+          # fails here; if that happens, let docker-build.yml run on workflow_dispatch and start it from this job.
+          for i in $(seq 60); do
+              docker buildx imagetools inspect "$source" > /dev/null 2>&1 && break
+              if [ "$i" = 60 ]; then
+                  echo "❌ No ${source}: main has built no image for this commit."
+                  exit 1
+              fi
+              echo "⏳ Waiting for ${source}…"
+              sleep 15
+          done
+          docker buildx imagetools create --tag "${image}:${TAG#v}" "$source"
+          echo "✅ ${image}:${TAG#v} is now ${source}."

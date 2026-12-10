@@ -33,20 +33,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       # No QEMU: the Dockerfile cross-compiles Go for the target platform.
       - name: 🐳 Docker -- Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: 🏷️ Git -- Generate Version
-        id: version
-        uses: PaulHatch/semantic-version@4d6da96a9bc3116da3613309a11ff75fba58eb8d # v6.0.4
-        with:
-          tag_prefix: "v"
-          major_pattern: "(MAJOR)"
-          minor_pattern: "(MINOR)"
-          version_format: "${major}.${minor}.${increment}"
 
       - name: 🏷️ Docker -- Set up Metadata
         id: metadata
@@ -56,8 +46,8 @@ jobs:
             name=ghcr.io/${{ github.repository }}
           flavor: |
             latest=true
+          # the version tag comes from the release (release-image.yml), not from counting commits
           tags: |
-            type=raw,value=${{ steps.version.outputs.version }}
             type=sha,format=short
 
       - name: 🔑 Docker -- Log in to GHCR

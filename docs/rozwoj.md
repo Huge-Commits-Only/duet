@@ -66,8 +66,9 @@ printf 'wolisz\0\0Kawa\0Herbata' | sha256sum | cut -c1-16   # tryb, q, a, b
 | Dependabot Auto-Merge | `dependabot-auto-merge.yml` | PR od Dependabota | Łatki i drobne wersje scalają się same po przejściu wymaganych checków; duże wersje czekają na człowieka. Merge tokenem workflowu nie uruchamia workflowów na `main`, więc obraz z nową zależnością powstaje przy następnym merge'u |
 | PR Automation | `pr-automation.yml` | nowy PR | Przypisuje autora i reviewera, nadaje etykiety z nazwy brancha, ustawia milestone |
 | Release Draft | `release-draft.yml` | `main` | Aktualizuje szkic notatek wydania |
-| Docker Image Publish | `docker-build.yml` | `main` | Buduje obraz amd64 + arm64, publikuje do GHCR (`latest` + wersja) z podpisaną atestacją pochodzenia i SBOM |
+| Docker Image Publish | `docker-build.yml` | `main` | Buduje obraz amd64 + arm64, publikuje do GHCR (`latest` + `sha-<commit>`) z podpisaną atestacją pochodzenia i SBOM |
 | Release Assets | `release-assets.yml` | opublikowanie wydania | Binarki linux amd64 + arm64, `SHA256SUMS` i podpisana atestacja pochodzenia dołączone do wydania |
+| Release Image | `release-image.yml` | opublikowanie wydania, ręcznie | Daje obrazowi z commita wydania tag wersji (`1.4.2`) bez przebudowy, więc skrót i atestacja zostają te same; ręcznie naprawia tag starszego wydania |
 | Scorecard Verification | `scorecard.yml` | `main`, co tydzień | OpenSSF Scorecard: ocena bezpieczeństwa łańcucha dostaw, wynik na scorecard.dev |
 
 **Etykiety z nazwy brancha:** `feat/*`, `feature/*` → `enhancement` · `fix/*`, `bug/*` → `bug` · `docs/*` → `documentation` · `chore/*` → `chore` · `deps/*` → `dependencies`
