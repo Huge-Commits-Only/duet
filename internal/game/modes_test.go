@@ -257,6 +257,10 @@ func TestWyzwania(t *testing.T) {
 // dares starts "wyzwania" on Ostro for a woman (a) and a man (b) with only the cards in items.
 func dares(t *testing.T, items string) *Game {
 	t.Helper()
+	// only the cards of the test are dealt, whatever the built-in packs hold
+	saved := builtin
+	builtin = func() map[string][]question { return nil }
+	t.Cleanup(func() { builtin = saved })
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "questions"), 0o755); err != nil {
 		t.Fatal(err)
