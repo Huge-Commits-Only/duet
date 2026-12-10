@@ -89,7 +89,7 @@ function verdict(s) {
 }
 
 // a long name shortened where room is scarce (the top bar): "Aleksandra-Maria" is "Aleksandra"
-const short = n => { const f = n.split(/[ -]/)[0]; return f.length > 11 ? f.slice(0, 10) + '…' : f; };
+const short = n => { const f = [...n.split(/[ -]/)[0]]; return f.length > 11 ? f.slice(0, 10).join('') + '…' : f.join(''); }; // by characters: an emoji is two code units
 const score = s => `${s.players[0].name} ${s.points[0]} : ${s.points[1]} ${s.players[1].name}`;
 const chips = items => h('div', { className: 'list' }, items.map(t => h('span', {}, t)));
 
@@ -109,8 +109,8 @@ function ranking(s, round) {
 }
 
 // End of game: compatibility (or the mutual yeses), points and the revealed rewards.
-// short: the phone's version, without what is read together on the projector (talk, letters)
-function summary(s, short = false) {
+// phone: the phone's version, without what is read together on the projector (talk, letters)
+function summary(s, phone = false) {
   if (s.multi) {
     const top = Math.max(...s.pairs.map(p => p.score)), best = s.pairs.filter(p => p.score === top);
     return [
@@ -135,17 +135,19 @@ function summary(s, short = false) {
     s.scored && h('p', {}, score(s)),
     (s.stakes || []).map((t, i) => t && h('p', { className: 'stake', style: '--c:' + s.players[i].color }, `Nagroda dla: ${s.players[i].name} · ${t}`)),
     // where the two answers were furthest apart: something to talk about after the game
-    !short && s.talk && [h('p', { className: 'dim' }, 'Do pogadania'), h('div', { className: 'talk' }, s.talk.map(q => h('p', {}, q)))],
-    !short && s.letters && [h('p', { className: 'dim' }, '📬 Wasze listy z kapsuły czasu'), letterList(s.letters)],
+    !phone && s.talk && [h('p', { className: 'dim' }, 'Do pogadania'), h('div', { className: 'talk' }, s.talk.map(q => h('p', {}, q)))],
+    !phone && s.letters && [h('p', { className: 'dim' }, '📬 Wasze listy z kapsuły czasu'), letterList(s.letters)],
   ];
 }
 
 // Countdown for the timed mode. The server sends the time left with each state;
 // between states the page counts down by itself.
-let endAt = 0;
+let endAt = 0, endOf = null;
 const secs = () => Math.max(0, Math.ceil((endAt - Date.now()) / 1000)) + ' s';
+// only a new state moves the clock: drawing the same one again must not set it back to what it said then
+const timeLeft = s => { if (s !== endOf) { endOf = s; endAt = Date.now() + (s.left || 0); } };
 function clock(s) {
-  endAt = Date.now() + (s.left || 0);
+  timeLeft(s);
   return h('p', { id: 'timer', className: 'timer' }, secs());
 }
 setInterval(() => { if ($('timer')) $('timer').textContent = secs(); }, 250);

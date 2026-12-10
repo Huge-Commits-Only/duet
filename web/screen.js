@@ -1,6 +1,6 @@
 function slot(p, i, sub) {
   return h('div', { className: 'slot ' + (p ? (p.online ? 'on' : 'off') : 'empty'), style: p ? '--c:' + p.color : '' },
-    h('i', { className: 'ini', ariaHidden: true }, p ? p.name[0].toUpperCase() : i + 1),
+    h('i', { className: 'ini', ariaHidden: true }, p ? [...p.name][0].toUpperCase() : i + 1),
     h('b', {}, p ? p.name : 'Gracz ' + (i + 1)),
     h('small', {}, !p ? 'czeka na telefon' : p.bot ? '🤖 bot' : !p.online ? '📵 brak połączenia' : sub ?? 'w grze'));
 }
@@ -47,8 +47,8 @@ function drawing(s) {
 const plural = (n, one, few, many) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
 
 // Statistics across the evenings: three headline numbers, compatibility over time and three short lists.
+const tile = (value, label) => h('div', { className: 'tile' }, h('b', {}, value), h('small', {}, label));
 function statsPanel(st) {
-  const tile = (value, label) => h('div', { className: 'tile' }, h('b', {}, value), h('small', {}, label));
   const lines = (title, items, fmt) => items.length > 0 && h('div', { className: 'statlist' }, h('small', {}, title),
     items.slice(0, 4).map(l => h('p', {}, h('span', {}, l.name), h('b', {}, fmt(l)))));
   // the compatibility of the latest games on a 0-100 scale; the box has the chart's own proportions,
@@ -98,7 +98,6 @@ function profilePanel(pr) {
 
 // The previous month in a few numbers, shown in the menu at the first game of a new one.
 function monthPanel(m) {
-  const tile = (value, label) => h('div', { className: 'tile' }, h('b', {}, value), h('small', {}, label));
   return [
     h('h2', {}, `Wasz ${m.name}`),
     h('div', { className: 'tiles' },
@@ -298,6 +297,7 @@ let fitting = 0;
 const fitSoon = () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(fit); };
 addEventListener('resize', fitSoon);
 $('qr').onload = fit;
+document.fonts?.ready.then(fit); // the font swaps in after the first fit and changes every width
 // the title shrinks when a game starts (a .4 s transition): fit again once the stage has its final height
 document.querySelector('.screen h1').addEventListener('transitionend', fit);
 

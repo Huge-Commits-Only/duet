@@ -56,7 +56,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .ico circle[r="1.3"] { fill: currentColor; }
 /* confetti for a match */
 .confetti { position: fixed; inset: 0; z-index: 20; overflow: hidden; pointer-events: none; }
-.confetti i { position: absolute; top: -4vh; left: var(--x); width: .7rem; height: 1.1rem; border-radius: 2px; background: var(--c); box-shadow: 0 0 .6rem var(--c); animation: fall 2.2s var(--d) cubic-bezier(.3, .6, .5, 1) both; }
+.confetti i { position: absolute; top: -4vh; left: var(--x); width: .7rem; height: 1.1rem; border-radius: 2px; background: var(--c); box-shadow: 0 0 .6rem var(--c); animation: fall 2.2s var(--d) cubic-bezier(.3, .6, .5, 1) both; opacity: .55; } /* over the result: the text stays readable */
 
 /* ==== projector ==== */
 
@@ -81,18 +81,18 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 
 /* the join code: big in the menu; once everyone is in, small in a corner, only for someone who drops out */
 #joinbox { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.5); flex: none; }
-#joinbox:has(#qr.small) { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 3); opacity: .85; }
-.screen:has(#joinbox:not([hidden]) #qr.small) .stage { padding-bottom: calc(var(--u) * 16); } /* the menu above the code, never under it */
+#joinbox:has(#qr.small) { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 3); }
+.screen:has(#joinbox:not([hidden]) #qr.small) .stage { padding-bottom: calc(var(--u) * 22); } /* the menu above the code, never under it */
 .screen #qr { height: calc(var(--u) * 38); border-radius: calc(var(--u) * 2); border: calc(var(--u) * 1) solid #fff; box-shadow: 0 0 calc(var(--u) * 6) var(--violet); }
-.screen #qr.small { height: calc(var(--u) * 14); border-width: calc(var(--u) * .6); }
-.screen #url { font-size: calc(var(--u) * 2.5); }
+.screen #qr.small { height: calc(var(--u) * 22); border-width: calc(var(--u) * .6); } /* still scannable from across the room */
+.screen #url { font-size: calc(var(--u) * 3.2); color: var(--text); }
 
 /* the top line: the round on the left, the score on the right next to the sound switch */
 #top { --u: calc(min(1vh, .75vw) * var(--zoom, 1)); position: absolute; z-index: 2; top: calc(var(--u) * 2); left: calc(var(--u) * 5); right: calc(var(--u) * 12.4); }
 #top:empty { display: none; }
 .topbar { display: flex; justify-content: space-between; gap: calc(var(--u) * 2); width: 100%; }
 .pill { padding: calc(var(--u) * .8) calc(var(--u) * 2.4); border-radius: 999px; background: rgba(26, 16, 48, .8); border: calc(var(--u) * .25) solid var(--line); color: var(--dim); font-size: calc(var(--u) * 2.6); font-weight: 700; }
-#top .pill { display: flex; align-items: center; height: calc(var(--u) * 5.6); }
+#top .pill { display: flex; align-items: center; height: calc(var(--u) * 5.6); font-size: calc(var(--u) * 3.1); } /* read from the sofa */
 #snd { position: fixed; top: calc(var(--u) * 2); right: calc(var(--u) * 5); display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 5.6); height: calc(var(--u) * 5.6); padding: calc(var(--u) * 1.2);
   border: calc(var(--u) * .25) solid var(--line); border-radius: 999px; background: rgba(26, 16, 48, .8); color: var(--dim); font-size: calc(var(--u) * 3.2); }
 #snd:empty { display: none; }
@@ -239,6 +239,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .bars .down { color: var(--pink); }
 .talk { display: flex; flex-direction: column; gap: calc(var(--u) * 1); margin: calc(var(--u) * 1) 0 calc(var(--u) * 2.5); }
 .talk p { margin: 0; padding: calc(var(--u) * 1) calc(var(--u) * 2); border-left: calc(var(--u) * .5) solid var(--pink); border-radius: calc(var(--u) * 1); background: var(--panel); text-align: left; font-size: calc(var(--u) * 2.6); }
+#app > .talk p { font-size: calc(var(--u) * 3.5); } /* the end of a game: read from the sofa (the profile keeps the smaller size) */
 .talk small { display: block; margin-top: calc(var(--u) * .6); font-size: calc(var(--u) * 3); color: var(--dim); }
 .medals { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 1); }
 .medal { padding: calc(var(--u) * 1) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.5); border: calc(var(--u) * .3) dashed var(--line); opacity: .45; }
@@ -402,6 +403,7 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .padgrid { display: grid; grid-template-columns: 1fr; gap: .75rem; width: 100%; flex: none; }
 .padgrid.n4 { grid-template-columns: 1fr 1fr; gap: .7rem; }
 .padgrid .pick { --k: var(--violet); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .45rem; padding: .9rem 1rem;
+  border: 2px solid var(--k); background: var(--k); /* iOS before 16.2 has no color-mix */
   border: 2px solid color-mix(in srgb, var(--k) 80%, white); border-radius: 1.2rem; background: linear-gradient(150deg, color-mix(in srgb, var(--k) 62%, #1a1030), color-mix(in srgb, var(--k) 22%, #1a1030));
   box-shadow: 0 .5rem 1.4rem -.8rem var(--k); color: #fff; font-size: 1.2rem; line-height: 1.2; text-align: center; text-shadow: 0 1px .4rem rgba(0, 0, 0, .45); }
 .padgrid.n2 .pick { min-height: 8.5rem; font-size: 1.35rem; }
