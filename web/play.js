@@ -98,8 +98,8 @@ function picker(s, key, title) {
     }, o.name)));
 }
 
-// The gear the couple has at home, any of the four: a dare that needs other gear is left out.
-const gearPicker = s => (s.cfg.mode === 'wyzwania' || s.cfg.mode === 'mix') && h('fieldset', { className: 'picker gear' }, h('legend', {}, 'Gadżety do wyzwań'),
+// The gear the couple has at home, any of the four: a dare that needs other gear is left out. Only the household sees it.
+const gearPicker = s => s.canWrite && (s.cfg.mode === 'wyzwania' || s.cfg.mode === 'mix') && h('fieldset', { className: 'picker gear' }, h('legend', {}, 'Gadżety do wyzwań'),
   s.menu.gear.map(o => h('button', { type: 'button', ariaPressed: (s.gear || []).includes(o.id), onclick: () => act('config', 'gear', o.id) }, o.name)));
 
 // The games as a row of cards to swipe through. The row keeps its scroll position across re-renders,

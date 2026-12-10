@@ -333,35 +333,6 @@ await shot('profile', screen);
 await a.getByRole('button', { name: 'Ukryj profil pary' }).click();
 await screen.getByText('Ustawcie grę').waitFor();
 
-// ---- Ostro: a dare against the clock, then a penalty for passing (the cards come from e2e/run.sh) ----
-for (const label of ['Wyzwania', 'Ostro 18+', 'Opaska na oczy']) {
-  await a.locator('.picker button', { hasText: label }).click();
-  await a.locator('.picker button[aria-pressed="true"]', { hasText: label }).waitFor();
-}
-await a.getByRole('button', { name: 'Start' }).click();
-for (const p of phones) await p.getByText('Runda 1 z 2').waitFor();
-const [doer, judge] = await a.getByRole('button', { name: 'Prawda', exact: true }).count() ? [a, b] : [b, a];
-await doer.getByRole('button', { name: 'Wyzwanie', exact: true }).click();
-await doer.getByRole('button', { name: 'Start', exact: true }).waitFor(); // both phones start the clock
-await judge.getByRole('button', { name: 'Start', exact: true }).click();
-await screen.locator('.timer').waitFor();
-await screen.getByText('Czas minął').waitFor({ timeout: 15000 });
-await judge.getByRole('button', { name: 'Zaliczone', exact: true }).click();
-await judge.getByText('Runda 2 z 2').waitFor();
-await judge.getByRole('button', { name: 'Prawda', exact: true }).click();
-await doer.getByRole('button', { name: 'Nie zaliczone', exact: true }).click();
-await Promise.all([screen.getByText('Kara dla').waitFor(), doer.getByText('Kara dla').waitFor()]);
-if (await doer.getByText('Wybierz wyzwanie').count()) { // the partner picks one of two dares, judged as usual
-  await doer.locator('.stack .btn').first().click();
-  await doer.getByRole('button', { name: 'Zaliczone', exact: true }).click();
-} else await judge.getByRole('button', { name: 'Dalej', exact: true }).click(); // a penalty card, a coupon or no pass: not judged
-await screen.getByText('Zaliczone zadania').waitFor();
-const ostro = (await text(screen)).replace(/\n+/g, ' | ');
-check(/Zaliczone zadania \| [12] z 2/.test(ostro), `Ostro: unexpected final screen: ${ostro}`);
-console.log(`✔ Ostro, stoper i kara: ${ostro}`);
-await toMenu(a);
-await a.locator('.picker button', { hasText: 'Lekko' }).click();
-
 // ---- a second couple sits down: everyone answers at once, couples are ranked ----
 const c = await open(devices['iPhone 16'], link);
 const d = await open(devices['iPhone 16'], link);

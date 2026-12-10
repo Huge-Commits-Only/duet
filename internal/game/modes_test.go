@@ -378,6 +378,24 @@ func TestGear(t *testing.T) {
 	t.Fatal("with the gear ticked the card is dealt")
 }
 
+// The gear is the household's: with guests nobody sees or ticks it, and no card that needs any is dealt.
+func TestGearWithGuests(t *testing.T) {
+	g := New(t.TempDir())
+	g.store.meta.Gear = []string{"opaska"}
+	for i, id := range []string{"a", "b", "c", "d"} {
+		g.Subscribe(id)
+		if err := g.JoinAs(id, "Gracz "+id, fmt.Sprintf("#0000%02x", i), "", g.key, i/2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if g.Act("c", "config", "gear", "wiazanie") == nil || g.Act("a", "config", "gear", "wiazanie") == nil {
+		t.Fatal("with guests the gear cannot be ticked")
+	}
+	if len(viewOf(g, "a").Gear) > 0 || len(viewOf(g, "c").Gear) > 0 || g.hasGear(question{Need: []string{"opaska"}}) {
+		t.Fatalf("the gear is shown or used with guests: %v", g.store.meta.Gear)
+	}
+}
+
 func TestPenalties(t *testing.T) {
 	seen := map[string]bool{}
 	for try := 0; len(seen) < 4; try++ {
@@ -439,6 +457,22 @@ func TestPenalties(t *testing.T) {
 		if g.Act("b", "answer", "", "1"); g.kara != "kupon" && g.kara != "pas" {
 			t.Fatalf("drew %q", g.kara)
 		}
+	}
+	// a dare passed on after Start: the one the partner picks waits for its own Start
+	for try := 0; ; try++ {
+		g := dares(t, cardsOf(3, `, "secs": 10`))
+		g.Act("a", "answer", "", "1")
+		g.Act("b", "timer", "", "")
+		if g.Act("b", "answer", "", "1"); g.kara != "wybor" {
+			if try > 300 {
+				t.Fatal("the partner never got to pick")
+			}
+			continue
+		}
+		if g.Act("b", "answer", "", "0"); viewOf(g, "a").Timer != "ready" {
+			t.Fatalf("the picked dare took the old clock: %+v", viewOf(g, "a"))
+		}
+		break
 	}
 }
 

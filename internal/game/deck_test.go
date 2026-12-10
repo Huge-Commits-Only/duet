@@ -255,7 +255,8 @@ func TestGenderedCards(t *testing.T) {
 	for i := range 8 {
 		his = append(his, question{Tone: "lekko", Who: "m", Q: fmt.Sprint("Pytanie ", i, "?"), Options: []string{"Tak", "Nie"}})
 	}
-	if n := len(played(t, dealt(t, "znasz", his, 8, "m", "f"))); n != 4 {
+	// the turns stay even, so with nothing for her the deal ends after his first card
+	if n := len(played(t, dealt(t, "znasz", his, 8, "m", "f"))); n != 1 {
 		t.Errorf("only his turns can play cards for him: %d of 8", n)
 	}
 
@@ -263,6 +264,37 @@ func TestGenderedCards(t *testing.T) {
 	for _, c := range dealt(t, "znasz", genderedCards("znasz", 3), 8, "m", "f", "f", "m", "f", "f").deck {
 		if c.q.Who != "" || c.q.To != "" {
 			t.Fatalf("several couples got who %q, to %q", c.q.Who, c.q.To)
+		}
+	}
+}
+
+// With the built-in packs her and him play Ostro in turns: as many rounds each, and none skipped
+// for a card that suits neither.
+func TestEvenTurns(t *testing.T) {
+	for _, mode := range []string{"wyzwania", "znasz", "skala", "szacowanie", "blef", "rysowanie"} {
+		for range 10 {
+			g := New(t.TempDir())
+			for i, f := range []string{"f", "m"} {
+				id := fmt.Sprint("p", i)
+				g.Subscribe(id)
+				if err := g.JoinAs(id, "Gracz "+id, fmt.Sprintf("#0000%02x", i), f, g.key, 0); err != nil {
+					t.Fatal(err)
+				}
+			}
+			g.cfg["mode"], g.cfg["tone"], g.cfg["length"] = mode, "ostro", "dluga"
+			if err := g.start(); err != nil {
+				t.Fatal(err)
+			}
+			var turns [2]int
+			n := 0
+			for ; g.phase != "end"; g.next() {
+				if n++; g.cur.Kind != "final" { // the finale is for both
+					turns[g.subj]++
+				}
+			}
+			if n != g.rounds || turns[0] != turns[1] {
+				t.Fatalf("%s: %d of %d rounds played, %v each", mode, n, g.rounds, turns)
+			}
 		}
 	}
 }

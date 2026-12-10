@@ -61,8 +61,8 @@ func (g *Game) do(id, act, key, value string) error {
 	if g.phase == "question" && turnModes[g.mode] && p != g.pair && act != "skip" && act != "quit" {
 		return ErrBad
 	}
-	// the saved list, statistics and backup belong to the household (couple 1), and only with no guests around
-	if (p != g.pairs[0] || !g.home()) && slices.Contains([]string{"list", "stats", "profile", "letters", "month", "yesdone", "yesdel"}, act) {
+	// the saved list, statistics, backup and gear belong to the household (couple 1), and only with no guests around
+	if (p != g.pairs[0] || !g.home()) && (slices.Contains([]string{"list", "stats", "profile", "letters", "month", "yesdone", "yesdel"}, act) || act == "config" && key == "gear") {
 		return ErrBad
 	}
 	switch {
@@ -231,7 +231,7 @@ func (g *Game) do(id, act, key, value string) error {
 		if me == g.subj || err != nil || n < 0 || n >= len(g.choices) {
 			return ErrBad
 		}
-		g.cur, g.kara, g.choices, g.chosen = g.choices[n], "", nil, true
+		g.cur, g.kara, g.choices, g.chosen, g.deadline = g.choices[n], "", nil, true, time.Time{} // a clock of the dare passed on is not this one's
 	case act == "answer" && g.phase == "question" && g.mode == "wyzwania":
 		// only the partner judges: 0 = done (a point for the one in the spotlight), 1 = passed; a penalty is not judged
 		if me == g.subj || value != "0" && value != "1" || g.kara != "" || value == "1" && g.noPass {

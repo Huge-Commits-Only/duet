@@ -413,7 +413,10 @@ func (g *Game) voteView(id string) *viewVote {
 func (g *Game) phaseView(v *snapshot, p *pair, me int, own bool) {
 	switch g.phase {
 	case "lobby":
-		v.Rule, v.Gear = rules[g.cfg["mode"]], g.store.meta.Gear
+		v.Rule = rules[g.cfg["mode"]]
+		if g.home() { // the household's gear, not for guests to see
+			v.Gear = g.store.meta.Gear
+		}
 		if g.home() && me >= 0 && p == g.pairs[0] { // the letter for a year from now, under "Więcej"
 			v.CanWrite, v.MyLetter = true, g.store.myLetter(p.players[me].Name)
 		}

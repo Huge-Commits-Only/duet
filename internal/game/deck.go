@@ -89,13 +89,11 @@ func (g *Game) cards(mode, tone string, all map[string][]question, want int) []c
 // tones is what "rozkrecanie" goes through, mildest first: the tones of the menu, Ostro only for one couple.
 func (g *Game) tones() []string {
 	var out []string
-	for _, o := range menu["tone"] {
+	for _, o := range menuFor(len(g.playing) > 1)["tone"] {
 		if o.ID == "rozkrecanie" {
 			break
 		}
-		if o.ID != "ostro" || len(g.playing) <= 1 {
-			out = append(out, o.ID)
-		}
+		out = append(out, o.ID)
 	}
 	return out
 }
@@ -103,8 +101,33 @@ func (g *Game) tones() []string {
 // part is the size of share i when n is split into k shares as equal as can be.
 func part(n, k, i int) int { return n*(i+1)/k - n*i/k }
 
-// deal draws up to want cards of one mode from pool.
+// deal draws up to want cards of one mode from pool. With one couple in a spotlight mode a card for a
+// gender suits only one of the two, so the seats get their cards in turn, as next() hands out the turns;
+// when the next seat has none left the deal ends, and nobody plays more rounds than the other.
 func (g *Game) deal(mode string, pool []question, want int) []card {
+	if !subjectModes[mode] || len(g.playing) != 1 {
+		return g.draw(mode, pool, want)
+	}
+	if t, d := len(byKind(pool, "prawda")), len(byKind(pool, "wyzwanie")); mode == "wyzwania" && min(t, d) > 0 {
+		want = min(want, t, d) // a round takes a truth and a dare
+	}
+	var out []card
+	pool = slices.Clone(pool)
+	for i := range want {
+		c := g.draw(mode, slices.DeleteFunc(slices.Clone(pool), func(q question) bool { return !q.fits(g.playing, i%2) }), 1)
+		if len(c) == 0 {
+			break
+		}
+		out = append(out, c[0])
+		pool = slices.DeleteFunc(pool, func(q question) bool {
+			return q.id(mode) == c[0].q.id(mode) || c[0].dare != nil && q.id(mode) == c[0].dare.id(mode)
+		})
+	}
+	return out
+}
+
+// draw draws up to want cards of one mode from pool.
+func (g *Game) draw(mode string, pool []question, want int) []card {
 	var picked []question
 	if mode == "rozmowy" { // a third of the cards per depth level, shallow first
 		for level := 1; level <= 3; level++ {
@@ -156,9 +179,10 @@ func (q question) fits(pairs []*pair, subj int) bool {
 	return true
 }
 
-// hasGear reports whether the couple ticked every piece of gear the card needs.
+// hasGear reports whether the couple ticked every piece of gear the card needs; the gear is the household's,
+// so with several couples no card that needs any is dealt.
 func (g *Game) hasGear(q question) bool {
-	return !slices.ContainsFunc(q.Need, func(n string) bool { return !slices.Contains(g.store.meta.Gear, n) })
+	return len(q.Need) == 0 || !g.multi() && !slices.ContainsFunc(q.Need, func(n string) bool { return !slices.Contains(g.store.meta.Gear, n) })
 }
 
 // fits reports whether the card suits the couples; in "wyzwania" both the truth and the dare must.
