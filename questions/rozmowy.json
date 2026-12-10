@@ -92,7 +92,7 @@
     {"tone": "lekko", "level": 2, "q": "Jak z wiekiem zmieniło się twoje podejście do ryzyka?"},
     {"tone": "lekko", "level": 2, "q": "Co zostało w tobie z dziecka, którym byłeś/aś?"},
     {"tone": "lekko", "level": 2, "q": "Jaką rolę zwykle odgrywasz w gronie przyjaciół?"},
-    {"tone": "lekko", "level": 2, "q": "Jakiej zmiany w swoim ciele musisz się jeszcze nauczyć akceptować?"},
+    {"tone": "lekko", "level": 2, "prev": ["b41d07b9d392525f"], "q": "Co w swoim ciele wciąż trudno ci zaakceptować?"},
     {"tone": "lekko", "level": 2, "q": "Sukces zawodowy to dla ciebie zarobki czy satysfakcja?"},
     {"tone": "lekko", "level": 2, "q": "Jakie rodzinne święto chciał(a)byś wymyślić od nowa?"},
     {"tone": "lekko", "level": 2, "q": "Komu w rodzinie jesteś najbardziej wdzięczny/a?"},
@@ -138,7 +138,7 @@
     {"tone": "romantycznie", "level": 1, "q": "Co lubisz w naszych zwykłych dniach?"},
     {"tone": "romantycznie", "level": 2, "q": "Co mogę robić, żeby było ci łatwiej w gorsze dni?"},
     {"tone": "romantycznie", "level": 2, "q": "Który nasz kryzys nas wzmocnił?"},
-    {"tone": "romantycznie", "level": 3, "q": "Co najbardziej boisz się stracić?"},
+    {"tone": "romantycznie", "level": 3, "prev": ["9dba8481676ac1a5"], "q": "Czego najbardziej boisz się stracić?"},
     {"tone": "romantycznie", "level": 3, "q": "Co chciał(a)byś, żebyśmy sobie obiecali?"},
     {"tone": "romantycznie", "level": 1, "q": "Które nasze wspólne zdjęcie lubisz najbardziej?"},
     {"tone": "romantycznie", "level": 1, "q": "Który mój zwyczaj cię rozśmiesza?"},
@@ -234,7 +234,7 @@
     {"tone": "romantycznie", "level": 3, "q": "Które moje słowo z kłótni wciąż cię boli?"},
     {"tone": "romantycznie", "level": 3, "q": "Jak bardzo potrzebujesz pewności, że mnie nie stracisz?"},
     {"tone": "romantycznie", "level": 3, "q": "W czym przy mnie udajesz, że wszystko jest w porządku?"},
-    {"tone": "romantycznie", "level": 3, "q": "Gdy potrzebujesz ciszy, czego się boisz, że pomyślę?"},
+    {"tone": "romantycznie", "level": 3, "prev": ["60441567b4e13bd9"], "q": "Co według ciebie myślę, kiedy potrzebujesz ciszy?"},
     {"tone": "romantycznie", "level": 3, "q": "Dlaczego tak trudno ci przeprosić?"},
     {"tone": "romantycznie", "level": 3, "q": "Przed czym chciał(a)byś, żebym cię chronił(a)?"},
     {"tone": "romantycznie", "level": 3, "q": "Czego żałujesz w naszym związku?"},
@@ -337,7 +337,7 @@
     {"tone": "pikantnie", "level": 2, "q": "Jaki sexting od mnie chciał(a)byś w środku dnia?"},
     {"tone": "pikantnie", "level": 2, "q": "Nagrać nas w łóżku: tak, nie, a może tylko dźwięk?"},
     {"tone": "pikantnie", "level": 2, "q": "Kiedy najłatwiej ci powiedzieć mi, czego chcesz w seksie?"},
-    {"tone": "pikantnie", "level": 2, "q": "Jaką zabawkę erotyczną kupił(a)byś bez patrzenia na cenę i jak użył(a)byś jej na mnie?"},
+    {"tone": "pikantnie", "level": 2, "prev": ["1e5de52a311c8cbf"], "q": "Jaką zabawkę erotyczną chciał(a)byś kupić i jak byśmy jej użyli?"},
     {"tone": "pikantnie", "level": 2, "q": "Seks w miejscu publicznym: ryzyko cię kręci czy przeraża?"},
     {"tone": "pikantnie", "level": 3, "q": "Którą część swojego ciała ukrywasz przede mną podczas seksu?"},
     {"tone": "pikantnie", "level": 3, "q": "Co musiałoby się stać, żebyś powiedział(a) mi, że seks był kiepski?"},
@@ -345,7 +345,7 @@
     {"tone": "pikantnie", "level": 3, "q": "O kim innym myślałeś/aś, kiedy dochodziłeś/aś ze mną?"},
     {"tone": "pikantnie", "level": 3, "q": "Co w twojej masturbacji jest tak osobiste, że wolisz tego nie pokazywać?"},
     {"tone": "pikantnie", "level": 3, "q": "Czego w naszym seksie boisz się, że kiedyś ci się znudzi?"},
-    {"tone": "pikantnie", "level": 3, "q": "Jak wypadasz w porównaniu z moimi poprzednimi partnerami w łóżku, jak myślisz?"},
+    {"tone": "pikantnie", "level": 3, "prev": ["7cfa89cffa929fb4"], "q": "Jak myślisz, jak wypadasz w łóżku na tle moich byłych?"},
     {"tone": "pikantnie", "level": 3, "q": "O czym w seksie nigdy nie odważyłeś/aś się ze mną porozmawiać?"},
     {"tone": "pikantnie", "level": 3, "q": "Co by się z tobą działo, gdybym całkowicie przejął(a) kontrolę w łóżku?"},
     {"tone": "pikantnie", "level": 3, "q": "Co zrobił(a)byś, gdyby mnie kręciło coś, co cię brzydzi?"},
@@ -362,6 +362,6 @@
     {"tone": "pikantnie", "level": 3, "q": "Co poczuł(a)byś, gdybym zaproponował(a) otwarty związek?"},
     {"tone": "pikantnie", "level": 3, "q": "Czego w moim ciele pragniesz, a wstydzisz się przyznać?"},
     {"tone": "pikantnie", "level": 3, "q": "Co czujesz, kiedy dochodzę szybciej niż ty?"},
-    {"tone": "pikantnie", "level": 3, "q": "Co dzieje się w tobie, kiedy odrzucam twoje zaloty?"}
+    {"tone": "pikantnie", "level": 3, "prev": ["182cef91d2609dfc"], "q": "Co czujesz, kiedy ci odmawiam?"}
   ]
 }

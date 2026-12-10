@@ -73,7 +73,7 @@
     {"tone": "lekko", "q": "Indyk"},
     {"tone": "lekko", "q": "Struś"},
     {"tone": "lekko", "q": "Pelikan"},
-    {"tone": "lekko", "q": "Kolibr"},
+    {"tone": "lekko", "prev": ["a00a75f59e8845ca"], "q": "Koliber"},
     {"tone": "lekko", "q": "Dzięcioł"},
     {"tone": "lekko", "q": "Wąż"},
     {"tone": "lekko", "q": "Żółw"},
