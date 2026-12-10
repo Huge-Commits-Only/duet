@@ -101,3 +101,26 @@ func TestPartnerka(t *testing.T) {
 		}
 	}
 }
+
+// Cards for a gender are written in their forms already: spelled for the people they go to, they stay as written.
+func TestGenderedAsWritten(t *testing.T) {
+	for _, c := range []struct{ in, you, other string }{
+		{"Zrób partnerowi loda, aż dojdzie.", "f", "m"},
+		{"Zrób partnerowi loda, aż dojdzie.", "m", "m"},
+		{"Zrób partnerce minetę, aż dojdzie.", "m", "f"},
+		{"Zrób partnerce minetę z palcem w jej tyłku przez 2 minuty.", "f", "f"},
+		{"Doprowadź partnerkę wibratorem na skraj orgazmu i przerwij. Trzy razy. Za czwartym może dojść.", "m", "f"},
+		{"Seks na misjonarza przez 2 minuty, z dłonią na szyi partnerki.", "m", "f"},
+		{"Usiądź partnerowi na twarzy i nie schodź, dopóki nie dojdziesz.", "f", "m"},
+		{"Zwiąż partnerce ręce, zasłoń jej oczy i doprowadź ją do dwóch orgazmów.", "m", "f"},
+		{"Gdzie najbardziej lubisz, jak kończę: w ustach, na twarzy, na cyckach czy w środku?", "f", "m"},
+		{"Co byś mi zrobił, gdybym była skuta i nie mogła nic powiedzieć?", "m", "f"},
+		{"Ona robi mu loda w samochodzie na parkingu.", "f", "m"},
+		{"Ona robi mu loda w samochodzie na parkingu.", "m", "f"},
+		{"Co najbardziej lubisz, kiedy robisz loda?", "f", "m"},
+	} {
+		if got := gender(c.in, c.you, c.other); got != c.in {
+			t.Errorf("%s/%s: %q became %q", c.you, c.other, c.in, got)
+		}
+	}
+}

@@ -18,7 +18,7 @@ Projektor albo telewizor pokazuje grę, a telefony są pilotami: dołączacie, s
 
 ## ✨ Funkcje
 - Telefon jest padem: kolorowe przyciski w kształtach odpowiedzi z ekranu. Skanujesz kod QR i grasz, bez instalowania aplikacji, kont i logowania; można dodać Duet do ekranu początkowego.
-- Ponad 9000 pytań w 14 trybach i trzech tonach, od „Co wolisz” przez Blef po rysowanie palcem: lekko, romantycznie, pikantnie (18+) albo wszystko naraz. Pytanie wraca dopiero po całej puli.
+- Ponad 15 000 pytań w 14 trybach, od „Co wolisz” przez Blef po rysowanie palcem: lekko, romantycznie, pikantnie (18+), ostro (18+, tylko dla jednej pary, z gadżetami, karami i finałem na koniec), rozkręcanie od lekkich do ostrych albo wszystko naraz. Pytanie wraca dopiero, gdy wyczerpie się cała pula.
 - Do czterech par przy jednym ekranie, z rankingiem najbardziej zgranej pary i botami do testów w pojedynkę.
 - Profil pary: zgodność w ośmiu tematach, pytania do pogadania po grze i odznaki.
 - Pamięć pary: pytania wracają po miesiącach, żeby sprawdzić, kto zmienił zdanie, a listy z kapsuły czasu otwieracie po roku.

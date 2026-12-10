@@ -40,7 +40,7 @@ func (b backup) check() error {
 	case slices.ContainsFunc(b.History, func(r record) bool {
 		return slices.ContainsFunc(r.Pairs, func(p recordPair) bool { return len(p.Names) != 2 })
 	}),
-		slices.ContainsFunc(b.Rounds, func(r roundRec) bool { return (r.WasSaid == nil) != (r.WasWhen == nil) }),
+		slices.ContainsFunc(b.Rounds, func(r roundRec) bool { return (r.WasSaid == nil) != (r.WasWhen == nil) || r.Subj < -1 || r.Subj > 1 }),
 		slices.ContainsFunc(b.Yes, func(y yesItem) bool { return y.Text == "" || utf8.RuneCountInString(y.Text) > 200 }),
 		slices.ContainsFunc(b.Letters, func(l letter) bool { return utf8.RuneCountInString(l.Text) > maxLetter }):
 		return errNotBackup

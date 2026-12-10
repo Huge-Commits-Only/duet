@@ -1,7 +1,9 @@
 package game
 
 import (
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -117,5 +119,106 @@ func TestPlayingAloneWithBots(t *testing.T) {
 	g.Subscribe("b")
 	if g.join("b", "Jan", "#00ffaa") != nil || g.players[1].Bot || g.players[1].Name != "Jan" {
 		t.Fatal("a real partner takes the bot's seat")
+	}
+}
+
+// Three couples, each a person with a bot partner, play a whole evening: the people tap from their own
+// goroutines while the bots' timers run, so -race sees the real interleaving, and the game must not hang.
+func TestThreeCouplesWithBots(t *testing.T) {
+	botDelay = time.Millisecond
+	defer func() { botDelay = 1500 * time.Millisecond }()
+	for _, mode := range []string{"mix", "wyzwania"} {
+		g := New(t.TempDir())
+		g.Subscribe("") // the projector renders every update too
+		people := []string{"a", "c", "e"}
+		for n, id := range people {
+			g.Subscribe(id)
+			if err := g.JoinAs(id, strings.ToUpper(id), "#00000"+id, "", g.key, n); err != nil {
+				t.Fatal(err)
+			}
+			if err := g.Act(id, "bot", "", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		g.Act("a", "config", "mode", mode)
+		g.Act("a", "config", "length", "srednia")
+		if err := g.Act("a", "start", "", ""); err != nil || len(g.playing) != 3 {
+			t.Fatalf("%s: start: %v", mode, err)
+		}
+		spot := map[[2]int]int{} // turn rounds per couple and seat in the spotlight
+		seen := map[int]bool{}
+		done := make(chan struct{})
+		var wg sync.WaitGroup
+		for _, id := range people {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for {
+					select {
+					case <-done:
+						return
+					default:
+					}
+					g.mu.Lock()
+					p, me := g.find(id)
+					step, act, key, value := g.step(), "", "", ""
+					if g.phase == "question" && turnModes[g.mode] && p == g.pair && !seen[g.round] {
+						seen[g.round] = true
+						spot[[2]int{slices.Index(g.pairs[:], p), g.subj}]++
+					}
+					switch {
+					case g.phase == "reveal" && !g.ready[id]:
+						act = "next"
+					case g.phase != "question" || turnModes[g.mode] && p != g.pair:
+					case g.mode == "wyzwania" && g.pending != nil && me == g.subj:
+						act, value = "answer", "1"
+					case g.mode == "wyzwania" && g.pending == nil && me != g.subj:
+						act, value = "answer", "0"
+					case g.mode == "blef" && g.stmts == nil && me == g.subj:
+						act, key, value = "answer", "0", "raz\ndwa\ntrzy"
+					case g.mode == "blef" && g.stmts != nil && me != g.subj && p.answers[me] < 0:
+						act, value = "answer", "0"
+					case g.mode == "rysowanie" && me != g.subj:
+						act = "giveup"
+					case g.mode == "rysowanie" && len(g.strokes) == 0:
+						act, key, value = "draw", "new", "1,1,2,2"
+					case g.mode == "telepatia" && p.answers[me] < 0:
+						act, value = "answer", "morze"
+					case g.mode != "wyzwania" && g.mode != "blef" && g.mode != "rysowanie" && p.answers[me] < 0:
+						act, value = "answer", "0"
+					}
+					g.mu.Unlock()
+					if act != "" {
+						g.ActAt(step, id, act, key, value)
+					}
+					time.Sleep(time.Millisecond)
+				}
+			}()
+		}
+		for i := 0; ; i++ {
+			g.mu.Lock()
+			phase, round, rounds, m := g.phase, g.round, g.rounds, g.mode
+			g.mu.Unlock()
+			if phase == "end" {
+				break
+			}
+			if i == 3000 {
+				close(done)
+				wg.Wait()
+				t.Fatalf("%s: the game hung in round %d/%d (%s, %s)", mode, round, rounds, m, phase)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		close(done)
+		wg.Wait()
+		// everyone is in the spotlight equally often in the rounds couples take turns
+		g.mu.Lock()
+		for _, n := range spot {
+			if n != spot[[2]int{0, 0}] || len(spot) != 6 {
+				t.Errorf("%s: spotlight per couple and seat: %v", mode, spot)
+				break
+			}
+		}
+		g.mu.Unlock()
 	}
 }

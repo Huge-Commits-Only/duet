@@ -3,9 +3,11 @@ package game
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -13,9 +15,9 @@ import (
 func (g *Game) Act(id, act, key, value string) error { return g.ActAt("", id, act, key, value) }
 
 // step names the screen the phones are on; it changes with every new game, round, phase,
-// truth-or-dare pick and bluff written.
+// truth-or-dare pick, penalty, timer started and bluff written.
 func (g *Game) step() string {
-	return fmt.Sprint(g.epoch, ":", g.round, ":", g.phase, ":", g.pending != nil, ":", g.stmts != nil)
+	return fmt.Sprint(g.epoch, ":", g.round, ":", g.phase, ":", g.pending != nil, ":", g.stmts != nil, ":", g.kara, ":", g.deadline.IsZero())
 }
 
 // ActAt is Act from a phone that saw the screen step; a tap meant for an earlier screen (double tap,
@@ -59,14 +61,19 @@ func (g *Game) do(id, act, key, value string) error {
 	if g.phase == "question" && turnModes[g.mode] && p != g.pair && act != "skip" && act != "quit" {
 		return ErrBad
 	}
-	// the saved list, statistics and backup belong to the household (couple 1), and only with no guests around
-	if (p != g.pairs[0] || !g.home()) && slices.Contains([]string{"list", "stats", "profile", "letters", "month", "yesdone", "yesdel"}, act) {
+	// the saved list, statistics, backup and gear belong to the household (couple 1), and only with no guests around
+	if (p != g.pairs[0] || !g.home()) && (slices.Contains([]string{"list", "stats", "profile", "letters", "month", "yesdone", "yesdel"}, act) || act == "config" && key == "gear") {
 		return ErrBad
 	}
 	switch {
+	case act == "config" && key == "gear" && g.phase == "lobby":
+		if !slices.ContainsFunc(menu["gear"], func(o opt) bool { return o.ID == value }) {
+			return ErrBad
+		}
+		g.store.toggleGear(value)
 	case act == "config" && g.phase == "lobby":
 		ok := false
-		for _, o := range menu[key] {
+		for _, o := range menuFor(g.multi())[key] {
 			ok = ok || o.ID == value
 		}
 		if !ok {
@@ -199,18 +206,55 @@ func (g *Game) do(id, act, key, value string) error {
 			g.cur = *g.pending.dare
 		}
 		g.pending = nil
-	case act == "answer" && g.phase == "question" && g.mode == "wyzwania":
-		// only the partner judges: 0 = done (a point for the one in the spotlight), 1 = gave up
-		if me == g.subj || value != "0" && value != "1" {
+	case act == "answer" && g.phase == "question" && g.mode == "wyzwania" && g.cur.Kind == "final":
+		// the finale is for both and nobody judges it: "Zrobione" from either one ends the game
+		if value != "0" {
 			return ErrBad
 		}
+		g.used()
+		g.next()
+	case act == "timer" && g.phase == "question" && g.timed() && g.deadline.IsZero():
+		// either phone starts the clock once they are ready; when it runs out the partner judges as usual
+		d := time.Duration(g.cur.Secs) * time.Second
+		g.deadline = time.Now().Add(d)
+		epoch, round, end := g.epoch, g.round, g.deadline
+		time.AfterFunc(d, func() {
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			if g.epoch == epoch && g.round == round && g.deadline.Equal(end) {
+				g.broadcast() // the projector rings and the phones say the time is up
+			}
+		})
+	case act == "answer" && g.phase == "question" && g.mode == "wyzwania" && g.kara == "wybor":
+		// the partner picks the dare the one who passed does instead
+		n, err := strconv.Atoi(value)
+		if me == g.subj || err != nil || n < 0 || n >= len(g.choices) {
+			return ErrBad
+		}
+		g.cur, g.kara, g.choices, g.chosen, g.deadline = g.choices[n], "", nil, true, time.Time{} // a clock of the dare passed on is not this one's
+	case act == "answer" && g.phase == "question" && g.mode == "wyzwania":
+		// only the partner judges: 0 = done (a point for the one in the spotlight), 1 = passed; a penalty is not judged
+		if me == g.subj || value != "0" && value != "1" || g.kara != "" || value == "1" && g.noPass {
+			return ErrBad
+		}
+		told := ""
+		if g.cur.Secret { // the projector reveals it once judged
+			told = g.cur.gendered(g.forms(g.pair, -1)).Q
+		}
+		g.used()
 		if value == "0" {
 			g.points[g.subj]++
 			g.matches++
 			g.pair.score++
 		}
-		g.used()
-		g.next()
+		if value == "0" || g.chosen { // passing on the dare the partner picked brings no other penalty
+			g.next()
+		} else {
+			g.punish()
+		}
+		g.told = told
+	case act == "next" && g.phase == "question" && g.mode == "wyzwania" && g.kara != "" && g.kara != "wybor":
+		g.next() // a penalty is not judged
 	case act == "answer" && g.phase == "question" && g.mode == "blef" && g.stmts == nil:
 		// the bluffer sends three statements (one per line) and which one is the lie (key)
 		parts := strings.Split(value, "\n")
@@ -245,7 +289,7 @@ func (g *Game) do(id, act, key, value string) error {
 	case act == "next" && g.phase == "question" && g.mode == "rozmowy":
 		g.used() // talk cards have no answers; they count as asked once passed
 		g.next()
-	case (act == "skip" && g.phase == "question" || act == "quit" && g.phase != "lobby" && g.phase != "end"):
+	case (act == "skip" && g.phase == "question" && !g.noPass || act == "quit" && g.phase != "lobby" && g.phase != "end"):
 		// skipping a round or ending the game is proposed by one and goes through when everyone here agrees
 		if g.vote == nil || g.vote.kind != act {
 			g.vote = &vote{act, id, map[string]bool{}}
@@ -274,6 +318,49 @@ func (g *Game) used() {
 	if !g.hasBots() {
 		g.store.mark(g.cur.id(g.mode))
 	}
+}
+
+// timed reports whether the round is a dare with a clock (secs) that the phones start.
+func (g *Game) timed() bool {
+	return g.mode == "wyzwania" && g.pending == nil && g.kara == "" && g.cur.Kind == "wyzwanie" && g.cur.Secs > 0
+}
+
+// punish draws the penalty for passing on a truth or dare: a penalty card, a dare the partner picks,
+// a wish coupon for the partner or no pass next time. Only kinds the packs have cards for are drawn.
+func (g *Game) punish() {
+	karas, dares := g.penaltyPool("kara"), g.penaltyPool("wyzwanie")
+	kinds := []string{"kupon", "pas"}
+	if len(karas) > 0 {
+		kinds = append(kinds, "kara")
+	}
+	if len(dares) >= 2 {
+		kinds = append(kinds, "wybor")
+	}
+	switch g.kara = kinds[rand.IntN(len(kinds))]; g.kara {
+	case "kara":
+		g.cur = g.pick("wyzwania", karas, 1)[0]
+		g.used()
+	case "wybor":
+		g.choices = g.pick("wyzwania", dares, 2)
+	case "kupon":
+		g.coupons[1-g.subj]++
+	case "pas":
+		g.nopass[g.subj] = true
+	}
+}
+
+// penaltyPool is the cards of kind a penalty can draw for the one in the spotlight, in the tone of the card passed.
+// A secret dare is left out: the partner who picks it would read it.
+func (g *Game) penaltyPool(kind string) []question {
+	var out []question
+	for _, q := range loadQuestions(g.store.dir)["wyzwania"] {
+		id := q.id("wyzwania")
+		if q.Kind == kind && q.Tone == g.cur.Tone && !q.Secret && q.valid("wyzwania") && !g.store.banned[id] && g.hasGear(q) &&
+			q.fits(g.playing, g.subj) && (len(g.playing) <= 1 || q.Who == "" && q.To == "") && id != g.cur.id("wyzwania") {
+			out = append(out, q)
+		}
+	}
+	return out
 }
 
 // present lists the ids of the people taking part right now: bots and dropped phones never hold anyone up.
@@ -326,18 +413,26 @@ func (g *Game) endDrawing(guessed bool) {
 	g.phase = "reveal"
 }
 
-// settle ends the round once every couple has both answers in.
+// settle ends the round once every couple has both answers in. A couple whose phones are all gone
+// (guests who went home) does not hold up the others; it just scores nothing.
 func (g *Game) settle() {
 	pairs := g.playing
 	if turnModes[g.mode] {
 		pairs = []*pair{g.pair} // the others only watch this round
 	}
+	var answered []*pair
 	for _, p := range pairs {
-		if p.answers[0] < 0 || p.answers[1] < 0 {
-			return
+		switch {
+		case p.answers[0] >= 0 && p.answers[1] >= 0:
+			answered = append(answered, p)
+		case slices.ContainsFunc(p.players, g.here):
+			return // still answering
 		}
 	}
-	for _, p := range pairs {
+	if len(answered) == 0 {
+		return // nobody answered: the round waits for the phones to come back
+	}
+	for _, p := range answered {
 		g.score(p)
 		g.note(p)
 	}

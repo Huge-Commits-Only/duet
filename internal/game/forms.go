@@ -26,11 +26,13 @@ var (
 	rePartner = regexp.MustCompile(`(?:(\p{L}+) )?(nagiego )?([Pp])artner(owi|em|ze|a)?($|[^\p{L}])`)
 	// words followed by the genitive: nouns the partner "owns", and a few prepositions
 	genitiveBefore = map[string]bool{
+		"dominacji": true, "ciężarem": true, "tyłkiem": true, "koniec": true, "palców": true, "ustami": true, "słów": true, "rozkazie": true, "słowie": true, "dyktando": true, "kutasie": true, "dźwięk": true, "twarzą": true, "fantazji": true, "zawołanie": true, "rozkazu": true, "zaskoczenie": true,
 		"dla": true, "do": true, "od": true, "u": true, "bez": true,
 		"dłoni": true, "majtki": true, "palec": true, "piosenki": true, "plecach": true, "sutki": true,
 		"szyję": true, "ud": true, "finał": true, "ucha": true, "kolanach": true, "ramiona": true,
 		"ciało": true, "ciele": true, "bieliznę": true, "włosy": true, "usta": true, "ręce": true,
 		"obok": true, "wobec": true, "z": true,
+		"jądrach": true, "kutasa": true, "kutasem": true, "nogami": true, "ramionach": true, "udach": true, "tempo": true, "dotykaj": true, "krocze": true, "spermę": true, "poleceń": true, "łóżku": true, "rozkazów": true, "dyspozycji": true, "słowo": true, "zęby": true, "twarzy": true, "stóp": true, "ramię": true, "przyzwoleniem": true, "masturbacja": true, "kostki": true, "kieszeni": true, "gardle": true, "bioder": true, "ubrania": true, "jęk": true, "palcami": true, "rozkazy": true, "ustach": true, "ubranie": true, "torsie": true, "brzuch": true, "tors": true, "palca": true, "koszulę": true,
 		"dotyczy": true, "dotykasz": true, "dotykam": true, "dotykać": true, "dotknąć": true, "dotknij": true, "dotykania": true, "słuchać": true, "słuchamy": true, "rozbieranie": true, "czesanie": true, "podglądanie": true, "przyłapanie": true, "wstaniem": true,
 		"twarz": true, "oczach": true, "widok": true, "głos": true, "głosu": true, "imię": true, "imienia": true, "zapach": true, "smak": true, "oddech": true, "uśmiech": true, "łzy": true, "jęki": true, "słowa": true, "słowach": true, "gestu": true, "gestów": true,
 		"ręka": true, "ręki": true, "ręką": true, "dłoń": true, "dłonie": true, "dłonią": true, "palce": true, "palcem": true, "język": true, "językiem": true, "ust": true, "policzku": true, "szyi": true, "karku": true, "piersi": true, "sutek": true, "sutków": true, "sutkach": true,

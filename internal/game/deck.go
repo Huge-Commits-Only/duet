@@ -41,28 +41,24 @@ func (g *Game) pick(mode string, pool []question, want int) []question {
 	return out
 }
 
-// cards draws up to want rounds of one mode in the chosen tone ("mieszany": from every tone).
-func (g *Game) cards(mode string, all map[string][]question, want int) []card {
-	var pool, picked []question
+// cards draws up to want rounds of one mode in tone ("mieszany": from every tone; "rozkrecanie": an
+// equal share of each, mildest first).
+func (g *Game) cards(mode, tone string, all map[string][]question, want int) []card {
+	var pool []question
 	seen := map[string]bool{} // the same text in two tones or packs is one question
+	// shortcut: several couples in a spotlight mode share one seat in it (g.subj), so cards for a gender
+	// are left out; deal them per couple if such games feel too tame.
+	several := len(g.playing) > 1 && subjectModes[mode]
 	for _, q := range all[mode] {
 		id := q.id(mode)
-		if (q.Tone == g.cfg["tone"] || g.cfg["tone"] == "mieszany") && q.valid(mode) && !g.store.banned[id] && !seen[id] {
+		if (q.Tone == tone || tone == "mieszany" || tone == "rozkrecanie") && q.valid(mode) && !g.store.banned[id] && !seen[id] &&
+			q.fits(g.playing, -1) && (!several || q.Who == "" && q.To == "") &&
+			q.Kind != "final" && q.Kind != "kara" && g.hasGear(q) && (q.Tone != "ostro" || len(g.playing) <= 1) { // a finale only ends a game, a penalty follows a pass; Ostro is for one couple
 			seen[id] = true
 			pool = append(pool, q)
 		}
 	}
-	if mode == "rozmowy" { // a third of the cards per depth level, shallow first
-		for level := 1; level <= 3; level++ {
-			var lv []question
-			for _, q := range pool {
-				if q.Level == level {
-					lv = append(lv, q)
-				}
-			}
-			picked = append(picked, g.pick(mode, lv, want/3)...)
-		}
-	} else {
+	if mode != "rozmowy" {
 		// One round per turn: with several couples taking turns the game is that many times longer,
 		// and everyone is in the spotlight equally often.
 		each := 1
@@ -73,6 +69,77 @@ func (g *Game) cards(mode string, all map[string][]question, want int) []card {
 		if subjectModes[mode] && want > 1 {
 			want -= want % (2 * each)
 		}
+	}
+	if tone != "rozkrecanie" {
+		return g.deal(mode, pool, want)
+	}
+	var out []card
+	for i, t := range g.tones() {
+		var tp []question
+		for _, q := range pool {
+			if q.Tone == t {
+				tp = append(tp, q)
+			}
+		}
+		out = append(out, g.deal(mode, tp, part(want, len(g.tones()), i))...)
+	}
+	return out
+}
+
+// tones is what "rozkrecanie" goes through, mildest first: the tones of the menu, Ostro only for one couple.
+func (g *Game) tones() []string {
+	var out []string
+	for _, o := range menuFor(len(g.playing) > 1)["tone"] {
+		if o.ID == "rozkrecanie" {
+			break
+		}
+		out = append(out, o.ID)
+	}
+	return out
+}
+
+// part is the size of share i when n is split into k shares as equal as can be.
+func part(n, k, i int) int { return n*(i+1)/k - n*i/k }
+
+// deal draws up to want cards of one mode from pool. With one couple in a spotlight mode a card for a
+// gender suits only one of the two, so the seats get their cards in turn, as next() hands out the turns;
+// when the next seat has none left the deal ends, and nobody plays more rounds than the other.
+func (g *Game) deal(mode string, pool []question, want int) []card {
+	if !subjectModes[mode] || len(g.playing) != 1 {
+		return g.draw(mode, pool, want)
+	}
+	if t, d := len(byKind(pool, "prawda")), len(byKind(pool, "wyzwanie")); mode == "wyzwania" && min(t, d) > 0 {
+		want = min(want, t, d) // a round takes a truth and a dare
+	}
+	var out []card
+	pool = slices.Clone(pool)
+	for i := range want {
+		c := g.draw(mode, slices.DeleteFunc(slices.Clone(pool), func(q question) bool { return !q.fits(g.playing, i%2) }), 1)
+		if len(c) == 0 {
+			break
+		}
+		out = append(out, c[0])
+		pool = slices.DeleteFunc(pool, func(q question) bool {
+			return q.id(mode) == c[0].q.id(mode) || c[0].dare != nil && q.id(mode) == c[0].dare.id(mode)
+		})
+	}
+	return out
+}
+
+// draw draws up to want cards of one mode from pool.
+func (g *Game) draw(mode string, pool []question, want int) []card {
+	var picked []question
+	if mode == "rozmowy" { // a third of the cards per depth level, shallow first
+		for level := 1; level <= 3; level++ {
+			var lv []question
+			for _, q := range pool {
+				if q.Level == level {
+					lv = append(lv, q)
+				}
+			}
+			picked = append(picked, g.pick(mode, lv, part(want, 3, level-1))...)
+		}
+	} else {
 		if mode == "wyzwania" { // every round offers one truth and one dare to choose from
 			truths, dares := byKind(pool, "prawda"), byKind(pool, "wyzwanie")
 			if n := min(want, len(truths), len(dares)); n > 0 {
@@ -91,6 +158,36 @@ func (g *Game) cards(mode string, all map[string][]question, want int) []card {
 		out[i] = card{mode: mode, q: q}
 	}
 	return out
+}
+
+// fits reports whether a card written for a gender suits every couple in pairs, with seat subj in
+// the spotlight (-1: none, so either partner may be who). Someone with no form gets only cards
+// that say nothing about them.
+func (q question) fits(pairs []*pair, subj int) bool {
+	for _, p := range pairs {
+		form := func(seat int) string {
+			if seat < len(p.players) {
+				return p.players[seat].Form
+			}
+			return ""
+		}
+		as := func(s int) bool { return (q.Who == "" || q.Who == form(s)) && (q.To == "" || q.To == form(1-s)) }
+		if subj >= 0 && !as(subj) || subj < 0 && !as(0) && !as(1) {
+			return false
+		}
+	}
+	return true
+}
+
+// hasGear reports whether the couple ticked every piece of gear the card needs; the gear is the household's,
+// so with several couples no card that needs any is dealt.
+func (g *Game) hasGear(q question) bool {
+	return len(q.Need) == 0 || !g.multi() && !slices.ContainsFunc(q.Need, func(n string) bool { return !slices.Contains(g.store.meta.Gear, n) })
+}
+
+// fits reports whether the card suits the couples; in "wyzwania" both the truth and the dare must.
+func (c card) fits(pairs []*pair, subj int) bool {
+	return c.q.fits(pairs, subj) && (c.dare == nil || c.dare.fits(pairs, subj))
 }
 
 func byKind(pool []question, kind string) []question {
@@ -130,13 +227,19 @@ func (g *Game) start() error {
 			modes = slices.DeleteFunc(modes, func(m string) bool { return !multiModes[m] })
 		}
 		rand.Shuffle(len(modes), func(i, j int) { modes[i], modes[j] = modes[j], modes[i] })
-		total, share := roundsFor[length], map[string]int{}
+		tones := []string{g.cfg["tone"]}
+		if g.cfg["tone"] == "rozkrecanie" { // each pair of rounds gets a tone in turn, so every tone has its share
+			tones = g.tones()
+		}
+		total, share := roundsFor[length], map[[2]string]int{}
 		for i := 0; i < total/2; i++ {
-			share[modes[i%len(modes)]] += 2
+			share[[2]string{modes[i%len(modes)], tones[i*len(tones)/(total/2)]}] += 2
 		}
 		piles := map[string][]card{}
 		for _, m := range modes {
-			piles[m] = g.cards(m, all, share[m])
+			for _, t := range tones {
+				piles[m] = append(piles[m], g.cards(m, t, all, share[[2]string{m, t}])...)
+			}
 		}
 		for more := true; more; {
 			more = false
@@ -153,19 +256,35 @@ func (g *Game) start() error {
 			return err
 		}
 	default:
-		deck = g.cards(g.cfg["mode"], all, roundsOf(g.cfg["mode"], length))
+		deck = g.cards(g.cfg["mode"], g.cfg["tone"], all, roundsOf(g.cfg["mode"], length))
 	}
 	if g.cfg["mode"] != "rocznica" {
 		deck = g.withRepeat(deck, all)
+		if g.cfg["tone"] == "rozkrecanie" { // the mix and a question that came back are in any order of tones
+			rank := func(c card) int { return slices.IndexFunc(menu["tone"], func(o opt) bool { return o.ID == c.q.Tone }) }
+			slices.SortStableFunc(deck, func(a, b card) int { return rank(a) - rank(b) })
+		}
+	}
+	// the last round of a hot evening for one couple: one big dare for both
+	if t := g.cfg["tone"]; (t == "ostro" || t == "rozkrecanie") && len(playing) == 1 && len(deck) > 0 {
+		var finals []question
+		for _, q := range all["wyzwania"] {
+			if q.Kind == "final" && q.valid("wyzwania") && !g.store.banned[q.id("wyzwania")] && q.fits(playing, -1) && g.hasGear(q) {
+				finals = append(finals, q)
+			}
+		}
+		if f := g.pick("wyzwania", finals, 1); len(f) > 0 {
+			deck = append(deck, card{mode: "wyzwania", q: f[0]})
+		}
 	}
 	if len(deck) == 0 {
 		g.playing = before
 		return errNoQuestions
 	}
 	for _, p := range playing {
-		p.matches, p.score, p.points, p.found = 0, 0, [2]int{}, nil
+		p.matches, p.score, p.points, p.found, p.coupons, p.nopass = 0, 0, [2]int{}, nil, [2]int{}, [2]bool{}
 	}
-	g.deck, g.rounds, g.round, g.showList, g.showStats, g.showProfile, g.showLetters, g.turn, g.talk = deck, len(deck), 0, false, false, false, false, 0, nil
+	g.deck, g.rounds, g.round, g.showList, g.showStats, g.showProfile, g.showLetters, g.talk = deck, len(deck), 0, false, false, false, false, nil
 	if m := g.store.month(); m != nil && g.home() { // the summary was there to see before the game
 		g.store.markMonth(m.Key)
 	}
@@ -183,31 +302,61 @@ func (g *Game) next() {
 		g.store.record(g)
 		return
 	}
-	g.mode, g.cur = g.deck[g.round].mode, g.deck[g.round].q
+	g.mode = g.deck[g.round].mode
 	g.round++
 	for _, p := range g.playing {
 		p.answers, p.texts = [2]int{-1, -1}, [2]string{}
 	}
 	g.stmts, g.subj, g.pending = nil, -1, nil
-	if g.deck[g.round-1].dare != nil {
-		g.pending = &g.deck[g.round-1]
-	}
+	g.kara, g.choices, g.chosen, g.noPass, g.told, g.deadline = "", nil, false, false, "", time.Time{}
 	g.strokes, g.colors, g.ink, g.guesses = nil, nil, 0, nil
 	// Whose round it is. When couples take turns they go round the table, and the spotlight
-	// moves to the other partner once everyone had a go.
+	// moves to the other partner once everyone had a go. Counted from the earlier rounds of the
+	// same kind: in the mix the other modes in between must not make the turns uneven.
 	g.pair = g.playing[0]
-	if n := len(g.playing); turnModes[g.mode] {
-		g.pair, g.subj = g.playing[g.turn%n], g.turn/n%2
-		g.turn++
-	} else if subjectModes[g.mode] {
-		g.subj = g.turn % 2
-		g.turn++
+	if subjectModes[g.mode] {
+		k, n := 0, 1
+		for _, c := range g.deck[:g.round-1] {
+			if subjectModes[c.mode] && turnModes[c.mode] == turnModes[g.mode] {
+				k++
+			}
+		}
+		if turnModes[g.mode] {
+			n = len(g.playing)
+		}
+		g.pair, g.subj = g.playing[k%n], k/n%2
 	}
+	turn := g.subj
 	// a question asked again is about the same person as before, so the answers can be compared
 	if g.before = g.deck[g.round-1].before; g.before != nil && g.subj >= 0 && g.before.Subj >= 0 {
 		if seat := slices.IndexFunc(g.players, func(pl *player) bool { return pl.Name == g.before.Names[g.before.Subj] }); seat >= 0 {
 			g.subj = seat
 		}
+	}
+	if g.deck[g.round-1].q.Kind == "final" && !g.deck[g.round-1].fits(g.playing, g.subj) {
+		g.subj = 1 - g.subj // the finale is for both: the one it is written for leads it
+	}
+	// A card for a gender that does not suit this turn trades places with the nearest one of the mode
+	// further on that does, and with none the round is skipped. One asked before is not taken: it
+	// brings its own spotlight.
+	if !g.deck[g.round-1].fits(g.playing, g.subj) {
+		rest := g.deck[g.round:]
+		j := slices.IndexFunc(rest, func(c card) bool {
+			return c.mode == g.mode && c.before == nil && c.q.Kind != "final" && c.fits(g.playing, turn)
+		})
+		if j < 0 {
+			g.next()
+			return
+		}
+		g.deck[g.round-1], rest[j] = rest[j], g.deck[g.round-1]
+		g.subj, g.before = turn, nil
+	}
+	g.cur = g.deck[g.round-1].q
+	if g.deck[g.round-1].dare != nil {
+		g.pending = &g.deck[g.round-1]
+	}
+	if g.mode == "wyzwania" && g.cur.Kind != "final" && g.nopass[g.subj] { // the penalty "pas" holds for one round
+		g.noPass, g.nopass[g.subj] = true, false
 	}
 	if g.mode == "rysowanie" {
 		g.deadline = time.Now().Add(drawTime)

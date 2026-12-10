@@ -21,11 +21,14 @@ type saved struct {
 	Round       int
 	Rounds      int
 	Subj        int
-	Turn        int
 	ShowList    bool
 	ShowStats   bool
 	ShowProfile bool
 	Pending     bool
+	Kara        string // a penalty for passing, shown now
+	Choices     []question
+	Chosen      bool
+	NoPass      bool
 	Stmts       []string
 	Guesses     []string
 }
@@ -41,6 +44,8 @@ type savedPair struct {
 	Gain    int
 	Hit     bool
 	Found   []string
+	Coupons [2]int
+	Nopass  [2]bool
 }
 
 type savedPlayer struct {
@@ -60,12 +65,13 @@ type savedCard struct {
 func (g *Game) save() {
 	s := saved{
 		Key: g.key, Cfg: g.cfg, Phase: g.phase, Mode: g.mode, Cur: g.cur, Round: g.round, Rounds: g.rounds,
-		Subj: g.subj, Turn: g.turn, ShowList: g.showList, ShowStats: g.showStats, ShowProfile: g.showProfile,
+		Subj: g.subj, ShowList: g.showList, ShowStats: g.showStats, ShowProfile: g.showProfile,
 		Pending: g.pending != nil, Stmts: g.stmts, Guesses: g.guesses,
+		Kara: g.kara, Choices: g.choices, Chosen: g.chosen, NoPass: g.noPass,
 	}
 	for _, p := range g.pairs {
 		sp := savedPair{Answers: p.answers, Texts: p.texts, Points: p.points, Stakes: p.stakes,
-			Matches: p.matches, Score: p.score, Gain: p.gain, Hit: p.hit, Found: p.found}
+			Matches: p.matches, Score: p.score, Gain: p.gain, Hit: p.hit, Found: p.found, Coupons: p.coupons, Nopass: p.nopass}
 		for _, pl := range p.players {
 			sp.Players = append(sp.Players, savedPlayer{pl.ID, pl.Name, pl.Color, pl.Form, pl.Bot})
 		}
@@ -116,7 +122,8 @@ func (g *Game) load() {
 		}
 	}
 	// a hand-edited or damaged file must not bring in a card the rules cannot handle (a "szacowanie" with max 0 divides by it)
-	broken := !s.Cur.valid(s.Mode) || slices.ContainsFunc(s.Deck, func(c savedCard) bool { return !c.Q.valid(c.Mode) })
+	broken := !s.Cur.valid(s.Mode) || slices.ContainsFunc(s.Deck, func(c savedCard) bool { return !c.Q.valid(c.Mode) }) ||
+		s.Kara == "wybor" && (len(s.Choices) != 2 || slices.ContainsFunc(s.Choices, func(q question) bool { return !q.valid("wyzwania") }))
 	if s.Phase == "" || s.Phase == "lobby" || len(playing) == 0 || len(playing) != len(s.Playing) ||
 		s.Round < 1 || s.Round > len(s.Deck) || s.Rounds != len(s.Deck) || broken {
 		g.showList = s.Phase == "lobby" && s.ShowList
@@ -128,14 +135,16 @@ func (g *Game) load() {
 		p := g.pairs[i]
 		p.answers, p.texts, p.points = sp.Answers, sp.Texts, sp.Points
 		p.matches, p.score, p.gain, p.hit, p.found = sp.Matches, sp.Score, sp.Gain, sp.Hit, sp.Found
+		p.coupons, p.nopass = sp.Coupons, sp.Nopass
 	}
 	for _, c := range s.Deck {
 		g.deck = append(g.deck, card{c.Mode, c.Q, c.Dare, c.Before})
 	}
 	g.playing = playing
 	g.phase, g.mode, g.cur, g.round, g.rounds = s.Phase, s.Mode, s.Cur, s.Round, s.Rounds
-	g.subj, g.turn = s.Subj, s.Turn
+	g.subj = s.Subj
 	g.stmts, g.guesses = s.Stmts, s.Guesses
+	g.kara, g.choices, g.chosen, g.noPass = s.Kara, s.Choices, s.Chosen, s.NoPass
 	if s.Pending && g.deck[g.round-1].dare != nil {
 		g.pending = &g.deck[g.round-1]
 	}

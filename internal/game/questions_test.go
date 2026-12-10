@@ -68,6 +68,8 @@ var (
 	// words before an accusative "partnera" ("pocałuj partnera"); a word missing here and in genitiveBefore
 	// (forms.go) would give a partnerka the wrong case
 	accusativeBefore = map[string]bool{"": true,
+		"prosisz": true, "zakneblujesz": true, "zobaczysz": true, "zdominować": true, "poprosisz": true, "doprowadzać": true, "zostawisz": true, "zabierzesz": true, "ukarzesz": true, "zaskoczysz": true, "pokazuje": true, "nagrasz": true,
+		"doprowadzaj": true, "dosiądź": true, "drażnij": true, "klep": true, "o": true, "obudź": true, "prowadź": true, "przykuj": true, "przytrzymaj": true, "skuj": true, "ucisz": true, "ujeżdżaj": true, "weź": true, "zaskocz": true, "zatrzymuj": true, "gryź": true, "doprowadzisz": true, "ujeżdżać": true, "aś": true, "byś": true, "zabrać": true, "wylizać": true, "używać": true, "ukąsić": true, "przytrzymywać": true, "przypiąć": true, "prowokować": true, "mieć": true, "związać": true, "zastać": true, "zaskoczyć": true, "zamknąć": true, "wyzywać": true, "wyśmiać": true, "rzucić": true, "przytrzymać": true, "przyłapać": true, "przyjąć": true, "przygnieść": true, "nakryć": true, "golić": true, "dosiadać": true, "brać": true, "pytaj": true, "zwiąż": true, "przyduś": true, "głaszcz": true, "posadź": true, "uwieść": true, "przyciągnij": true,
 		"na": true, "przez": true, "po": true, "w": true, "licząc": true, "trzymając": true,
 		"pocałuj": true, "pocałować": true, "całuj": true, "ucałuj": true, "przytul": true, "obejmij": true, "otul": true, "pieść": true, "pogłaszcz": true, "poklep": true, "ugryź": true, "złap": true, "chwyć": true, "poderwij": true, "poliż": true, "liż": true, "lizać": true,
 		"rozbierz": true, "rozbierać": true, "rozbierasz": true, "nakarm": true, "narysuj": true, "naśladuj": true, "opisz": true, "poucz": true, "poproś": true, "spytaj": true, "zaproś": true, "rozśmiesz": true, "przyciśnij": true, "dociśnij": true,
@@ -104,6 +106,17 @@ func TestBuiltinPacks(t *testing.T) {
 			if want := withTopic[mode]; want && !slices.ContainsFunc(topics, func(o opt) bool { return o.ID == q.Topic }) || !want && q.Topic != "" {
 				bad(q, "topic %q: one of the profile's topics in %s, none in the other modes", q.Topic, mode)
 			}
+			// a card for a gender needs someone in the spotlight, or a text about both in the third person (see fits)
+			forms, gendered := map[string]bool{"": true, "m": true, "f": true}, q.Who != "" || q.To != ""
+			if !forms[q.Who] || !forms[q.To] || gendered && !slices.Contains([]string{"wolisz", "tak", "znasz", "skala", "szacowanie", "wyzwania", "blef"}, mode) {
+				bad(q, "who %q, to %q: m or f, and only where someone is in the spotlight, in wolisz or in tak", q.Who, q.To)
+			}
+			// a clock, a secret, gear and the kinds of cards only where the game handles them (see timed, viewQ, hasGear, punish)
+			gear := func(n string) bool { return !slices.ContainsFunc(menu["gear"], func(o opt) bool { return o.ID == n }) }
+			if q.Secs != 0 && (q.Secs < 10 || q.Secs > 900 || q.Kind != "wyzwanie") || q.Secret && q.Kind != "wyzwanie" ||
+				slices.ContainsFunc(q.Need, gear) || q.Kind != "" && mode != "wyzwania" {
+				bad(q, "secs %d: 10-900 on a dare; secret only on a dare; need %v: from menu[\"gear\"]; kind %q only in wyzwania", q.Secs, q.Need, q.Kind)
+			}
 			// the same question twice, also in two tones: the mixed tone deals from all of them
 			key := plain(q.Q)
 			if mode == "wolisz" {
@@ -130,7 +143,9 @@ func TestBuiltinPacks(t *testing.T) {
 			case "wyzwania":
 				kind += " " + q.Kind
 			}
-			count[kind]++
+			if q.Kind != "final" && q.Kind != "kara" { // a game takes one finale and few penalties: no minimum
+				count[kind]++
+			}
 			perTone[q.Tone]++
 			if w := reWord.FindAllString(foldWord(q.Q), 2); len(w) == 2 {
 				if starts[q.Tone] == nil {
@@ -152,7 +167,10 @@ func TestBuiltinPacks(t *testing.T) {
 						bad(q, "a dash between words in %q: only ranges like 2–3 take one", s)
 					}
 				}
-				if m := reOneGender.FindStringSubmatch(genderPairs.Replace(s)); m != nil {
+				if m := reMark.FindString(s); gendered && m != "" {
+					bad(q, "%q: a card for a gender is written in its form, with no marks", m)
+				}
+				if m := reOneGender.FindStringSubmatch(genderPairs.Replace(s)); q.Who == "" && m != nil {
 					bad(q, "%q has a form for one gender only: write łeś/aś, ł(a)byś", m[1])
 				}
 				for _, m := range reMark.FindAllString(s, -1) {
@@ -167,7 +185,7 @@ func TestBuiltinPacks(t *testing.T) {
 				if n := len(rePartner.FindAllString(s, -1)); n > 1 { // „całuj partnera… partnera” reads stiff
 					bad(q, "„partner” %d times: Polish leaves the repeat out („Zawiąż partnerowi oczy i całuj po całym ciele”) or rephrase", n)
 				}
-				if g := rePartnerMasculine.FindStringSubmatch(s); g != nil && !notVerb[g[1]] {
+				if g := rePartnerMasculine.FindStringSubmatch(s); q.To != "m" && g != nil && !notVerb[g[1]] {
 					bad(q, "%q stays masculine for a partnerka: use the present tense or rephrase", g[0])
 				}
 				for _, g := range rePartner.FindAllStringSubmatch(s, -1) {
@@ -177,7 +195,7 @@ func TestBuiltinPacks(t *testing.T) {
 				}
 				for _, w := range reWord.FindAllStringIndex(s, -1) {
 					word := s[w[0]:w[1]]
-					if strings.Contains(lower, "partner") && partnerPronoun[strings.ToLower(word)] {
+					if q.To != "m" && strings.Contains(lower, "partner") && partnerPronoun[strings.ToLower(word)] {
 						bad(q, "%q about the partner stays masculine when she is a woman: leave it out or rephrase", word)
 					}
 					if before := strings.TrimSpace(s[:w[0]]); capitalPronoun[word] && before != "" && !strings.ContainsAny(before[len(before)-1:], ".?!:") {
@@ -198,7 +216,7 @@ func TestBuiltinPacks(t *testing.T) {
 					bad(q, "a question ends with a question mark, or … when the options finish it")
 				}
 			case "wyzwania":
-				if q.Kind == "wyzwanie" && !strings.HasSuffix(q.Q, ".") || q.Kind == "prawda" && !ends(q.Q, "?.") {
+				if q.Kind != "prawda" && !strings.HasSuffix(q.Q, ".") || q.Kind == "prawda" && !ends(q.Q, "?.") {
 					bad(q, "a dare ends with a full stop, a truth with a question mark")
 				}
 			default: // phrases, words, themes

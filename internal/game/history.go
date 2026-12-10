@@ -1,8 +1,10 @@
 package game
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -130,11 +132,14 @@ func (s *store) stats() *stats {
 		}
 		st.Modes = append(st.Modes, l)
 	}
-	slices.SortFunc(st.Modes, func(a, b statLine) int { return len(b.Note) - len(a.Note) + cmpStr(b.Note, a.Note) })
+	// the note is the count ("12 ×"): a longer one is more; the name keeps ties in one order between updates
+	slices.SortFunc(st.Modes, func(a, b statLine) int {
+		return cmp.Or(len(b.Note)-len(a.Note), strings.Compare(b.Note, a.Note), strings.Compare(a.Name, b.Name))
+	})
 	for name, n := range wins {
 		st.Wins = append(st.Wins, statLine{Name: name, Value: n})
 	}
-	slices.SortFunc(st.Wins, func(a, b statLine) int { return 2*(b.Value-a.Value) + cmpStr(a.Name, b.Name) })
+	slices.SortFunc(st.Wins, func(a, b statLine) int { return cmp.Or(b.Value-a.Value, strings.Compare(a.Name, b.Name)) })
 	for i := len(s.history) - 1; i >= 0 && len(st.Recent) < 6; i-- {
 		r := s.history[i]
 		l := statLine{Name: r.When.Format("02.01") + " · " + modeName(r.Mode), Note: r.winner()}
@@ -144,14 +149,4 @@ func (s *store) stats() *stats {
 		st.Recent = append(st.Recent, l)
 	}
 	return st
-}
-
-func cmpStr(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
 }

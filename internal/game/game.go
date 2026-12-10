@@ -49,6 +49,8 @@ type pair struct {
 	gain    int       // points the guesser got in the round being revealed
 	hit     bool      // the round being revealed counted as a match
 	found   []string  // "tak": cards both said yes to in this game
+	coupons [2]int    // "wyzwania": wishes this player may claim from the partner tonight (a penalty for passing)
+	nopass  [2]bool   // "wyzwania": this player cannot pass their next truth or dare (a penalty for passing)
 }
 
 type Game struct {
@@ -72,7 +74,6 @@ type Game struct {
 	mode         string // mode of the current round; differs from cfg["mode"] only in "mix"
 	cur          question
 	subj         int      // seat in the spotlight this round (in every couple), -1 = none
-	turn         int      // subject rounds played so far, to alternate the spotlight
 	stmts        []string // "blef": the three statements, once the subject wrote them
 	pending      *card    // "wyzwania": truth or dare not chosen yet
 	strokes      [][]int  // "rysowanie": the drawing, each stroke as x,y,x,y… on a 0-1000 square
@@ -94,6 +95,13 @@ type Game struct {
 	botStage     map[string]string // per bot: the situation its pending move was scheduled for
 	ready        map[string]bool   // reveal: ids of the players who tapped "Dalej"
 	vote         *vote
+
+	// "wyzwania": a penalty for passing
+	kara    string     // the one shown now: kara | wybor | kupon | pas
+	choices []question // "wybor": the two dares the partner picks one from
+	chosen  bool       // the dare was picked by the partner as a penalty: passing on it brings no other
+	noPass  bool       // the one in the spotlight cannot pass this round (the penalty "pas")
+	told    string     // the secret dare judged last, for the projector to reveal
 }
 
 func New(dataDir string) *Game {
@@ -288,6 +296,12 @@ type snapshot struct {
 	Colors     []int             `json:"colors,omitempty"`
 	Guesses    []string          `json:"guesses,omitempty"`
 	Left       int64             `json:"left,omitempty"`  // ms until the round times out
+	Timer      string            `json:"timer,omitempty"` // a dare with secs: "ready" until Start, "on" while it runs, "done"
+	Secret     bool              `json:"secret,omitempty"`
+	NoPass     bool              `json:"noPass,omitempty"`
+	Told       string            `json:"told,omitempty"` // the projector: the secret dare just judged
+	Coupons    [2]int            `json:"coupons"`
+	Gear       []string          `json:"gear,omitempty"`  // lobby: the gear ticked
 	Found      []string          `json:"found,omitempty"` // "tak": mutual yeses of this game (never the non-matches)
 	StakeSet   [2]bool           `json:"stakeSet"`
 	MyStake    string            `json:"myStake"`
@@ -312,11 +326,11 @@ func (g *Game) view(id string) []byte {
 		p = g.pair
 	}
 	multi := g.multi()
-	v := snapshot{Phase: g.phase, Players: g.viewPlayers(p), Me: me, Multi: multi, Pairs: []viewPair{}, Cfg: g.cfg, Menu: menu, Round: g.round, Step: g.step(), Rounds: g.rounds, Matches: p.matches,
+	v := snapshot{Phase: g.phase, Players: g.viewPlayers(p), Me: me, Multi: multi, Pairs: []viewPair{}, Cfg: g.cfg, Menu: menuFor(multi), Round: g.round, Step: g.step(), Rounds: g.rounds, Matches: p.matches,
 		// rewards are between the two of a couple, so only when one couple plays
 		Scored:  (subjectModes[g.cfg["mode"]] || g.cfg["mode"] == "mix" || g.cfg["mode"] == "rocznica") && !multi,
 		Subject: -1, Mode: g.cfg["mode"], Points: p.points, StakeSet: [2]bool{p.stakes[0] != "", p.stakes[1] != ""},
-		ListLen: len(g.store.yes), HasStats: len(g.store.history) > 0, HasProfile: len(g.store.rounds) > 0}
+		ListLen: len(g.store.yes), HasStats: len(g.store.history) > 0, HasProfile: len(g.store.rounds) > 0, Coupons: p.coupons}
 	v.Pairs, v.Pair, v.Solo, v.Vote = g.pairsView(), slices.Index(g.pairs[:], p)+1, g.soloModes(multi), g.voteView(id)
 	if me >= 0 {
 		v.MyStake = p.stakes[me]
@@ -328,7 +342,7 @@ func (g *Game) view(id string) []byte {
 		}
 	}
 	if id == "" {
-		v.Key, v.Unsaved = g.key, g.store.failed() != nil
+		v.Key, v.Unsaved, v.Told = g.key, g.store.failed() != nil, g.told
 	}
 	if id == "" && g.mode == "rysowanie" && (g.phase == "question" || g.phase == "reveal") {
 		v.Strokes, v.Colors = g.strokes, g.colors
@@ -400,6 +414,9 @@ func (g *Game) phaseView(v *snapshot, p *pair, me int, own bool) {
 	switch g.phase {
 	case "lobby":
 		v.Rule = rules[g.cfg["mode"]]
+		if g.home() { // the household's gear, not for guests to see
+			v.Gear = g.store.meta.Gear
+		}
 		if g.home() && me >= 0 && p == g.pairs[0] { // the letter for a year from now, under "Więcej"
 			v.CanWrite, v.MyLetter = true, g.store.myLetter(p.players[me].Name)
 		}
@@ -422,9 +439,16 @@ func (g *Game) phaseView(v *snapshot, p *pair, me int, own bool) {
 		}
 	case "question":
 		v.Q, v.Subject, v.Guesses = g.viewQ(p, me), g.subject(), g.guesses
-		if g.mode == "rysowanie" {
+		if !g.deadline.IsZero() {
 			v.Left = max(0, time.Until(g.deadline).Milliseconds())
 		}
+		if g.timed() {
+			v.Timer = "ready"
+			if !g.deadline.IsZero() {
+				v.Timer = map[bool]string{true: "on", false: "done"}[v.Left > 0]
+			}
+		}
+		v.Secret, v.NoPass = g.mode == "wyzwania" && g.pending == nil && g.kara == "" && g.cur.Secret, g.noPass
 		v.Answered = &[2]bool{p.answers[0] >= 0, p.answers[1] >= 0}
 		if me >= 0 && p.answers[me] >= 0 {
 			v.MyAnswer, v.MyText = &p.answers[me], p.texts[me]
@@ -468,6 +492,9 @@ func rewards(p *pair) (*int, *[2]string) {
 
 // broadcast sends everyone a fresh snapshot. Caller holds mu.
 func (g *Game) broadcast() {
+	if g.multi() && g.cfg["tone"] == "ostro" { // Ostro is for one couple: another one at the table brings the evening down a notch
+		g.cfg["tone"] = "pikantnie"
+	}
 	g.memo = map[string]any{}
 	defer func() { g.memo = nil }()
 	for ch, id := range g.subs {
@@ -601,7 +628,10 @@ func (g *Game) Unsubscribe(ch chan []byte) {
 		}
 	}
 	delete(g.subs, ch)
-	if g.phase == "reveal" || g.vote != nil { // the one everybody waited for may be the one who left
+	if g.phase == "question" || g.phase == "reveal" || g.vote != nil { // the one everybody waited for may be the one who left
+		if g.phase == "question" {
+			g.settle()
+		}
 		g.carryOut()
 		g.botsThink()
 		g.save()
