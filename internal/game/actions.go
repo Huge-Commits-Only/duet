@@ -66,7 +66,7 @@ func (g *Game) do(id, act, key, value string) error {
 	switch {
 	case act == "config" && g.phase == "lobby":
 		ok := false
-		for _, o := range menu[key] {
+		for _, o := range menuFor(g.multi())[key] {
 			ok = ok || o.ID == value
 		}
 		if !ok {
@@ -199,6 +199,13 @@ func (g *Game) do(id, act, key, value string) error {
 			g.cur = *g.pending.dare
 		}
 		g.pending = nil
+	case act == "answer" && g.phase == "question" && g.mode == "wyzwania" && g.cur.Kind == "final":
+		// the finale is for both and nobody judges it: "Zrobione" from either one ends the game
+		if value != "0" {
+			return ErrBad
+		}
+		g.used()
+		g.next()
 	case act == "answer" && g.phase == "question" && g.mode == "wyzwania":
 		// only the partner judges: 0 = done (a point for the one in the spotlight), 1 = gave up
 		if me == g.subj || value != "0" && value != "1" {

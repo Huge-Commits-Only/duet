@@ -2,6 +2,8 @@
 package game
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,7 +87,9 @@ var modes = []modeDef{
 		id: "wyzwania", name: "Wyzwania",
 		rule:   "Ekran losuje pytanie albo zadanie dla jednego z Was. Partner ocenia, czy zaliczone.",
 		rounds: [3]int{6, 14, 24}, subject: true, multi: "turns", mix: true,
-		valid: func(q question) bool { return q.Q != "" && (q.Kind == "prawda" || q.Kind == "wyzwanie") },
+		valid: func(q question) bool {
+			return q.Q != "" && (q.Kind == "prawda" || q.Kind == "wyzwanie" || q.Kind == "final")
+		},
 	},
 	{
 		id: "blef", name: "Blef",
@@ -124,10 +128,21 @@ var (
 
 	// menu is what the phones can pick before a game; keys match Game.cfg.
 	menu = map[string][]opt{
-		"tone":   {{"lekko", "Lekko"}, {"romantycznie", "Romantycznie"}, {"pikantnie", "Pikantnie 18+"}, {"mieszany", "Mieszany"}},
+		"tone": {{"lekko", "Lekko"}, {"romantycznie", "Romantycznie"}, {"pikantnie", "Pikantnie 18+"}, {"ostro", "Ostro 18+"},
+			{"rozkrecanie", "Rozkręcanie"}, {"mieszany", "Mieszany"}},
 		"length": {{"krotka", "ok. 10 min"}, {"srednia", "ok. 25 min"}, {"dluga", "ok. 45 min"}},
 	}
 )
+
+// menuFor is the menu as offered now: Ostro is for one couple alone.
+func menuFor(multi bool) map[string][]opt {
+	if !multi {
+		return menu
+	}
+	m := maps.Clone(menu)
+	m["tone"] = slices.DeleteFunc(slices.Clone(m["tone"]), func(o opt) bool { return o.ID == "ostro" })
+	return m
+}
 
 func init() {
 	for _, m := range modes {
@@ -196,7 +211,7 @@ func (g *Game) viewQ(p *pair, me int) *viewQ {
 		if g.pending != nil {
 			return &viewQ{"pick", "Prawda czy wyzwanie?", []string{"Prawda", "Wyzwanie"}, 0}
 		}
-		return &viewQ{"dare", q.Q, []string{map[string]string{"prawda": "Prawda", "wyzwanie": "Wyzwanie"}[q.Kind]}, 0}
+		return &viewQ{"dare", q.Q, []string{map[string]string{"prawda": "Prawda", "wyzwanie": "Wyzwanie", "final": "Finał"}[q.Kind]}, 0}
 	case "blef":
 		if g.stmts == nil {
 			return &viewQ{"write", q.Q, nil, 0}

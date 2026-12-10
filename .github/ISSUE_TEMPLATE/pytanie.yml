@@ -35,6 +35,7 @@ body:
         - lekko
         - romantycznie
         - pikantnie (18+)
+        - ostro (18+)
     validations:
       required: true
   - type: textarea
@@ -53,7 +54,7 @@ body:
       label: Dodatkowe pola (jeśli tryb ich wymaga)
       description: |
         Jak dobrze mnie znasz: 2–4 odpowiedzi · Szacowanie: maksimum skali (1–1000) · Skala: opisy końców (opcjonalnie)
-        Głębokie rozmowy: poziom 1–3 · Wyzwania: prawda albo wyzwanie · Rysowanie: inne słowa uznawane za trafienie
+        Głębokie rozmowy: poziom 1–3 · Wyzwania: prawda, wyzwanie albo finał (duże wyzwanie dla obojga na koniec gry na Ostro) · Rysowanie: inne słowa uznawane za trafienie
       placeholder: "Maksimum: 12"
   - type: checkboxes
     id: checks

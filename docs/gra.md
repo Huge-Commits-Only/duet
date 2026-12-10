@@ -18,7 +18,7 @@
 ## Jak to działa
 1. Na projektorze otwierasz `https://twoja-domena/screen`; pojawia się kod QR.
 2. Oboje skanujecie kod telefonami, wpisujecie imię i wybieracie, jak się do Was zwracać („byłeś" czy „byłaś"), a telefon to zapamięta. Dołączyć może tylko ktoś, kto ma adres z kodu QR. Kto wejdzie z innego telefonu albo z gry dodanej do ekranu początkowego (ma osobną pamięć od Safari), wpisuje to samo imię i wraca na swoje miejsce w parze, także w trakcie gry. Najpierw zamknij grę na starym telefonie: dopóki jest połączony, nikt nie zajmie jego miejsca samym imieniem. Zgaszony telefon trzyma miejsce przez 2 minuty, a potem może je zająć ktoś nowy.
-3. Na telefonie przesuwacie karty z grami, wybieracie ton (lekko / romantycznie / pikantnie 18+ / mieszany, czyli pytania ze wszystkich tonów) i długość, a potem **Start**.
+3. Na telefonie przesuwacie karty z grami, wybieracie ton (zobacz [Tony](#tony)) i długość, a potem **Start**.
 4. Pytanie czytacie na projektorze. Telefon działa jak pad: duże przyciski mają ten sam kształt i kolor co odpowiedzi na ekranie (▲ ◆ ● ■), a pod spodem tekst odpowiedzi. Dopóki partner nie odpowie, możecie zmienić zdanie.
 5. Gdy oboje odpowiecie, telefon odlicza 3-2-1 razem z projektorem i każe podnieść wzrok: wynik jest tylko na projektorze. Przy zgodnej odpowiedzi leci konfetti.
 
@@ -29,6 +29,14 @@ Menu na telefonie ma na wierzchu karty z grami, ton, długość, przycisk Start 
 Rozmiar tekstu na projektorze zmienisz klawiszami `+` i `-` (`0` przywraca domyślny), a `m` wycisza dźwięk.
 
 Dźwięk gra głównie z urządzenia podłączonego do projektora; telefony cicho klikają przy odpowiedzi i odliczaniu (wyciszysz je pod „Więcej”). iPhone nie pozwala grze w przeglądarce wibrować. Dźwięk jest zawsze włączony na starcie, ale przeglądarka puści go dopiero po pierwszym kliknięciu lub klawiszu na ekranie projektora. Wyciszasz ikoną głośnika w prawym górnym rogu albo klawiszem `m`.
+
+## Tony
+- **Lekko, Romantycznie, Pikantnie 18+:** pytania tylko z tego tonu.
+- **Ostro 18+:** najostrzejsze pytania i wyzwania, tylko dla jednej pary. Gdy siądzie druga para, opcja znika z menu, a wybrane Ostro wraca na Pikantnie.
+- **Rozkręcanie:** gra idzie od lekkich pytań przez romantyczne i pikantne do ostrych, po równo z każdego tonu (36 rund to po 9 z każdego). Przy kilku parach po równo z trzech tonów, bez Ostro.
+- **Mieszany:** pytania ze wszystkich tonów w losowej kolejności; Ostro tylko przy jednej parze.
+
+**Finał.** Przy Ostro i Rozkręcaniu (jedna para) ostatnia runda w każdym trybie to jedno duże wyzwanie dla obojga. Wygląda jak wyzwanie, ale bez wyboru prawda czy wyzwanie i bez oceniania: „Zrobione” na którymkolwiek telefonie kończy grę.
 
 ## Kilka par
 Przy dołączaniu każdy wybiera numer pary (partnerzy ten sam). Gdy siedzą co najmniej dwie pary, ekran pokazuje ranking: wygrywa najbardziej zgrana para.

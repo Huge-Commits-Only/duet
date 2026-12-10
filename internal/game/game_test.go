@@ -64,7 +64,7 @@ func TestWoliszFlow(t *testing.T) {
 		t.Fatal("start needs two players")
 	}
 	g.join("b", "Jan", "#00ffaa")
-	if g.Act("x", "start", "", "") == nil || g.Act("a", "config", "tone", "ostro") == nil {
+	if g.Act("x", "start", "", "") == nil || g.Act("a", "config", "tone", "lodowato") == nil {
 		t.Fatal("strangers and unknown options must be rejected")
 	}
 	if err := g.Act("b", "config", "tone", "romantycznie"); err != nil || g.cfg["mode"] != "mix" {

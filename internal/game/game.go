@@ -311,7 +311,7 @@ func (g *Game) view(id string) []byte {
 		p = g.pair
 	}
 	multi := g.multi()
-	v := snapshot{Phase: g.phase, Players: g.viewPlayers(p), Me: me, Multi: multi, Pairs: []viewPair{}, Cfg: g.cfg, Menu: menu, Round: g.round, Step: g.step(), Rounds: g.rounds, Matches: p.matches,
+	v := snapshot{Phase: g.phase, Players: g.viewPlayers(p), Me: me, Multi: multi, Pairs: []viewPair{}, Cfg: g.cfg, Menu: menuFor(multi), Round: g.round, Step: g.step(), Rounds: g.rounds, Matches: p.matches,
 		// rewards are between the two of a couple, so only when one couple plays
 		Scored:  (subjectModes[g.cfg["mode"]] || g.cfg["mode"] == "mix" || g.cfg["mode"] == "rocznica") && !multi,
 		Subject: -1, Mode: g.cfg["mode"], Points: p.points, StakeSet: [2]bool{p.stakes[0] != "", p.stakes[1] != ""},
@@ -467,6 +467,9 @@ func rewards(p *pair) (*int, *[2]string) {
 
 // broadcast sends everyone a fresh snapshot. Caller holds mu.
 func (g *Game) broadcast() {
+	if g.multi() && g.cfg["tone"] == "ostro" { // Ostro is for one couple: another one at the table brings the evening down a notch
+		g.cfg["tone"] = "pikantnie"
+	}
 	g.memo = map[string]any{}
 	defer func() { g.memo = nil }()
 	for ch, id := range g.subs {

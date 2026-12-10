@@ -246,7 +246,7 @@ function render(s) {
         : m === 'rysowanie'
         ? [clock(s), h('p', { className: 'dim' }, s.guesses ? `${guesser(s).name}: ${s.guesses.join(' · ')}` : `${guesser(s).name} zgaduje na telefonie`)]
         : m === 'wyzwania'
-        ? s.q.kind === 'dare' && h('p', { className: 'phones' }, `📱 ${guesser(s).name} ocenia na telefonie`)
+        ? s.q.kind === 'dare' && h('p', { className: 'phones' }, s.q.options[0] === 'Finał' ? '📱 Gdy skończycie, dotknijcie „Zrobione”' : `📱 ${guesser(s).name} ocenia na telefonie`)
         // who already answered, small at the bottom: the phones are the pad, nobody needs to be told
         : ranked(s)
           ? h('div', { className: 'list' }, s.pairs.map(p => h('span', { className: p.done ? '' : 'done' }, (p.done ? '✓ ' : '… ') + pairName(p))))

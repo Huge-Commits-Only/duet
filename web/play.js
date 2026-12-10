@@ -315,7 +315,7 @@ const TASK = {
   draw: (s, q) => `Co rysuje ${q.about.name}? Patrz na projektor i zgaduj`,
   text: () => 'Pierwsze skojarzenie, jedno słowo',
   yesno: () => 'Tajne: ekran pokaże tylko wspólne TAK',
-  dare: () => 'Oceń, gdy skończy',
+  dare: s => s.q.options[0] === 'Finał' ? 'Gdy skończycie, dotknijcie „Zrobione”' : 'Oceń, gdy skończy',
   write: () => 'Dwie prawdy i jedno kłamstwo o sobie, zaznacz kłamstwo',
   default: (s, q) => s.mode === 'blef' ? (q.mineQ ? 'Zaznaczone zdanie to Twoje kłamstwo' : 'Które zdanie to kłamstwo?')
     : !q.about ? 'Wybierz w tajemnicy' : q.mineQ ? '🙋 Pytanie o Ciebie, odpowiedz szczerze' : `🔮 Zgadujesz, co odpowie ${q.about.name}`,
@@ -339,7 +339,8 @@ const ANSWER = {
   talk: s => btn(s.round === s.rounds ? 'Zakończ rozmowę' : 'Dalej', () => act('next')),
   pick: (s, q) => q.mineQ && h('div', { className: 'padgrid n2' }, s.q.options.map((text, i) => h('button', { className: 'btn pick', type: 'button',
     style: '--k:' + ['#9b5cff', '#ff3d9a'][i], onclick: () => act('answer', '', String(i)) }, h('i', { className: 'shape', ariaHidden: true }, ['💬', '🔥'][i]), h('span', {}, text)))),
-  dare: (s, q) => !q.mineQ && h('div', { className: 'padgrid n2' }, [['✓', 'Zaliczone', '#3dffa8'], ['✕', 'Nie zaliczone', '#ff3d9a']].map(([shape, label, k], i) =>
+  dare: (s, q) => s.q.options[0] === 'Finał' ? btn('Zrobione', () => act('answer', '', '0'))
+    : !q.mineQ && h('div', { className: 'padgrid n2' }, [['✓', 'Zaliczone', '#3dffa8'], ['✕', 'Nie zaliczone', '#ff3d9a']].map(([shape, label, k], i) =>
     h('button', { className: 'btn pick', type: 'button', style: '--k:' + k, onclick: () => act('answer', '', String(i)) }, h('i', { className: 'shape', ariaHidden: true }, shape), h('span', {}, label)))),
   write: (s, q) => q.mineQ && h('form', { className: 'stack', onsubmit: e => {
     e.preventDefault();
@@ -400,7 +401,7 @@ function questionScreen(s, c) {
   // nothing to do on the phone: say so, and point at the projector
   const idle = q.mine != null && k !== 'draw' ? c.waiting || '✓ Wysłane'
     : !q.mineQ && k === 'pick' ? 'Zaraz zobaczysz zadanie'
-    : q.mineQ && k === 'dare' ? (s.q.options[0] === 'Prawda' ? 'Odpowiedz szczerze, na głos' : 'Zrób to teraz')
+    : q.mineQ && k === 'dare' && s.q.options[0] !== 'Finał' ? (s.q.options[0] === 'Prawda' ? 'Odpowiedz szczerze, na głos' : 'Zrób to teraz')
     : !q.mineQ && k === 'write' ? `${q.about.name} pisze dwie prawdy i jedno kłamstwo, potem zgadujesz`
     : null;
   // (not over your own statements: writing them is the whole screen)

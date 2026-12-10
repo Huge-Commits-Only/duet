@@ -149,7 +149,7 @@ func TestMixedTone(t *testing.T) {
 	all := loadQuestions(t.TempDir())
 	tones := func() map[string]bool {
 		seen := map[string]bool{}
-		for _, c := range g.cards("wolisz", all, 1000) {
+		for _, c := range g.cards("wolisz", g.cfg["tone"], all, 1000) {
 			seen[c.q.Tone] = true
 		}
 		return seen
@@ -162,7 +162,7 @@ func TestMixedTone(t *testing.T) {
 		t.Fatalf("the mixed tone draws from all three: %v", got)
 	}
 	twice := map[string][]question{"telepatia": {{Tone: "lekko", Q: "Kot"}, {Tone: "pikantnie", Q: "Kot"}}}
-	if n := len(g.cards("telepatia", twice, 10)); n != 1 {
+	if n := len(g.cards("telepatia", "mieszany", twice, 10)); n != 1 {
 		t.Fatalf("the same text in two tones is one question, dealt %d times", n)
 	}
 }
@@ -180,7 +180,7 @@ func dealt(t *testing.T, mode string, qs []question, want int, forms ...string) 
 		}
 	}
 	g.playing = g.live()
-	g.deck = g.cards(mode, map[string][]question{mode: qs}, want)
+	g.deck = g.cards(mode, "lekko", map[string][]question{mode: qs}, want)
 	g.rounds, g.round, g.phase = len(g.deck), 0, "question"
 	return g
 }
@@ -264,5 +264,137 @@ func TestGenderedCards(t *testing.T) {
 		if c.q.Who != "" || c.q.To != "" {
 			t.Fatalf("several couples got who %q, to %q", c.q.Who, c.q.To)
 		}
+	}
+}
+
+func TestOstroOneCouple(t *testing.T) {
+	g := New(t.TempDir())
+	offered := func() bool {
+		var v struct{ Menu map[string][]opt }
+		if err := json.Unmarshal(g.view("a"), &v); err != nil {
+			t.Fatal(err)
+		}
+		return slices.Contains(v.Menu["tone"], opt{"ostro", "Ostro 18+"})
+	}
+	for i, id := range []string{"a", "b", "c", "d"} {
+		g.Subscribe(id)
+		if err := g.JoinAs(id, "Gracz "+id, fmt.Sprintf("#0000%02x", i), "", g.key, i/2); err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			if err := g.Act("a", "config", "tone", "ostro"); err != nil || !offered() {
+				t.Fatalf("one couple may pick Ostro: %v", err)
+			}
+		}
+	}
+	if offered() || g.cfg["tone"] != "pikantnie" || g.Act("a", "config", "tone", "ostro") == nil {
+		t.Fatalf("with two couples Ostro is not offered and the evening is back on Pikantnie: %q", g.cfg["tone"])
+	}
+}
+
+func TestRozkrecanie(t *testing.T) {
+	var qs []question
+	for _, tone := range []string{"ostro", "pikantnie", "lekko", "romantycznie"} {
+		for i := range 20 {
+			qs = append(qs, question{Tone: tone, A: fmt.Sprint(tone, i), B: "b"})
+		}
+	}
+	order := func(g *Game) (out []string) {
+		for _, c := range g.cards("wolisz", "rozkrecanie", map[string][]question{"wolisz": qs}, 8) {
+			out = append(out, c.q.Tone)
+		}
+		return out
+	}
+	if got := order(dealt(t, "wolisz", nil, 0, "", "")); !slices.Equal(got, []string{"lekko", "lekko", "romantycznie", "romantycznie", "pikantnie", "pikantnie", "ostro", "ostro"}) {
+		t.Fatalf("one couple: a quarter from each tone, mildest first: %v", got)
+	}
+	if got := order(dealt(t, "wolisz", nil, 0, "", "", "", "")); !slices.Equal(got, []string{"lekko", "lekko", "romantycznie", "romantycznie", "romantycznie", "pikantnie", "pikantnie", "pikantnie"}) {
+		t.Fatalf("two couples: thirds, no Ostro: %v", got)
+	}
+
+	// the mix: the whole evening from mild to hot
+	g := New(t.TempDir())
+	g.Subscribe("a")
+	g.Subscribe("b")
+	g.join("a", "Natalia", "#ff00aa")
+	g.join("b", "Jan", "#00ffaa")
+	for _, kv := range [][2]string{{"mode", "mix"}, {"tone", "rozkrecanie"}, {"length", "dluga"}} {
+		if err := g.Act("a", "config", kv[0], kv[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := g.Act("a", "start", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	rank := map[string]int{"lekko": 0, "romantycznie": 1, "pikantnie": 2, "ostro": 3}
+	count := map[string]int{}
+	for i, c := range g.deck {
+		if count[c.q.Tone]++; i > 0 && rank[c.q.Tone] < rank[g.deck[i-1].q.Tone] {
+			t.Fatalf("round %d: %s after %s", i+1, c.q.Tone, g.deck[i-1].q.Tone)
+		}
+	}
+	if count["lekko"] < 8 || count["romantycznie"] < 8 || count["pikantnie"] < 8 {
+		t.Fatalf("every tone gets its share: %v", count)
+	}
+}
+
+func TestFinal(t *testing.T) {
+	pack := `{"mode": "wyzwania", "items": [{"tone": "ostro", "kind": "final", "q": "Wielki finał."}`
+	for i := range 10 {
+		pack += fmt.Sprintf(`, {"tone": "ostro", "kind": "prawda", "q": "Prawda %d?"}, {"tone": "ostro", "kind": "wyzwanie", "q": "Zadanie %d."}`, i, i)
+	}
+	pack += "]}"
+	game := func(tone string, ids ...string) *Game {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "questions"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "questions", "ostro.json"), []byte(pack), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		g := New(dir)
+		for i, id := range ids {
+			g.Subscribe(id)
+			if err := g.JoinAs(id, "Gracz "+id, fmt.Sprintf("#0000%02x", i), "", g.key, i/2); err != nil {
+				t.Fatal(err)
+			}
+		}
+		g.Act("a", "config", "mode", "wyzwania")
+		g.Act("a", "config", "tone", tone)
+		if err := g.Act("a", "start", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	finals := func(g *Game) (at []int) {
+		for i, c := range g.deck {
+			if c.q.Kind == "final" || c.dare != nil && c.dare.Kind == "final" {
+				at = append(at, i)
+			}
+		}
+		return at
+	}
+	for _, c := range []struct {
+		tone  string
+		ids   []string
+		final bool
+	}{{"ostro", []string{"a", "b"}, true}, {"rozkrecanie", []string{"a", "b"}, true}, {"pikantnie", []string{"a", "b"}, false},
+		{"rozkrecanie", []string{"a", "b", "c", "d"}, false}} {
+		g := game(c.tone, c.ids...)
+		if at := finals(g); c.final != slices.Equal(at, []int{len(g.deck) - 1}) || !c.final && len(at) > 0 {
+			t.Fatalf("%s with %d players: finale at %v of %d", c.tone, len(c.ids), at, len(g.deck))
+		}
+	}
+
+	// the finale looks like a dare, with nothing to pick, and either one ends the game with "Zrobione"
+	g := game("ostro", "a", "b")
+	for g.cur.Kind != "final" {
+		g.next()
+	}
+	if v := g.viewQ(g.pair, 0); g.pending != nil || v.Kind != "dare" || !slices.Equal(v.Options, []string{"Finał"}) {
+		t.Fatalf("the finale is shown as %+v", v)
+	}
+	if err := g.Act([]string{"a", "b"}[g.subj], "answer", "", "0"); err != nil || g.phase != "end" {
+		t.Fatalf("Zrobione ends the game: %v, %s", err, g.phase)
 	}
 }
