@@ -596,7 +596,7 @@
     {"tone": "pikantnie", "kind": "prawda", "q": "Czego brakuje ci w naszym seksie, o czym nie mówisz?"},
     {"tone": "pikantnie", "kind": "wyzwanie", "q": "Gładź uda partnera od kolan do góry przez minutę."},
     {"tone": "pikantnie", "kind": "wyzwanie", "q": "Poproś partnera o trzy świństwa do ucha i zrób dokładnie to, co usłyszysz."},
-    {"tone": "pikantnie", "kind": "wyzwanie", "q": "Odegraj scenę nauczyciela i uczennicy lub ucznia z partnerem przez minutę."},
+    {"tone": "pikantnie", "kind": "wyzwanie", "prev": ["b9934f463554b24f"], "q": "Odegraj z partnerem scenę profesora i studentki albo studenta przez minutę."},
     {"tone": "pikantnie", "kind": "wyzwanie", "q": "Przeciągnij językiem po całej długości ręki partnera, od nadgarstka po ramię."},
     {"tone": "pikantnie", "kind": "wyzwanie", "q": "Rozepnij partnerowi koszulę albo bluzkę ustami, guzik po guziku."},
     {"tone": "pikantnie", "kind": "wyzwanie", "q": "Poklep partnera po pośladkach rytmicznie, aż poprosi o mocniej albo o przerwę."},

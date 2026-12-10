@@ -72,7 +72,6 @@ type Game struct {
 	mode         string // mode of the current round; differs from cfg["mode"] only in "mix"
 	cur          question
 	subj         int      // seat in the spotlight this round (in every couple), -1 = none
-	turn         int      // subject rounds played so far, to alternate the spotlight
 	stmts        []string // "blef": the three statements, once the subject wrote them
 	pending      *card    // "wyzwania": truth or dare not chosen yet
 	strokes      [][]int  // "rysowanie": the drawing, each stroke as x,y,x,y… on a 0-1000 square
@@ -601,7 +600,10 @@ func (g *Game) Unsubscribe(ch chan []byte) {
 		}
 	}
 	delete(g.subs, ch)
-	if g.phase == "reveal" || g.vote != nil { // the one everybody waited for may be the one who left
+	if g.phase == "question" || g.phase == "reveal" || g.vote != nil { // the one everybody waited for may be the one who left
+		if g.phase == "question" {
+			g.settle()
+		}
 		g.carryOut()
 		g.botsThink()
 		g.save()

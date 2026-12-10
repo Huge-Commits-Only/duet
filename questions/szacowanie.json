@@ -886,7 +886,7 @@
     {"tone": "pikantnie", "topic": "seks", "q": "Ile razy w miesiącu chcesz spuszczać się albo dochodzić na cycki lub tyłek partnera?", "max": 30},
     {"tone": "pikantnie", "topic": "seks", "q": "Ile godzin w miesiącu zajmuje wam seks na pieska, na jeźdźca i misjonarz łącznie?", "max": 20},
     {"tone": "pikantnie", "topic": "seks", "q": "Ile osób na imprezie chciał(a)byś rozebrać w jednej grze w butelkę?", "max": 10},
-    {"tone": "pikantnie", "topic": "seks", "q": "Ile minut w tygodniu pieścicie się w samochodzie jak nastolatki?", "max": 60},
+    {"tone": "pikantnie", "topic": "seks", "prev": ["d96b61df62036bdf"], "q": "Ile minut w tygodniu pieścicie się w samochodzie?", "max": 60},
     {"tone": "pikantnie", "topic": "seks", "q": "Ile razy dziennie myślisz o cyckach albo tyłku partnera?", "max": 20},
     {"tone": "pikantnie", "topic": "seks", "q": "Ile pozycji z listy wypróbował(a)byś jeszcze dziś w nocy?", "max": 10},
     {"tone": "pikantnie", "topic": "seks", "q": "Ile sekund trzymasz partnera za włosy, zanim puścisz?", "max": 10},

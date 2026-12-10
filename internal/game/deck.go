@@ -165,7 +165,7 @@ func (g *Game) start() error {
 	for _, p := range playing {
 		p.matches, p.score, p.points, p.found = 0, 0, [2]int{}, nil
 	}
-	g.deck, g.rounds, g.round, g.showList, g.showStats, g.showProfile, g.showLetters, g.turn, g.talk = deck, len(deck), 0, false, false, false, false, 0, nil
+	g.deck, g.rounds, g.round, g.showList, g.showStats, g.showProfile, g.showLetters, g.talk = deck, len(deck), 0, false, false, false, false, nil
 	if m := g.store.month(); m != nil && g.home() { // the summary was there to see before the game
 		g.store.markMonth(m.Key)
 	}
@@ -194,14 +194,20 @@ func (g *Game) next() {
 	}
 	g.strokes, g.colors, g.ink, g.guesses = nil, nil, 0, nil
 	// Whose round it is. When couples take turns they go round the table, and the spotlight
-	// moves to the other partner once everyone had a go.
+	// moves to the other partner once everyone had a go. Counted from the earlier rounds of the
+	// same kind: in the mix the other modes in between must not make the turns uneven.
 	g.pair = g.playing[0]
-	if n := len(g.playing); turnModes[g.mode] {
-		g.pair, g.subj = g.playing[g.turn%n], g.turn/n%2
-		g.turn++
-	} else if subjectModes[g.mode] {
-		g.subj = g.turn % 2
-		g.turn++
+	if subjectModes[g.mode] {
+		k, n := 0, 1
+		for _, c := range g.deck[:g.round-1] {
+			if subjectModes[c.mode] && turnModes[c.mode] == turnModes[g.mode] {
+				k++
+			}
+		}
+		if turnModes[g.mode] {
+			n = len(g.playing)
+		}
+		g.pair, g.subj = g.playing[k%n], k/n%2
 	}
 	// a question asked again is about the same person as before, so the answers can be compared
 	if g.before = g.deck[g.round-1].before; g.before != nil && g.subj >= 0 && g.before.Subj >= 0 {

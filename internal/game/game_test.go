@@ -504,3 +504,42 @@ func TestJoinedSeatWaits(t *testing.T) {
 		t.Error("the phone that lost its seat is still waited for")
 	}
 }
+
+func TestCoupleThatLeftHoldsNobodyUp(t *testing.T) {
+	g := New(t.TempDir())
+	subs := map[string]chan []byte{}
+	for i, id := range []string{"a", "b", "c", "d"} {
+		subs[id] = g.Subscribe(id)
+		g.JoinAs(id, strings.ToUpper(id), fmt.Sprintf("#00000%d", i), "", g.key, i/2)
+	}
+	g.Act("a", "config", "mode", "skala")
+	g.Act("a", "start", "", "")
+	g.Act("a", "answer", "", "50")
+	g.Act("b", "answer", "", "50")
+	g.Unsubscribe(subs["c"])
+	if g.phase != "question" {
+		t.Fatal("a couple with one phone still here is waited for")
+	}
+	g.Unsubscribe(subs["d"]) // the second couple went home mid-round
+	if g.phase != "reveal" || g.pairs[0].score != 3 || g.pairs[1].score != 0 {
+		t.Fatalf("the round goes on without them: phase=%s", g.phase)
+	}
+	all(g, "next")
+	g.Unsubscribe(subs["a"])
+	g.Unsubscribe(subs["b"])
+	if g.phase != "question" || g.round != 2 {
+		t.Fatal("with everyone gone nothing is settled")
+	}
+}
+
+func TestLoneWatcherInKto(t *testing.T) {
+	// someone who walks in alone during "kto" has no partner whose name the options could show
+	g := started(t, "kto")
+	g.Subscribe("e")
+	if err := g.JoinAs("e", "Gość", "#00ffff", "", g.key, 2); err != nil {
+		t.Fatal(err)
+	}
+	if v := string(g.view("e")); !strings.Contains(v, `"phase":"question"`) {
+		t.Fatalf("watcher view: %s", v)
+	}
+}

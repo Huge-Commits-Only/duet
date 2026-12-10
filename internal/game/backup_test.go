@@ -54,6 +54,7 @@ func TestRestoreKeepsThePrevious(t *testing.T) {
 		`{"version":2,"asked":[],"yes":[],"history":[]}`,
 		`{"asked":[],"yes":[],"history":[{"rounds":8,"pairs":[{"names":["Natalia"]}]}]}`,
 		`{"asked":[],"yes":[],"history":[],"rounds":[{"wasSaid":["a","b"]}]}`,
+		`{"asked":[],"yes":[],"history":[],"rounds":[{"subj":2}]}`, // a seat the question comes back about
 		`{"asked":[],"yes":[{"text":""}],"history":[]}`,
 	} {
 		if g.Restore("a", []byte(bad)) == nil {

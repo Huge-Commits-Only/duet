@@ -718,7 +718,7 @@
     {"tone": "pikantnie", "q": "Pielęgniarka"},
     {"tone": "pikantnie", "q": "Sekretarka"},
     {"tone": "pikantnie", "q": "Szefowa"},
-    {"tone": "pikantnie", "q": "Uczennica"},
+    {"tone": "pikantnie", "prev": ["5ea1b2df87e5f734"], "q": "Studentka"},
     {"tone": "pikantnie", "q": "Pokojówka"},
     {"tone": "pikantnie", "q": "Króliczek"},
     {"tone": "pikantnie", "q": "Bokserki"},

@@ -177,7 +177,8 @@ func (g *Game) viewQ(p *pair, me int) *viewQ {
 	case "wolisz":
 		return &viewQ{"choice", "Co wolisz?", []string{q.A, q.B}, 0}
 	case "kto":
-		if me < 0 && g.multi() { // every couple has its own two names, so the projector lists none
+		// every couple has its own two names, so the projector lists none; nor does a lone guest who walked in mid-game
+		if me < 0 && g.multi() || len(p.players) < 2 {
 			return &viewQ{"choice", q.Q, nil, 0}
 		}
 		return &viewQ{"choice", q.Q, []string{p.players[0].Name, p.players[1].Name}, 0}

@@ -2,7 +2,9 @@ package game
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -147,17 +149,19 @@ func sorted(set map[string]bool) []string {
 func (s *store) read(name string, v any) {
 	path := filepath.Join(s.dir, name)
 	b, err := os.ReadFile(path)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return
 	}
 	// a wrong type deep inside would leave v half filled: a blank copy is tried first
-	if json.Unmarshal(b, reflect.New(reflect.TypeOf(v).Elem()).Interface()) == nil {
-		_ = json.Unmarshal(b, v)
-		return
+	if err == nil {
+		if err = json.Unmarshal(b, reflect.New(reflect.TypeOf(v).Elem()).Interface()); err == nil {
+			_ = json.Unmarshal(b, v)
+			return
+		}
 	}
-	// the next save would overwrite it: the damaged file is kept aside for repair
+	// the next save would overwrite it: a damaged or unreadable file (say, root's after a docker cp) is kept aside for repair
 	bad := path + ".corrupt-" + clock().Format("20060102-150405")
-	log.Printf("uszkodzony plik %s, zaczynam od pustego, stary zostaje jako %s", name, bad)
+	log.Printf("nie odczytano pliku %s (%v), zaczynam od pustego, stary zostaje jako %s", name, err, bad)
 	if err := os.Rename(path, bad); err != nil {
 		log.Printf("nie odłożono %s: %v", name, err)
 	}

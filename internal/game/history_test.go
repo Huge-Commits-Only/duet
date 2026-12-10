@@ -27,6 +27,14 @@ func TestHistoryAndStats(t *testing.T) {
 		len(st.Wins) != 1 || st.Wins[0] != (statLine{Name: "Jan", Value: 2}) || st.Modes[0].Name != "Skala" || len(st.Recent) != 2 {
 		t.Fatalf("stats: %+v", st)
 	}
+	// ten games beat nine; equal counts by name
+	s := &store{history: []record{{Mode: "kto"}}}
+	for range 9 {
+		s.history = append(s.history, record{Mode: "kto"}, record{Mode: "tak"}, record{Mode: "wolisz"})
+	}
+	if m := s.stats().Modes; m[0].Name != "Kto prędzej…" || m[1].Name != "Co wolisz" || m[2].Name != "Wspólne TAK" {
+		t.Fatalf("modes by count: %+v", m)
+	}
 	all(g, "quit")
 	if strings.Contains(string(g.view("")), `"stats"`) || g.Act("b", "stats", "", "") != nil || !strings.Contains(string(g.view("")), `"stats"`) {
 		t.Fatal("stats are sent only while a phone asked to show them")

@@ -792,7 +792,7 @@
     {"tone": "pikantnie", "topic": "seks", "q": "Przebranie za policjanta"},
     {"tone": "pikantnie", "topic": "seks", "q": "Strój pokojówki"},
     {"tone": "pikantnie", "topic": "seks", "q": "Mundur strażaka"},
-    {"tone": "pikantnie", "topic": "seks", "q": "Szkolny mundurek i nauczyciel"},
+    {"tone": "pikantnie", "topic": "seks", "prev": ["17a4fd6f8af2983d"], "q": "Profesor i studentka"},
     {"tone": "pikantnie", "topic": "seks", "q": "Seks w gabinecie szefa na biurku"},
     {"tone": "pikantnie", "topic": "seks", "q": "Gra w lekarza z rozbieraniem i badaniem"},
     {"tone": "pikantnie", "topic": "seks", "q": "Masaż w roli masażysty z happy endem"},

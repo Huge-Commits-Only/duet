@@ -100,4 +100,14 @@ func TestDamagedTypeStartsEmpty(t *testing.T) {
 	if kept, _ := filepath.Glob(filepath.Join(dir, "history.json.corrupt-*")); len(kept) != 1 || len(s.history) != 0 {
 		t.Fatalf("history half read: %d records, kept %v", len(s.history), kept)
 	}
+	// a file that is there but cannot be read is not overwritten either
+	if err := os.Mkdir(filepath.Join(dir, "yes.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if openStore(dir).addYes("Kąpiel we dwoje"); len(openStore(dir).yes) != 1 {
+		t.Fatal("an unreadable list must be put aside")
+	}
+	if kept, _ := filepath.Glob(filepath.Join(dir, "yes.json.corrupt-*")); len(kept) != 1 {
+		t.Fatalf("the unreadable list must stay on disk: %v", kept)
+	}
 }

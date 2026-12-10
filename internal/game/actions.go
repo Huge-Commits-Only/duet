@@ -326,18 +326,26 @@ func (g *Game) endDrawing(guessed bool) {
 	g.phase = "reveal"
 }
 
-// settle ends the round once every couple has both answers in.
+// settle ends the round once every couple has both answers in. A couple whose phones are all gone
+// (guests who went home) does not hold up the others; it just scores nothing.
 func (g *Game) settle() {
 	pairs := g.playing
 	if turnModes[g.mode] {
 		pairs = []*pair{g.pair} // the others only watch this round
 	}
+	var answered []*pair
 	for _, p := range pairs {
-		if p.answers[0] < 0 || p.answers[1] < 0 {
-			return
+		switch {
+		case p.answers[0] >= 0 && p.answers[1] >= 0:
+			answered = append(answered, p)
+		case slices.ContainsFunc(p.players, g.here):
+			return // still answering
 		}
 	}
-	for _, p := range pairs {
+	if len(answered) == 0 {
+		return // nobody answered: the round waits for the phones to come back
+	}
+	for _, p := range answered {
 		g.score(p)
 		g.note(p)
 	}
