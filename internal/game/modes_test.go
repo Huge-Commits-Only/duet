@@ -106,6 +106,7 @@ func TestSameWord(t *testing.T) {
 		{"morze", "mors", false}, {"mama", "mamut", false}, {"lody", "lodówka", false}, {"auto", "autobus", false},
 		{"kara", "karta", false}, {"sen", "seks", false}, {"lato", "latarnia", false}, {"ab", "abc", false},
 		{"?", "!", false}, {"święta", "świece", false}, {"czekolada", "czekoladki", true},
+		{"kura", "kurs", false}, {"lis", "list", false}, {"lis", "lisa", true},
 		{"dom", "domek", false}, {"pies", "psa", false}, {"kwiatek", "kwiatki", false}, // missed, but better than a wrong match
 	} {
 		if got := sameWord(c.a, c.b); got != c.same {

@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 )
 
@@ -146,7 +147,12 @@ func sorted(set map[string]bool) []string {
 func (s *store) read(name string, v any) {
 	path := filepath.Join(s.dir, name)
 	b, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(b, v) == nil {
+	if err != nil {
+		return
+	}
+	// a wrong type deep inside would leave v half filled: a blank copy is tried first
+	if json.Unmarshal(b, reflect.New(reflect.TypeOf(v).Elem()).Interface()) == nil {
+		_ = json.Unmarshal(b, v)
 		return
 	}
 	// the next save would overwrite it: the damaged file is kept aside for repair

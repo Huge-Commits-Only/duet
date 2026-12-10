@@ -89,3 +89,15 @@ func TestDamagedAndFailedSaves(t *testing.T) {
 		t.Fatalf("saved again: %v", err)
 	}
 }
+
+// A file with a wrong type inside is put aside whole: nothing half read stays in the game.
+func TestDamagedTypeStartsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "history.json"), []byte(`[{"when":"2026-01-01T00:00:00Z","mode":"wolisz"},{"mode":5}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := openStore(dir)
+	if kept, _ := filepath.Glob(filepath.Join(dir, "history.json.corrupt-*")); len(kept) != 1 || len(s.history) != 0 {
+		t.Fatalf("history half read: %d records, kept %v", len(s.history), kept)
+	}
+}
