@@ -20,7 +20,7 @@ Wrzuć plik JSON do `/data/questions/` w wolumenie. Gra wczyta go przy następny
 docker cp moje-pytania.json duet:/data/questions/moje-pytania.json
 ```
 
-`tone` to `lekko`, `romantycznie` albo `pikantnie`. Formy zależne od płci zapisuj tak jak w gotowych paczkach („zrobiłeś/aś", „chciał(a)byś", „pewny/a"), a gra sama wybierze właściwą. Opcjonalne `topic` przypisuje pytanie do tematu w [profilu pary](gra.md#profil-pary): `codziennosc`, `podroze`, `pieniadze`, `przyszlosc`, `rozrywka`, `uczucia`, `charakter` albo `seks`. Pola zależą od trybu (`mode`):
+`tone` to `lekko`, `romantycznie`, `pikantnie` albo `ostro`. Formy zależne od płci zapisuj tak jak w gotowych paczkach („zrobiłeś/aś", „chciał(a)byś", „pewny/a"), a gra sama wybierze właściwą. Opcjonalne `topic` przypisuje pytanie do tematu w [profilu pary](gra.md#profil-pary): `codziennosc`, `podroze`, `pieniadze`, `przyszlosc`, `rozrywka`, `uczucia`, `charakter` albo `seks`. Pola zależą od trybu (`mode`):
 
 | Tryb | `mode` | Pola pytania |
 |---|---|---|
@@ -66,5 +66,29 @@ Te zasady trzymają wbudowane paczki. Test `TestBuiltinPacks` pilnuje tych, któ
 | Wyzwania | prawda: pytanie, na które trzeba szczerze odpowiedzieć; wyzwanie: zadanie teraz, w domu, do 2 minut, z jasnym warunkiem zaliczenia |
 | Blef | temat na trzy krótkie zdania o sobie |
 | Rysowanie | konkretny rzeczownik do narysowania w minutę; `alt` to synonimy, bo zdrobnienia i inne formy gra uznaje sama; tylko przy słowach z trzech liter zdrobnienie też idzie do `alt` (Kot → Kotek) |
+
+### 🔥 Ostro 18+
+
+`tone: "ostro"` to najostrzejszy ton, dostępny tylko gdy gra jedna para (przy kilku parach gra go pomija). Pikantnie to rozgrzewka, Ostro to sam seks. Treść bez ograniczeń tematów, bo to fantazje: dominacja i rozkazy, ostry seks, wulgarny dirty talk, upokarzanie i uległość, kontrola orgazmu, odgrywanie ról, ból i ślady (gryzienie, klamerki, wosk), seks w ryzykownych miejscach, wytrysk i połykanie, anal, podduszanie.
+
+- **Krótkie polecenie jak na karcie.** Bez eufemizmów, ozdobników i scenariuszy z pornosa, bez „jeśli chcesz”. Wzór: „Zrób partnerowi loda, aż dojdzie.”, „Zrób partnerce minetę, aż dojdzie.”, „69 przez minutę. Kto pierwszy przestanie, dostaje dziesięć klapsów.”
+- **Słownictwo potoczne:** „loda”, „minetę”, „seks od tyłu”. Wulgarne („ruchać”, „cipka”, „kutas”) rzadko i tylko tam, gdzie brzmi naturalnie. Słowo „partner” zawsze małą literą.
+- **Granice:** tylko dorośli (żadnych ról ani aluzji do nieletnich), bez zwierząt, bez kazirodztwa, bez prawdziwych znanych osób w scenach seksu; przymus tylko jako umówiona gra pary.
+
+### 🧩 Pola dodatkowe
+
+- **`who` i `to` (`m` albo `f`).** `who` to osoba, której karta dotyczy: ta, która robi albo odpowiada. `to` to jej partner, o którym jest mowa. Karta trafia tylko do pary, w której płci pasują. Wolno w trybach: Co wolisz, Wspólne TAK, Jak dobrze mnie znasz, Skala, Szacowanie, Wyzwania i Blef. Tekst pod płeć pisz od razu w dobrej formie („Zrób partnerce minetę…”), bez podwójnych końcówek typu „zrobiłeś/aś”. Płeć każdy wybiera przy dołączaniu, nieobowiązkowo; kto jej nie poda, dostaje tylko pytania wspólne, bez `who` i `to`. W Ostro ok. 1/3 kart ma `who` albo `to`, w innych tonach mniej.
+  - Wyzwanie: „Zrób partnerowi loda, aż dojdzie.” (`to: m`); „Zrób partnerce minetę, aż dojdzie.” (`to: f`); „Usiądź partnerowi na twarzy i nie schodź, dopóki nie dojdziesz.” (`who: f`)
+  - Prawda (partner pyta w 1. osobie): „Gdzie najbardziej lubisz, jak kończę: w ustach, na twarzy, na cyckach czy w środku?” (`who: f`, `to: m`); „Co byś mi zrobił, gdybym była skuta i nie mogła nic powiedzieć?” (`who: m`, `to: f`); bez płci: „Jak mam do ciebie mówić, kiedy jest ostro?”
+  - Co wolisz: „Wieczór na smyczy” / „Wieczór z partnerem na smyczy”
+  - Jak dobrze mnie znasz: „Co najbardziej lubisz, kiedy robisz loda?” (Trzymanie za włosy / Kontakt wzrokowy / Jego jęki / Kiedy kończy w ustach; `to: m`)
+  - Wspólne TAK pisz w 3. osobie, o obojgu naraz: „Ona robi mu loda w samochodzie na parkingu.” (`who: f`, `to: m`). W Co wolisz dla jednej płci opcje też piszesz w 3. osobie: „Ona na smyczy” / „On na smyczy”.
+- **`need`: lista gadżetów, które karta wymaga.** Gra rozdaje ją tylko, gdy para zaznaczyła je w lobby (na start nic nie jest zaznaczone). Są cztery: `wiazanie` (kajdanki i sznur), `opaska` (opaska na oczy), `zabawki` (wibrator i dildo, też korek), `wosk` (wosk, lód i olejek, też lubrykant). Dobierz gadżet do tego, co karta każe robić, np. „Skuj partnera kajdankami i przez 3 minuty rób, co chcesz.” (`need: ["wiazanie"]`), „Doprowadź partnerkę wibratorem na skraj orgazmu i przerwij. Trzy razy. Za czwartym może dojść.” (`to: f`, `need: ["zabawki"]`), „Zrób partnerce minetę z palcem w jej tyłku przez 2 minuty.” (`to: f`, `need: ["wosk"]`, `secs: 120`). Kilka gadżetów naraz: `["wiazanie", "opaska"]`.
+- **`secs` (10–900, tylko przy `kind: "wyzwanie"`)** to czas w sekundach; stoper rusza po dotknięciu Start, a na koniec gra daje dźwięk. Wpisuj go, gdy tekst podaje czas: „69 przez minutę. Kto pierwszy przestanie, dostaje dziesięć klapsów.” (`secs: 60`), „Seks od tyłu przez 2 minuty, z ciągnięciem za włosy.” (`secs: 120`), „Seks na misjonarza przez 2 minuty, z dłonią na szyi partnerki.” (`to: f`, `secs: 120`). Czas w pytaniu i w `secs` muszą się zgadzać.
+- **`secret: true` (tylko przy wyzwaniu).** Treść widzi tylko robiący, projektor pokazuje „Sekretne wyzwanie”. Ok. 1/10 wyzwań, np. „Usiądź partnerowi na twarzy i nie schodź, dopóki nie dojdziesz.” (`who: f`, `secret`). Pisz je tak, żeby miały sens bez kontekstu.
+- **`kind: "final"` i `kind: "kara"`** (tylko w Wyzwaniach). Piszesz sam tekst, bez przedrostków „Kara:” i „Finał:”: dokłada je ekran, jak „Prawda” i „Wyzwanie”.
+  - `final` to ostatnia runda gry na Ostro i w Rozkręcaniu: jedno duże wyzwanie dla obojga, bez `secs`: „Seks na jeźdźca, aż oboje dojdziecie.”; „Zwiąż partnerce ręce, zasłoń jej oczy i doprowadź ją do dwóch orgazmów.” (`to: f`, `need: ["wiazanie", "opaska"]`)
+  - `kara` to skutek pasu, czyli odmowy wyzwania albo prawdy; gra losuje jedną: zdejmij coś z siebie, klapsy od partnera, partner wybiera jedno z dwóch wyzwań, kupon na życzenie (do wykorzystania tego wieczoru), następne bez pasa. Karty kar piszesz krótko, wykonalne od ręki i bez gadżetów: „Zdejmij majtki i oddaj je partnerowi.”; „Dziesięć klapsów od partnera.”
+- **Wyzwania dla obojga i długości.** W Ostro ok. 1/3 wyzwań dotyczy obojga naraz („Kto pierwszy przestanie…”, „aż oboje dojdziecie”). Długość mieszaj: ok. połowa krótkich (do 2 minut), reszta dłuższych, w tym „aż dojdzie” albo kilka rund: „Przez 3 rundy klęczysz przy partnerze i odzywasz się tylko, gdy pozwoli.” Wyzwanie „na kilka rund” nie dostaje `secs`.
 
 **Poprawka istniejącego pytania** zmienia jego id, więc w `prev` dopisz stare id, żeby historia par poszła za nowym tekstem. Jak policzyć id, opisuje [rozwój](rozwoj.md#id-pytania).
