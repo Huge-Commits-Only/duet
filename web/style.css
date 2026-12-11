@@ -66,10 +66,10 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 
 /* ==== projector ==== */
 
-.screen { position: relative; display: flex; flex-direction: column; gap: calc(var(--u) * 2); height: 100vh; height: 100dvh; overflow: hidden; padding: calc(var(--u) * 3) calc(var(--u) * 5); }
+.screen { position: relative; display: flex; flex-direction: column; gap: calc(var(--u0) * 2); height: 100vh; height: 100dvh; overflow: hidden; padding: calc(var(--u0) * 3) calc(var(--u0) * 5); } /* the frame ignores --zoom: a bigger text must not take the room of the stage */
 .screen header { display: flex; justify-content: center; }
-.screen h1 { font-size: calc(var(--u) * 7); transition: font-size .4s; background: linear-gradient(90deg, var(--pink), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 .3em rgba(255, 61, 154, .6)); }
-.screen.ingame h1 { font-size: calc(var(--u) * 3.5); }
+.screen h1 { font-size: calc(var(--u0) * 7); transition: font-size .4s; background: linear-gradient(90deg, var(--pink), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 .3em rgba(255, 61, 154, .6)); }
+.screen.ingame h1 { font-size: calc(var(--u0) * 3.5); }
 .unsaved { align-self: center; padding: calc(var(--u) * .8) calc(var(--u) * 2.4); border-radius: 999px; background: var(--pink); color: var(--bg); font-size: calc(var(--u) * 2.6); font-weight: 700; }
 .screen h2 { font-size: calc(var(--u) * 7); text-shadow: 0 0 calc(var(--u) * 3) rgba(155, 92, 255, .55); }
 .screen h2.long { font-size: calc(var(--u) * 5); }
@@ -95,6 +95,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 
 /* a tall screen has the room: the code in the corner is bigger there, and the menu keeps clear of it */
 @media (max-aspect-ratio: 1/1) {
+  .stage { flex-direction: column; } /* the big code above the menu: beside it, the menu would get a sliver of the width */
   .screen #qr.small { height: calc(var(--u) * 32); }
   .screen:has(#joinbox:not([hidden]) #qr.small) .stage { margin-bottom: calc(var(--u0) * 40); }
   .screen #url { font-size: calc(var(--u) * 4.4); }
@@ -120,7 +121,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 /* whose turn it is: the name, big, in their color */
 .spot { display: inline-flex; flex-direction: column; align-items: center; padding: calc(var(--u) * 1.2) calc(var(--u) * 5); border-radius: calc(var(--u) * 2); border: calc(var(--u) * .4) solid var(--violet);
   background: color-mix(in srgb, var(--violet) 14%, var(--panel)); box-shadow: 0 0 calc(var(--u) * 4) calc(var(--u) * -1) var(--violet); }
-.spot small { font-size: calc(var(--u) * 2.4); color: var(--dim); text-transform: uppercase; letter-spacing: .12em; }
+.spot small { font-size: calc(var(--u) * 2.8); color: var(--dim); text-transform: uppercase; letter-spacing: .12em; }
 .spot b { font-size: calc(var(--u) * 6); line-height: 1.15; color: var(--c); text-shadow: 0 0 calc(var(--u) * 2) var(--c); }
 /* the verdict: the headline big, the points under it, so a long name never breaks the headline */
 .verdict-box { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .5); }
@@ -147,7 +148,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .stage:has(#qr:not(.small)) .slots.lobby .slot { width: calc(var(--u) * 40); }
 .slots.lobby .ini { grid-row: auto; width: calc(var(--u) * 11); height: calc(var(--u) * 11); margin-bottom: calc(var(--u) * .8); font-size: calc(var(--u) * 6); }
 .slots.lobby b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--u) * 5); line-height: 1.2; }
-.slots.lobby small { font-size: calc(var(--u) * 2.6); }
+.slots.lobby small { font-size: calc(var(--u) * 3.2); }
 .heart { font-size: calc(var(--u) * 6); filter: drop-shadow(0 0 calc(var(--u) * 2) var(--pink)); }
 .slots.lobby:has(.off, .empty) .heart { filter: grayscale(1); opacity: .35; }
 /* during a question: who already answered, small, two cards of one size */
@@ -155,7 +156,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .slots.mini .slot { grid-template-columns: auto minmax(0, 1fr); width: calc(var(--u) * 36); min-width: 0; padding: calc(var(--u) * .6) calc(var(--u) * 2.4) calc(var(--u) * .6) calc(var(--u) * .6); font-size: calc(var(--u) * 2.8); }
 .slots.mini .slot b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slots.mini .ini { width: calc(var(--u) * 4.4); height: calc(var(--u) * 4.4); font-size: calc(var(--u) * 2.4); }
-.slots.mini small { font-size: calc(var(--u) * 2.1); }
+.slots.mini small { font-size: calc(var(--u) * 2.6); }
 /* several couples */
 .pairs { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 2) calc(var(--u) * 3.56); }
 .pairbox { display: flex; align-items: center; gap: calc(var(--u) * 1.78); padding: calc(var(--u) * 1) calc(var(--u) * 1.78); border-radius: calc(var(--u) * 2.5); border: calc(var(--u) * .3) dashed var(--line); }
@@ -266,9 +267,10 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .medal b { display: block; font-size: calc(var(--u) * 2.6); }
 .medal small { font-size: calc(var(--u) * 3); color: var(--dim); }
 .letters { display: flex; flex-direction: column; gap: calc(var(--u) * 2); max-width: calc(var(--u) * 110); }
+.letters:has(figure:nth-child(5)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: calc(var(--u) * 150); } /* many letters: two columns, or the one tall column shrinks them all */
 .letters figure { margin: 0; padding: calc(var(--u) * 2) calc(var(--u) * 3); border-radius: calc(var(--u) * 2); background: var(--panel); border-left: calc(var(--u) * .6) solid var(--violet); text-align: left; }
 .letters blockquote { margin: 0; font-size: calc(var(--u) * 3.6); }
-.letters figcaption { margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 2.4); color: var(--dim); }
+.letters figcaption { margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 3); color: var(--dim); }
 
 /* ==== phone ==== */
 
@@ -465,7 +467,7 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .phone form:has(.stmt) { gap: .7rem; }
 .stmt { display: flex; align-items: center; gap: .6rem; width: 100%; }
 .stmt [name=st] { flex: 1; min-width: 0; margin: 0; padding: .55rem .8rem; font-size: 1rem; font-family: inherit; resize: none; } /* long sentences wrap instead of scrolling out of sight */
-.stmt label { width: auto; display: flex; flex-direction: column; align-items: center; font-size: .85rem; }
+.stmt label { width: auto; display: flex; flex-direction: column; align-items: center; font-size: .9rem; }
 .stmt input[type=radio] { width: 1.6rem; height: 1.6rem; margin: 0 0 .2rem; padding: 0; accent-color: var(--pink); }
 /* Rysowanie: the pad, the colors and the buttons, in the middle of the phone */
 .phone.drawing { gap: .75rem; }
@@ -475,12 +477,13 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .phone.drawing .row:has(> h2) { flex-wrap: wrap; padding-right: 3.25rem; } /* clear of the ⋯ corner button; a long word pushes the clock to the next line */
 .phone.drawing .row .timer { margin-left: auto; }
 .phone.drawing .row h2 { min-width: 0; overflow-wrap: anywhere; }
-.swatches { display: flex; justify-content: center; gap: .4rem; }
-.swatches button { width: min(2.75rem, 12vw); height: min(2.75rem, 12vw); /* six fit on a 320 px screen */ border-radius: 50%; border: 3px solid var(--panel); background: var(--c); }
+.swatches { display: flex; justify-content: center; gap: .25rem; }
+@media (max-width: 19.75rem) { .swatches { display: grid; grid-template-columns: repeat(3, auto); } } /* six no longer fit in a row: 3 + 3, never 5 + 1 */
+.swatches button { width: 2.75rem; height: 2.75rem; /* six fit on a 320 px screen */ border-radius: 50%; border: 3px solid var(--panel); background: var(--c); }
 .swatches button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 .8rem var(--c); }
 @media (max-height: 500px) { /* a phone turned sideways: less height for the title, the colors in one row */
   .phone h1 { font-size: 1.4rem; }
-  .stmt [name=st] { height: 2.6rem; }
+  .stmt [name=st] { height: 2.75rem; }
 }
 @media (max-height: 500px) and (min-width: 560px) { .colors { grid-template-columns: repeat(8, 1fr); } } /* one row, if the dots stay big enough */
 @media (max-height: 500px) and (orientation: landscape) { /* drawing sideways: the pad as tall as the screen, the rest beside it */

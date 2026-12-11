@@ -307,16 +307,21 @@ function fit() {
   const app = $('app'), stage = app.parentElement;
   app.style.zoom = 1;
   const most = document.querySelector('main').classList.contains('ingame') ? 1.5 : 1; // the menu shares the room with the QR code
-  // the join code beside the menu takes part of the stage's width
-  const box = $('joinbox'), side = box.hidden || getComputedStyle(box).position === 'absolute' ? 0 : box.offsetWidth + parseFloat(getComputedStyle(stage).columnGap), room = stage.clientWidth - side;
-  const z = Math.min(most, stage.clientHeight / app.scrollHeight, room / app.scrollWidth * most);
+  // the join code beside the menu takes part of the stage's width (above it, on a tall screen: of its height)
+  const box = $('joinbox'), cs = getComputedStyle(stage), col = cs.flexDirection === 'column';
+  const side = box.hidden || getComputedStyle(box).position === 'absolute' ? 0 : (col ? box.offsetHeight : box.offsetWidth) + parseFloat(cs.columnGap);
+  const room = stage.clientWidth - (col ? 0 : side), tall = stage.clientHeight - (col ? side : 0);
+  let z = Math.min(most, tall / app.scrollHeight, room / app.scrollWidth * most);
+  app.style.zoom = z;
+  // a shrunk menu is as wide as the stage allows and re-wraps shorter (couples in one row, not four): back up once
+  z = Math.max(z, Math.min(most, tall / (app.getBoundingClientRect().height / z)));
   app.style.zoom = z;
   // text re-wraps at the new size: one more pass, in real pixels, takes back whatever overflows
   // (#app must not have a max-height: capped at the stage, it would hide the overflow from this pass)
   // (a long word that cannot wrap sticks out of #app's box, and glyph widths do not scale exactly: count scrollWidth too)
   const r = app.getBoundingClientRect(), w = Math.max(r.width, app.scrollWidth * z);
-  if (r.height > stage.clientHeight + 1 || w > room + 1) {
-    app.style.zoom = z * Math.min(stage.clientHeight / r.height, room / w);
+  if (r.height > tall + 1 || w > room + 1) {
+    app.style.zoom = z * Math.min(tall / r.height, room / w);
   }
 }
 // a window being resized fires many events: one fit a frame

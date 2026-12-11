@@ -338,10 +338,11 @@ const measure = ({ phone, vw, vh, factor }) => {
   const rgba = c => { const m = c.match(/[\d.]+/g)?.map(Number) || [0, 0, 0, 0]; return [m[0], m[1], m[2], m[3] ?? 1]; };
   const over = (top, bottom) => [0, 1, 2].map(i => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1);
   const lum = c => { const [r, g, b] = c.slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
-  const minText = phone ? 14 / factor : .022 * Math.min(vh, vw * .5625); // the projector's picture is 16:9 and fits the screen: a tall screen is as wide as the picture
+  // the projector's picture is 16:9 and fits the screen: a tall screen is as wide as the picture; whoever chose a smaller text with "-" got it
+  const minText = phone ? 14 / factor : .022 * Math.min(vh, vw * .5625) * Math.min(1, +getComputedStyle(document.documentElement).getPropertyValue('--zoom') || 1);
   for (const el of texts) {
     const cs = getComputedStyle(el);
-    const size = parseFloat(cs.fontSize) * (el.currentCSSZoom || 1);
+    const size = parseFloat(cs.fontSize) * (el instanceof SVGElement ? el.getScreenCTM().a : el.currentCSSZoom || 1); // a chart's text is drawn at the scale of its viewBox
     const least = phone && el.tagName === 'SMALL' ? 13 / factor : minText; // <small> is a caption: 13 px is enough
     if (size < least - .05 && (phone || !el.children.length)) add('tekst-maly', el, `${size.toFixed(1)} px, najmniej ${least.toFixed(1)}`);
     if (el.closest(':disabled') || rgba(cs.color)[3] === 0) continue; // an inactive control has no contrast requirement; a transparent color is text painted with its background
