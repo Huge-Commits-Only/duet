@@ -543,8 +543,10 @@ await s2.locator('.slot.on').nth(1).waitFor();
 // A reload brings back the very same screen on the phones and the projector: the state lives in the game.
 // The projector is checked again at the end, as a phone that reloads drops out of it for a moment.
 async function same(what, ...pages) {
-  const before = await Promise.all(pages.map(text));
-  const back = (p, i) => p.waitForFunction(t => document.getElementById('app').innerText === t, before[i])
+  // the clock line is left out: a slower browser (WebKit) is a second behind after the reload, and the clock has moved on
+  const noClock = t => t.replace(/^\d+ s$/gm, '');
+  const before = await Promise.all(pages.map(async p => noClock(await text(p))));
+  const back = (p, i) => p.waitForFunction(t => document.getElementById('app').innerText.replace(/^\d+ s$/gm, '') === t, before[i])
     .catch(async () => check(false, `${what}: the screen is not the same after a reload:\n${before[i]}\n---\n${await text(p)}`));
   for (const [i, p] of pages.entries()) {
     await p.reload();

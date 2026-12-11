@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
 const { SHOTS, ONLY, DUET_BIN, DUET_TMP, PORT } = process.env;
 const only = ONLY ? new RegExp(ONLY) : null;
@@ -99,11 +99,12 @@ async function closeWorld() {
 
 // ---- pages ----
 const browser = await chromium.launch();
+const phones = process.env.BROWSER === 'webkit' ? await webkit.launch() : browser; // webkit = the engine of the players' iPhones; the projector stays in Chromium
 const isPhone = name => !name.startsWith('screen');
 const phoneCtx = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'dark' };
 const screenCtx = { viewport: { width: 1280, height: 720 }, colorScheme: 'dark' };
 async function open(name, path, { hint = false, ctx = {} } = {}) {
-  const context = await browser.newContext({ ...(isPhone(name) ? phoneCtx : screenCtx), ...ctx });
+  const context = await (isPhone(name) ? phones : browser).newContext({ ...(isPhone(name) ? phoneCtx : screenCtx), ...ctx });
   // Dalej stays locked 5 s after a result; the one-time "Pełny ekran" hint only where a step shoots it
   await context.addInitScript(hint => {
     localStorage.setItem('duet-wait', '300');
@@ -274,17 +275,15 @@ const measure = ({ phone, vw, vh, factor }) => {
   const scope = modal || document.body;
   const all = [...scope.querySelectorAll('*')].filter(shown);
   const texts = all.filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !['SCRIPT', 'STYLE', 'OPTION'].includes(el.tagName));
-  const textBox = el => { // the text itself, not the block around it
-    const r = document.createRange();
-    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  const textBoxes = el => { // the text itself, line by line: a name wrapped onto the next line is no box spanning both lines
+    const r = document.createRange(), out = [];
     for (const n of el.childNodes) {
       if (n.nodeType !== 3 || !n.textContent.trim()) continue;
       r.selectNodeContents(n);
-      for (const b of r.getClientRects()) { x1 = Math.min(x1, b.left); y1 = Math.min(y1, b.top); x2 = Math.max(x2, b.right); y2 = Math.max(y2, b.bottom); }
+      // the line box is taller than the letters (ascent and descent of the font): stacked lines touching are not overlapping text
+      for (const b of r.getClientRects()) if (b.width) out.push({ left: b.left, top: b.top + b.height * .15, right: b.right, bottom: b.bottom - b.height * .15 });
     }
-    // the line box is taller than the letters (ascent and descent of the font): stacked lines touching are not overlapping text
-    const inset = (y2 - y1) * .15;
-    return x2 > x1 ? { left: x1, top: y1 + inset, right: x2, bottom: y2 - inset } : null;
+    return out;
   };
 
   // sideways scrolling of the whole page, and the deepest elements that stick out
@@ -304,7 +303,7 @@ const measure = ({ phone, vw, vh, factor }) => {
   // overlapping: controls, texts and the QR code; never an element with its own descendant
   const controls = [...scope.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, label.btn, [role=button]')].filter(shown)
     .map(el => el.matches('input[type=radio], input[type=checkbox]') && el.closest('label') || el).filter((el, i, a) => a.indexOf(el) === i);
-  const boxes = [...controls.map(el => [el, visibleBox(el)]), ...texts.filter(el => !el.closest('button, a, label.btn, summary')).map(el => [el, visibleBox(el, textBox(el), el)]), // an ellipsis hides the rest
+  const boxes = [...controls.map(el => [el, visibleBox(el)]), ...texts.filter(el => !el.closest('button, a, label.btn, summary')).flatMap(el => textBoxes(el).map(r => [el, visibleBox(el, r, el)])), // an ellipsis hides the rest
     ...[...scope.querySelectorAll('#qr, canvas')].filter(shown).map(el => [el, visibleBox(el)])].filter(([, b]) => b);
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
@@ -380,7 +379,7 @@ async function frame(page) { await page.evaluate(() => new Promise(r => requestA
 async function mirror(name, ctx, route) {
   const src = w.p[name];
   const store = await src.evaluate(() => JSON.stringify(Object.entries(localStorage)));
-  const context = await browser.newContext({ ...(isPhone(name) ? phoneCtx : screenCtx), ...ctx });
+  const context = await (isPhone(name) ? phones : browser).newContext({ ...(isPhone(name) ? phoneCtx : screenCtx), ...ctx });
   await context.addInitScript(s => { for (const [k, v] of JSON.parse(s)) localStorage.setItem(k, v); }, store);
   if (route) await context.route(...route);
   const page = await context.newPage();
@@ -1023,7 +1022,7 @@ flow('otoczenie', () => world(),
   }, [['a', ONE], ['b', ONE], ['screen', WIDE]], { net: true }),
   step('wolna-siec', 'ladowanie', async () => {
     // a third phone on a slow network: every request 2 s late
-    const ctx = await browser.newContext(phoneCtx);
+    const ctx = await phones.newContext(phoneCtx);
     await ctx.route('**/*', async r => { await sleep(2000); await r.continue().catch(() => {}); });
     const page = await ctx.newPage();
     page.errs = [];
@@ -1073,6 +1072,7 @@ for (const f of flows) {
   await closeWorld();
 }
 await browser.close();
+await phones.close();
 
 // ---- summary ----
 const time = Math.round((Date.now() - started) / 1000);

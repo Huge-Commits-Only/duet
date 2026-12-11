@@ -341,7 +341,7 @@ a.btn, label.btn { display: block; text-align: center; text-decoration: none; cu
 .picker button[aria-pressed="true"] { border-color: var(--pink); box-shadow: 0 0 1rem var(--pink); font-weight: 700; }
 .picker button:disabled { opacity: .35; }
 .phone .picker:not(.mode) { position: relative; gap: 0; margin-top: 1.6rem; padding: .25rem; border-radius: 1rem; background: var(--panel); border: 2px solid var(--line); }
-.phone .picker:not(.mode) legend { position: absolute; top: -1.55rem; left: .2rem; padding: 0; } /* above the box, not on its border */
+.phone .picker:not(.mode) legend { position: absolute; top: -1.55rem; left: .2rem; right: .2rem; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* above the box, not on its border: one line, as the box starts right under it */
 #join > small { margin-top: -.85rem; color: var(--dim); font-size: .85rem; }
 .phone .picker:not(.mode) button { border: 0; border-radius: .75rem; background: none; }
 .phone .picker:not(.mode) button[aria-pressed="true"] { background: linear-gradient(90deg, var(--pink-ink), var(--violet-ink)); box-shadow: 0 0 1rem -.2rem var(--pink); color: #fff; }
