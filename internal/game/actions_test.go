@@ -171,3 +171,40 @@ func TestDropMovesItOn(t *testing.T) {
 		t.Fatalf("ending the game waits only voteHold for a phone that left: phase=%s", g.phase)
 	}
 }
+
+// A phone that drops in any phase starts the wait: when it is up, Dalej and a vote go on without it.
+func TestDropInQuestionStillMovesOn(t *testing.T) {
+	old := voteHold
+	voteHold = 50 * time.Millisecond
+	t.Cleanup(func() { voteHold = old })
+	g := started(t, "wolisz")
+	byID := map[string]chan []byte{}
+	g.mu.Lock()
+	for ch, id := range g.subs {
+		byID[id] = ch
+	}
+	g.mu.Unlock()
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			g.mu.Lock()
+			done := ok()
+			g.mu.Unlock()
+			if done {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatal(what)
+			}
+		}
+	}
+	g.Act("b", "answer", "", "0")
+	g.Unsubscribe(byID["b"]) // answered, then the screen went dark: still in the question
+	g.Act("a", "answer", "", "0")
+	g.Act("a", "next", "", "")
+	waitFor("Dalej waits for good for a phone that dropped during the question", func() bool { return g.phase == "question" && g.round == 2 })
+	b := g.Subscribe("b")
+	g.Unsubscribe(b)
+	g.Act("a", "skip", "", "")
+	waitFor("a skip vote waits for good for a phone that dropped just before it", func() bool { return g.round == 3 || g.phase == "reveal" })
+}

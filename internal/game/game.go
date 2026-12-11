@@ -126,9 +126,7 @@ func New(dataDir string) *Game {
 			g.gone[pl.ID] = clock()
 		}
 	}
-	if g.phase == "reveal" { // Dalej of a phone that does not come back after the restart
-		time.AfterFunc(voteHold, g.dropped)
-	}
+	time.AfterFunc(voteHold, g.dropped) // Dalej or a vote of a phone that does not come back after the restart
 	return g
 }
 
@@ -623,8 +621,6 @@ func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 		case slot >= 0:
 			target.players[slot] = np
 			target.stakes[slot] = "" // a different phone took the seat: the old secret is not theirs
-		default:
-			return ErrFull
 		}
 		if old != nil { // moved over from another couple
 			old.leave(at)
@@ -667,6 +663,7 @@ func (g *Game) Unsubscribe(ch chan []byte) {
 		if g.conns[id]--; g.conns[id] <= 0 {
 			delete(g.conns, id)
 			g.gone[id] = clock()
+			time.AfterFunc(voteHold, g.dropped) // whatever waits for this phone by then (Dalej, a vote) goes on without it
 		}
 		for gid := range g.gone { // phones that lost their seat (removed, replaced) are not waited for
 			if p, _ := g.find(gid); p == nil {
@@ -679,9 +676,6 @@ func (g *Game) Unsubscribe(ch chan []byte) {
 	if g.phase == "question" || g.phase == "reveal" || g.vote != nil { // the one everybody waited for may be the one who left
 		if g.phase == "question" {
 			g.settle()
-		}
-		if g.phase == "reveal" || g.vote != nil {
-			time.AfterFunc(voteHold, g.dropped)
 		}
 		g.carryOut()
 		g.botsThink()

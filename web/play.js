@@ -455,7 +455,7 @@ const lockLeft = s => (s.mode === 'rysowanie' ? 0 : COUNT) + WAIT - since(s);
 const nextBtn = s => h('button', { className: 'btn later', type: 'button', disabled: lockLeft(s) > 0, style: `animation-delay:${Math.max(0, countLeft(s))}ms`,
   onclick: () => act('next') }, s.round === s.rounds ? 'Zobacz wynik' : 'Dalej');
 function revealScreen(s, { p }) {
-  const notYet = s.pairs.flatMap(x => x.players).filter(o => o.online && !o.bot && !o.ready).map(o => o.name);
+  const notYet = s.pairs.flatMap(x => x.players).filter(o => !o.bot && !o.ready).map(o => o.name);
   if (p.ready) return [look('Czekamy na: ' + (s.multi ? 'pozostałych' : notYet.join(', '))), actions(banBtn(s), quitBtn())];
   const left = countLeft(s);
   return [

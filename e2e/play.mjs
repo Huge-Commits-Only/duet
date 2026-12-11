@@ -520,6 +520,7 @@ const data2 = mkdtempSync(join(tmpdir(), 'duet-'));
 let server2;
 process.on('exit', () => { server2?.kill(); rmSync(data2, { recursive: true, force: true }); });
 async function start2() {
+  check(!(await fetch(base2 + '/healthz').then(r => r.ok, () => false)), `port ${port2} is taken: the second server would be another run's`);
   server2 = spawn(new URL('../bin/duet', import.meta.url).pathname, { env: { ...process.env, DATA_DIR: data2, PORT: String(port2), PUBLIC_URL: '' }, stdio: 'ignore' });
   for (let i = 0; !(await fetch(base2 + '/healthz').then(r => r.ok, () => false)); i++) {
     check(i < 100, 'the second server never started');
@@ -682,6 +683,7 @@ await drawer.getByRole('button', { name: 'Zgoda', exact: true }).click();
 await x.getByRole('button', { name: 'Start', exact: true }).waitFor();
 console.log('✔ rysunek po przeładowaniu');
 server2.kill(); // a child still running would keep this test from ending
+await new Promise(r => server2.once('exit', r)); // it may be saving: the data dir goes only after
 
 await browser.close();
 if (errors.length) {

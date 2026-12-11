@@ -90,7 +90,7 @@ async function world({ backup = 'pusta', pack = false, edge = false } = {}) {
   return w;
 }
 async function closeWorld() {
-  if (!w) return;
+  if (!w) return stopServer(); // a server that never answered is still running
   for (const p of Object.values(w.p)) await p.context().close().catch(() => {});
   await stopServer();
   rmSync(w.dir, { recursive: true, force: true });
