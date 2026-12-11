@@ -11,7 +11,10 @@ import (
 
 func TestJoin(t *testing.T) {
 	g := New(t.TempDir())
-	for _, bad := range [][3]string{{"", "Natalia", "#ff00aa"}, {"a", "  ", "#ff00aa"}, {"a", "Natalia", "red"}, {"a", "abcdefghijklmnopqrstu", "#ff00aa"}} {
+	if g.join("a", "abcdefghijklmnopqrstu", "#ff00aa") != errName {
+		t.Error("a 21-character name must say what the limit is")
+	}
+	for _, bad := range [][3]string{{"", "Natalia", "#ff00aa"}, {"a", "  ", "#ff00aa"}, {"a", "Natalia", "red"}} {
 		if g.join(bad[0], bad[1], bad[2]) != ErrBad {
 			t.Errorf("join%v: want ErrBad", bad)
 		}

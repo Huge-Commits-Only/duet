@@ -261,6 +261,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 @media (display-mode: standalone) { .phone { padding-top: calc(env(safe-area-inset-top) + 2.25rem); } }
 /* whatever scrolls up goes under a solid strip, not under the island */
 body:has(> main.phone)::after { content: ''; position: fixed; inset: 0 0 auto; z-index: 30; height: calc(env(safe-area-inset-top) + .75rem); pointer-events: none; background: linear-gradient(var(--bg) calc(100% - .75rem), transparent); }
+:root:has(main.phone) { scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 7rem); } /* what scrolls into view (a focused field) stops above the sticky Start */
 .phone h1 { font-size: 2rem; }
 .phone h2 { font-size: 1.75rem; }
 /* in a game: no title; the screen's content and its button stay together, a little above the middle */
@@ -273,7 +274,10 @@ body:has(> main.phone)::after { content: ''; position: fixed; inset: 0 0 auto; z
 .phone #app { display: contents; }
 .phone #stakeBox { order: 1; font-size: .95rem; }
 .phone .after, .phone #err, .phone #note { order: 2; }
-.phone .roundline { order: -1; width: 100%; } /* the round always at the top, above the spacer */
+.phone .roundline { order: -1; width: 100%; padding-inline: 3.25rem; } /* the round always at the top, above the spacer; clear of the ⋯ corner button */
+/* a stack inside #app (display: contents) inherits no gap */
+.phone div.stack { gap: .75rem; }
+.phone .stack > .btn.ghost + .btn.ghost { margin-top: 0; }
 #err { color: #ff6b6b; }
 #note { color: var(--green); }
 #err:empty, #note:empty { display: none; }
@@ -291,9 +295,10 @@ body:has(> main.phone)::after { content: ''; position: fixed; inset: 0 0 auto; z
 .btn.ghost + .btn.ghost { margin-top: -.5rem; }
 .btn.ghost.armed { border-color: var(--pink); color: var(--pink); font-weight: 700; } /* the second tap of "Wyczyść" or "Menu" */
 a.btn, label.btn { display: block; text-align: center; text-decoration: none; cursor: pointer; }
-.btn.start { padding: 1.3rem; font-size: 1.5rem; letter-spacing: .04em; }
+.btn.start { padding: min(1.3rem, 3.5vh); font-size: min(1.5rem, 5vh); letter-spacing: .04em; } /* a large text size or zoom must not let it fill the screen */
 /* Start stays in reach above the fold; the shadow in the page color hides what scrolls under it */
 .phone .btn.start { position: sticky; bottom: calc(env(safe-area-inset-bottom) + .75rem); z-index: 5; box-shadow: 0 .4rem 1.6rem -.4rem var(--pink), inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 .6rem 1rem var(--bg); }
+@media (max-height: 500px) { .phone .btn.start { position: static; padding: 1.3rem; font-size: 1.5rem; } } /* sideways or zoomed in there is no room to keep it above the fold */
 /* Dalej waits while the result is read: a dark button whose bar fills up */
 .btn.later:disabled { background: var(--panel); color: var(--dim); border: 2px solid var(--line); box-shadow: none; cursor: default; }
 .btn.later:disabled::after { content: ''; position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: linear-gradient(90deg, var(--pink), var(--violet)); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .1s linear; }
@@ -309,8 +314,8 @@ a.btn, label.btn { display: block; text-align: center; text-decoration: none; cu
 #pairs { grid-template-columns: repeat(4, 1fr); }
 
 /* option rows (tone, length, the joining form): segmented boxes with the label above */
-.picker { width: 100%; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
-.picker.tone { grid-template-columns: 1fr 1fr; } /* two by two, so "Pikantnie 18+" fits */
+.picker { width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.picker.tone { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); } /* two by two, so "Pikantnie 18+" fits; one column when a large text size would not */
 .picker.gear { grid-template-columns: 1fr 1fr; }
 .picker legend { padding: 0 0 .3rem; text-align: left; color: var(--dim); font-size: .9rem; }
 .picker button { min-height: 2.75rem; padding: .45rem .2rem; font-size: .88rem; line-height: 1.15; border-radius: .7rem; border: 2px solid var(--line); background: var(--panel); }
@@ -365,9 +370,9 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 /* the saved list of shared yeses */
 .yes { display: flex; flex-direction: column; gap: .5rem; width: 100%; text-align: left; }
 .yes .row { align-items: center; }
-.yes span { flex: 1; }
+.yes span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .yes .done { opacity: .5; text-decoration: line-through; }
-.yes button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; border: 2px solid var(--line); background: var(--panel); }
+.yes button { flex: none; width: 2.75rem; height: 2.75rem; border-radius: .6rem; border: 2px solid var(--line); background: var(--panel); }
 .yes button[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
 
 /* ⋯ in the corner, and the panel with the rare actions it opens */
@@ -389,14 +394,14 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .vote p { margin: 0; font-size: 1.2rem; font-weight: 700; }
 .vote-icon { font-size: 2.4rem; line-height: 1; }
 .vote-icon .ico { width: 2.6rem; height: 2.6rem; padding: .55rem; border-radius: 50%; background: rgba(255, 61, 154, .16); color: #ff8cc0; }
-.vote-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; width: 100%; }
+.vote-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: .6rem; width: 100%; }
 
 /* a round: what to do now and whose turn it is */
 .do { --c: var(--pink); width: 100%; padding-left: .8rem; border-left: 4px solid var(--c); font-size: 1.15rem; font-weight: 600; text-align: left; }
 .phone .again { font-size: .95rem; }
 .phone .spot { width: 100%; padding: .6rem 1rem; border-width: 2px; border-radius: 1rem; box-shadow: 0 0 1.2rem -.4rem var(--violet); }
 .phone .spot small { font-size: .85rem; }
-.phone .spot b { font-size: 1.8rem; text-shadow: 0 0 1rem var(--c); }
+.phone .spot b { max-width: 100%; overflow-wrap: anywhere; font-size: 1.8rem; text-shadow: 0 0 1rem var(--c); }
 /* nothing to do: look at the projector */
 .look { display: flex; flex-direction: column; align-items: center; gap: .4rem; padding: 2.5rem 0 1rem; }
 .look .eye { font-size: 4.5rem; line-height: 1; }
@@ -405,7 +410,7 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 
 /* the pad: filled tiles in the shape and color of the projector's answers, the shape above the text */
 .padgrid { display: grid; grid-template-columns: 1fr; gap: .75rem; width: 100%; flex: none; }
-.padgrid.n4 { grid-template-columns: 1fr 1fr; gap: .7rem; }
+.padgrid.n4 { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 40%)), 1fr)); gap: .7rem; } /* one column when two do not fit (large text, zoom) */
 .padgrid .pick { --k: var(--violet); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .45rem; padding: .9rem 1rem;
   border: 2px solid var(--k); background: var(--k); /* iOS before 16.2 has no color-mix */
   border: 2px solid color-mix(in srgb, var(--k) 80%, white); border-radius: 1.2rem; background: linear-gradient(150deg, color-mix(in srgb, var(--k) 62%, #1a1030), color-mix(in srgb, var(--k) 22%, #1a1030));
@@ -449,15 +454,18 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .phone.drawing { gap: .75rem; }
 .phone.drawing::after { flex-grow: 1; }
 .phone .pad { width: 100%; max-width: min(100%, 55dvh); margin-inline: auto; border-radius: 1rem; } /* sideways it would be taller than the screen */
-.phone .timer { font-size: 2rem; }
+.phone .timer { font-size: 2rem; white-space: nowrap; }
+.phone.drawing .row:has(> h2) { flex-wrap: wrap; padding-right: 3.25rem; } /* clear of the ⋯ corner button; a long word pushes the clock to the next line */
+.phone.drawing .row .timer { margin-left: auto; }
+.phone.drawing .row h2 { min-width: 0; overflow-wrap: anywhere; }
 .swatches { display: flex; justify-content: center; gap: .4rem; }
 .swatches button { width: min(2.75rem, 12vw); height: min(2.75rem, 12vw); /* six fit on a 320 px screen */ border-radius: 50%; border: 3px solid var(--panel); background: var(--c); }
 .swatches button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 .8rem var(--c); }
 @media (max-height: 500px) { /* a phone turned sideways: less height for the title, the colors in one row */
   .phone h1 { font-size: 1.4rem; }
-  .colors { grid-template-columns: repeat(8, 1fr); }
   .stmt [name=st] { height: 2.6rem; }
 }
+@media (max-height: 500px) and (min-width: 560px) { .colors { grid-template-columns: repeat(8, 1fr); } } /* one row, if the dots stay big enough */
 @media (max-height: 500px) and (orientation: landscape) { /* drawing sideways: the pad as tall as the screen, the rest beside it */
   .phone.drawing { display: grid; grid-template-columns: auto minmax(0, 18rem); align-content: center; justify-content: center; gap: .6rem 1.25rem; max-width: none;
     padding-top: calc(env(safe-area-inset-top) + .75rem); padding-bottom: calc(env(safe-area-inset-bottom) + .75rem); }
@@ -471,14 +479,16 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .phone .count { padding: 3rem 0 1rem; font-size: 9rem; text-shadow: 0 0 2rem var(--pink), 0 0 4rem rgba(255, 61, 154, .5); }
 /* the end of a game: the result in a card, then what next, then the letter for a year from now */
 .endcard { display: flex; flex-direction: column; align-items: center; gap: .5rem; width: 100%; padding: 1.4rem 1rem; border-radius: 1.2rem; background: linear-gradient(160deg, #2b1650, var(--panel)); border: 2px solid var(--violet); box-shadow: 0 0 2rem -.4rem var(--violet); }
-.endcard .big { font-size: 4.5rem; line-height: 1; }
-.endcard .big.half { font-size: 3rem; }
+.endcard .big { font-size: min(4.5rem, 24vw); line-height: 1; }
+.endcard .big.half { font-size: min(3rem, 16vw); }
 .endcard h2 { font-size: 1.6rem; }
 .endcard .stake { font-size: .95rem; }
 .phone .stake { width: 100%; padding: .7rem; border-width: 2px; border-radius: .8rem; }
 .phone .list span { padding: .4rem .9rem; border-width: 2px; border-radius: .7rem; font-size: 1rem; }
-.phone .ranking { width: 100%; font-size: 1.1rem; border-spacing: 0 .4rem; }
-.phone .ranking td { padding: .6rem .7rem; }
+.phone .ranking { width: 100%; table-layout: fixed; font-size: 1.1rem; border-spacing: 0 .4rem; }
+.phone .ranking td { padding: .6rem .5rem; overflow-wrap: anywhere; }
+.phone .ranking td:first-child { width: 2.75rem; }
+.phone .ranking td:last-child { width: 5rem; }
 .phone .ranking .hit td { --b: 2px; }
 .phone .talk p { padding: .6rem .9rem; border-left-width: 4px; border-radius: .6rem; font-size: 1rem; }
 .phone .letters { width: 100%; max-width: 100%; }
@@ -487,7 +497,13 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .phone .letters figcaption { font-size: .85rem; }
 .capsule { width: 100%; text-align: left; }
 .capsule p { margin: .4rem 0; }
-.capsule textarea { font-family: inherit; resize: none; }
+.capsule textarea { display: block; font-family: inherit; resize: none; }
+.capsule .btn { margin-top: .75rem; }
+/* forced colors drop backgrounds and shadows: buttons keep an outline, the chosen option a heavier one */
+@media (forced-colors: active) {
+  .phone .btn, .phone .picker:not(.mode) button { border: 2px solid ButtonText; }
+  .phone .picker button[aria-pressed="true"], .phone .padgrid .pick[aria-pressed="true"] { outline: 3px solid Highlight; }
+}
 
 /* ==== animations ==== */
 /* entrance animations only move things: content is never hidden waiting for them */

@@ -56,7 +56,10 @@ async function post(path, body) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 5000); // not AbortSignal.timeout: missing before iOS 16
   const r = await fetch(path, { method: 'POST', body: JSON.stringify({ id: me.id, ...body }), signal: stop.signal }).catch(() => null);
   clearTimeout(timer);
-  if (!r || !r.ok) $('err').textContent = await failure(r);
+  if (!r || !r.ok) {
+    $('err').textContent = await failure(r);
+    $('err').scrollIntoView({ block: 'nearest' }); // below the fold it would go unseen
+  }
   return r ? r.ok : null;
 }
 // a 5xx is the proxy's page while the game restarts, not a reason from the game

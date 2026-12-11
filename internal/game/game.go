@@ -131,6 +131,8 @@ func New(dataDir string) *Game {
 
 var (
 	ErrBad         = errors.New("niepoprawne dane: odśwież stronę i spróbuj jeszcze raz")
+	errName        = errors.New("imię może mieć najwyżej 20 znaków")
+	errInk         = errors.New("rysunek jest za duży: wyczyść go i narysuj prościej")
 	ErrFull        = errors.New("ta para jest już w komplecie: wybierz inny numer pary")
 	ErrColor       = errors.New("ten kolor ma już ktoś inny, wybierz inny")
 	ErrTaken       = errors.New("to imię gra już na innym telefonie: zamknij tam grę albo poczekaj, aż się rozłączy")
@@ -557,7 +559,10 @@ func (g *Game) join(id, name, color string) error { return g.JoinAs(id, name, co
 // game is on; in the lobby it may move to another couple.
 func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 	name = strings.TrimSpace(name)
-	if id == "" || len(id) > 64 || name == "" || utf8.RuneCountInString(name) > 20 || strings.ContainsFunc(name, unicode.IsControl) || !colorRe.MatchString(color) ||
+	if utf8.RuneCountInString(name) > 20 {
+		return errName
+	}
+	if id == "" || len(id) > 64 || name == "" || strings.ContainsFunc(name, unicode.IsControl) || !colorRe.MatchString(color) ||
 		form != "" && form != "m" && form != "f" || n < 0 || n >= maxPairs {
 		return ErrBad
 	}

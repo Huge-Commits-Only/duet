@@ -148,7 +148,10 @@ func (g *Game) do(id, act, key, value string) error {
 	case act == "draw" && g.phase == "question" && g.mode == "rysowanie" && me == g.subj:
 		// value: "x,y,x,y…" on a 0-1000 square; key "new" or "new:<color>" starts a stroke, otherwise the last one continues
 		fields := strings.Split(value, ",")
-		if len(fields)%2 != 0 || g.ink+len(fields) > maxInk {
+		if g.ink+len(fields) > maxInk {
+			return errInk
+		}
+		if len(fields)%2 != 0 {
 			return ErrBad
 		}
 		color := 0

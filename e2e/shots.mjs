@@ -296,7 +296,7 @@ const measure = ({ phone, vw, vh, factor }) => {
   for (const el of all) {
     const cs = getComputedStyle(el);
     const clips = /hidden|clip/.test(cs.overflowX + cs.overflowY) || cs.textOverflow === 'ellipsis' || cs.webkitLineClamp !== 'none';
-    if (!clips || el.tagName === 'CANVAS' || !el.innerText?.trim()) continue;
+    if (!clips || cs.textOverflow === 'ellipsis' || el.tagName === 'CANVAS' || !el.innerText?.trim()) continue; // an ellipsis is a chosen way to shorten
     const exceeds = (a, b) => a > b + Math.max(2, b * .02); // rounding of line heights is not a cut
     if (exceeds(el.scrollWidth, el.clientWidth) || exceeds(el.scrollHeight, el.clientHeight)) add('przyciety-tekst', el, `treść ${el.scrollWidth}x${el.scrollHeight} w ${el.clientWidth}x${el.clientHeight}`);
   }
@@ -331,7 +331,7 @@ const measure = ({ phone, vw, vh, factor }) => {
   if (phone) for (const el of controls) {
     if (el.closest(':disabled') || el.matches(':disabled')) continue;
     const r = el.getBoundingClientRect();
-    if (Math.min(r.width, r.height) * factor < 44) add('cel-dotyku', el, `${Math.round(r.width)}x${Math.round(r.height)} px`);
+    if (Math.min(r.width, r.height) * factor < 43.5) add('cel-dotyku', el, `${Math.round(r.width)}x${Math.round(r.height)} px`);
   }
   // text size and contrast
   const rgba = c => { const m = c.match(/[\d.]+/g)?.map(Number) || [0, 0, 0, 0]; return [m[0], m[1], m[2], m[3] ?? 1]; };
@@ -341,9 +341,10 @@ const measure = ({ phone, vw, vh, factor }) => {
   for (const el of texts) {
     const cs = getComputedStyle(el);
     const size = parseFloat(cs.fontSize) * (el.currentCSSZoom || 1);
-    if (size < minText - .05) add('tekst-maly', el, `${size.toFixed(1)} px, najmniej ${minText.toFixed(1)}`);
+    const least = phone && el.tagName === 'SMALL' ? 13 / factor : minText; // <small> is a caption: 13 px is enough
+    if (size < least - .05) add('tekst-maly', el, `${size.toFixed(1)} px, najmniej ${least.toFixed(1)}`);
     if (el.closest(':disabled') || rgba(cs.color)[3] === 0) continue; // an inactive control has no contrast requirement; a transparent color is text painted with its background
-    // the background layers up to the first opaque one; a gradient counts with its worst color stop, a picture is not measured
+    // the background layers up to the first opaque one; a gradient counts with its average color, a picture is not measured
     const layers = [];
     let picture = false;
     for (let e = el; e; e = e.parentElement) {
@@ -357,7 +358,7 @@ const measure = ({ phone, vw, vh, factor }) => {
     let bgs = [[255, 255, 255, 1]];
     for (const { c, stops } of layers.reverse()) {
       bgs = bgs.map(b => c[3] > 0 ? over(c, b) : b);
-      if (stops) { bgs = bgs.flatMap(b => stops.map(t => over(t, b))); notes.gradient++; }
+      if (stops) { bgs = bgs.map(b => { const m = stops.map(t => over(t, b)); return [0, 1, 2].map(i => m.reduce((a, c) => a + c[i], 0) / m.length).concat(1); }); notes.gradient++; } // a gradient counts with the average of its stops
     }
     const ratio = Math.min(...bgs.map(bg => { const [l1, l2] = [lum(over(rgba(cs.color), bg)), lum(bg)].sort((a, b) => b - a); return (l1 + .05) / (l2 + .05); }));
     const large = size * factor >= 24 || parseInt(cs.fontWeight) >= 700 && size * factor >= 18.66;

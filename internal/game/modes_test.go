@@ -571,6 +571,10 @@ func TestRysowanie(t *testing.T) {
 	if !slices.Equal(g.colors, []int{3}) || !strings.Contains(string(g.view("")), `"colors":[3]`) || g.Act("a", "draw", "new:6", "1,1") == nil {
 		t.Fatalf("each stroke keeps its color, and only the palette's: %v", g.colors)
 	}
+	if g.ink = maxInk; g.Act("a", "draw", "", "1,1") != errInk {
+		t.Fatal("a drawing over the limit must say it is too big")
+	}
+	g.ink = 2
 	g.cur.Alt = []string{"Synonim"}
 	g.Act("b", "answer", "", "synonim")
 	if g.phase != "reveal" || !g.hit || g.points != [2]int{1, 2} {
