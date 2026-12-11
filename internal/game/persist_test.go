@@ -9,7 +9,8 @@ import (
 )
 
 // Tests write game.json with Flush: a timer firing after a test would write into its removed folder.
-func init() { saveDelay = time.Hour }
+// Nor may a vote timer fire: tests move the clock and call dropped themselves.
+func init() { saveDelay, voteHold = time.Hour, time.Hour }
 
 // game.json is written once the changes stop for saveDelay, and Flush writes it at once.
 func TestSaveWaits(t *testing.T) {
@@ -58,8 +59,12 @@ func TestRestartKeepsTheGame(t *testing.T) {
 	if err := r.Act("a", "answer", "", "31"); err != nil || r.phase != "reveal" || r.points != [2]int{3, 3} {
 		t.Fatalf("the restored game must simply continue: %v phase=%s points=%v", err, r.phase, r.points)
 	}
-	if err := r.Act("a", "next", "", ""); err != nil || r.round != 3 { // "Dalej" in the first reveal after a restart
-		t.Fatalf("the reveal after a restart must move on: %v round=%d", err, r.round)
+	if err := r.Act("a", "next", "", ""); err != nil || r.round != 2 { // "Dalej" in the first reveal after a restart…
+		t.Fatalf("Dalej waits voteHold for the phone not back yet: %v round=%d", err, r.round)
+	}
+	at(t, time.Now().Add(voteHold))
+	if r.dropped(); r.round != 3 { // …and moves on without it
+		t.Fatalf("the reveal after a restart must move on: round=%d", r.round)
 	}
 
 	// the join code: needed for a new phone, not for one that already has a seat

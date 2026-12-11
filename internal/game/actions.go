@@ -368,12 +368,13 @@ func (g *Game) penaltyPool(kind string) []question {
 	return out
 }
 
-// present lists the ids of the people taking part right now: bots and dropped phones never hold anyone up.
+// present lists the ids of the people taking part right now: bots never hold anyone up, and a dropped
+// phone only for voteHold (a reload or a screen that went dark must not lose them their say).
 func (g *Game) present() []string {
 	var ids []string
 	for _, p := range g.playing {
 		for _, pl := range p.players {
-			if !pl.Bot && g.conns[pl.ID] > 0 {
+			if !pl.Bot && (g.conns[pl.ID] > 0 || clock().Sub(g.gone[pl.ID]) < voteHold) {
 				ids = append(ids, pl.ID)
 			}
 		}
@@ -386,6 +387,19 @@ func (g *Game) present() []string {
 func (g *Game) agreed(set map[string]bool) bool {
 	here := g.present()
 	return len(set) > 0 && len(here) > 0 && !slices.ContainsFunc(here, func(id string) bool { return !set[id] })
+}
+
+// dropped runs voteHold after a phone dropped out (or the server started): a phone not back by then
+// no longer holds up a vote or Dalej, without anyone tapping again.
+func (g *Game) dropped() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.phase == "reveal" || g.vote != nil {
+		g.carryOut()
+		g.botsThink()
+		g.save()
+		g.broadcast()
+	}
 }
 
 // carryOut does what everyone agreed on: the next round after a reveal, or a vote.

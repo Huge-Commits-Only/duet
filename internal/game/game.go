@@ -126,6 +126,9 @@ func New(dataDir string) *Game {
 			g.gone[pl.ID] = clock()
 		}
 	}
+	if g.phase == "reveal" { // Dalej of a phone that does not come back after the restart
+		time.AfterFunc(voteHold, g.dropped)
+	}
 	return g
 }
 
@@ -146,6 +149,10 @@ var (
 
 // seatHold is how long the seat of a phone that went away (screen off, lost Wi-Fi) is kept for it.
 const seatHold = 2 * time.Minute
+
+// voteHold is how long a vote or Dalej waits for a phone that went away before going on without it.
+// A var so tests can keep its timer from firing while another test moves the clock.
+var voteHold = 30 * time.Second
 
 // Key is the join code phones need to take a seat; it goes into the QR link.
 func (g *Game) Key() string { return g.key }
@@ -672,6 +679,9 @@ func (g *Game) Unsubscribe(ch chan []byte) {
 	if g.phase == "question" || g.phase == "reveal" || g.vote != nil { // the one everybody waited for may be the one who left
 		if g.phase == "question" {
 			g.settle()
+		}
+		if g.phase == "reveal" || g.vote != nil {
+			time.AfterFunc(voteHold, g.dropped)
 		}
 		g.carryOut()
 		g.botsThink()

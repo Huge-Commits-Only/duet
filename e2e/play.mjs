@@ -589,15 +589,21 @@ x = await open(null, link2, true, ctx);
 await goOn([x, y]);
 await x.getByText('Runda 4 z 8').waitFor();
 
-// a vote does not wait for a phone that lost its connection
+// a reload or a lost connection of the one still to vote does not push the vote through:
+// the game waits voteHold (30 s, tested in Go) for the phone to come back
 await action(y, 'Pomiń rundę');
 await x.getByText('Jan chce pominąć tę rundę').waitFor();
+await s2.getByText('Jan chce pominąć rundę').waitFor();
+await y.getByText('Czekamy na zgodę: Ola').waitFor();
+await same('vote, the one asked reloads', s2, x, y);
 await x.context().setOffline(true);
 await x.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-await y.getByText('Runda 5 z 8').waitFor();
+await s2.locator('.slot.off').waitFor();
 await x.context().setOffline(false);
 await x.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-await x.getByText('Runda 5 z 8').waitFor();
+await s2.locator('.slot.off').waitFor({ state: 'detached' });
+await x.getByRole('button', { name: 'Zgoda', exact: true }).click();
+await atRound(5, s2, x, y);
 
 // the server restarts (docker stop, then start) mid-round: the game and the answer given come back
 await x.locator('.pick').first().click();
