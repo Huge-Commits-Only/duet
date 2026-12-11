@@ -1,0 +1,839 @@
+{
+  "version": 1,
+  "asked": {
+    "059077319713d468": 16,
+    "7718ed28a7347e2f": 17,
+    "b797707d830436cf": 18,
+    "18ec881f597ed704": 19,
+    "7b44c0d9547472e2": 20,
+    "cc1bb4f406a8d47f": 21,
+    "3ecd77f3488fe7af": 22,
+    "2f5225cc7e19a45e": 23,
+    "238f6daa30b460f1": 24,
+    "10cf12b6e45d1360": 25,
+    "eb79828eef2b3981": 26,
+    "b0c0288ef26cfadd": 27,
+    "b97a6de46e34aee4": 28,
+    "bcacd9dea8e20f4e": 29,
+    "e4030cbcea70a65d": 30
+  },
+  "yes": [
+    {
+      "text": "Wspólny kurs tańca",
+      "done": true
+    },
+    {
+      "text": "Weekend w górach",
+      "done": true
+    },
+    {
+      "text": "Kolacja przy świecach",
+      "done": false
+    },
+    {
+      "text": "Masaż stóp",
+      "done": false
+    },
+    {
+      "text": "Piknik",
+      "done": false
+    },
+    {
+      "text": "Kino samochodowe",
+      "done": false
+    }
+  ],
+  "history": [
+    {
+      "when": "2024-01-01T19:00:00Z",
+      "mode": "wolisz",
+      "tone": "lekko",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 0,
+          "points": [
+            0,
+            0
+          ],
+          "score": 0
+        }
+      ]
+    },
+    {
+      "when": "2024-01-31T20:00:00Z",
+      "mode": "kto",
+      "tone": "romantycznie",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 3,
+          "points": [
+            1,
+            5
+          ],
+          "score": 7
+        }
+      ]
+    },
+    {
+      "when": "2024-03-01T21:00:00Z",
+      "mode": "nigdy",
+      "tone": "pikantnie",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 6,
+          "points": [
+            2,
+            1
+          ],
+          "score": 5
+        }
+      ]
+    },
+    {
+      "when": "2024-03-31T22:00:00Z",
+      "mode": "znasz",
+      "tone": "ostro",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 0,
+          "points": [
+            3,
+            6
+          ],
+          "score": 3
+        }
+      ]
+    },
+    {
+      "when": "2024-04-30T19:00:00Z",
+      "mode": "skala",
+      "tone": "lekko",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 3,
+          "points": [
+            4,
+            2
+          ],
+          "score": 1
+        }
+      ]
+    },
+    {
+      "when": "2024-05-30T20:00:00Z",
+      "mode": "szacowanie",
+      "tone": "romantycznie",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 6,
+          "points": [
+            5,
+            7
+          ],
+          "score": 8
+        }
+      ]
+    },
+    {
+      "when": "2024-06-29T21:00:00Z",
+      "mode": "telepatia",
+      "tone": "pikantnie",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 0,
+          "points": [
+            6,
+            3
+          ],
+          "score": 6
+        }
+      ]
+    },
+    {
+      "when": "2024-07-29T22:00:00Z",
+      "mode": "tak",
+      "tone": "ostro",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 3,
+          "points": [
+            7,
+            8
+          ],
+          "score": 4
+        }
+      ]
+    },
+    {
+      "when": "2024-08-28T19:00:00Z",
+      "mode": "rozmowy",
+      "tone": "lekko",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 6,
+          "points": [
+            8,
+            4
+          ],
+          "score": 2
+        }
+      ]
+    },
+    {
+      "when": "2024-09-27T20:00:00Z",
+      "mode": "wyzwania",
+      "tone": "romantycznie",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 0,
+          "points": [
+            0,
+            0
+          ],
+          "score": 0
+        }
+      ]
+    },
+    {
+      "when": "2024-10-27T21:00:00Z",
+      "mode": "blef",
+      "tone": "pikantnie",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 3,
+          "points": [
+            1,
+            5
+          ],
+          "score": 7
+        }
+      ]
+    },
+    {
+      "when": "2024-11-26T22:00:00Z",
+      "mode": "rysowanie",
+      "tone": "ostro",
+      "rounds": 8,
+      "pairs": [
+        {
+          "names": [
+            "Natalia",
+            "Kuba"
+          ],
+          "matches": 6,
+          "points": [
+            2,
+            1
+          ],
+          "score": 5
+        }
+      ]
+    }
+  ],
+  "banned": [],
+  "rounds": [
+    {
+      "when": "2024-10-27T20:00:00Z",
+      "topic": "uczucia",
+      "gap": 0,
+      "text": "Konstantynopolitańczykowianeczka na czy naprawdę czy Wieczór z planszówką czy naprawdę lubisz robić t?",
+      "mode": "wolisz",
+      "id": "059077319713d468",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": -1,
+      "wasWhen": "2024-04-10T20:00:00Z",
+      "wasSaid": [
+        "Nie",
+        "Tak"
+      ]
+    },
+    {
+      "when": "2024-10-30T20:00:00Z",
+      "topic": "seks",
+      "gap": 37,
+      "text": "Konstantynopolitańczykowianeczkaowskiegoprzedwcz czy Kawa?",
+      "mode": "wolisz",
+      "id": "7718ed28a7347e2f",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": 0
+    },
+    {
+      "when": "2024-11-02T20:00:00Z",
+      "topic": "pieniadze",
+      "gap": 74,
+      "text": "Herbata z miodem czy Kawa z pianką?",
+      "mode": "wolisz",
+      "id": "b797707d830436cf",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": 1
+    },
+    {
+      "when": "2024-11-05T20:00:00Z",
+      "topic": "rozrywka",
+      "gap": 10,
+      "text": "Kto prędzej nazwie kota Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to raz?",
+      "mode": "kto",
+      "id": "18ec881f597ed704",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": -1
+    },
+    {
+      "when": "2024-11-08T20:00:00Z",
+      "topic": "codziennosc",
+      "gap": 47,
+      "text": "Kto prędzej zaśnie na filmie o kotach?",
+      "mode": "kto",
+      "id": "7b44c0d9547472e2",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": 0
+    },
+    {
+      "when": "2024-11-11T20:00:00Z",
+      "topic": "charakter",
+      "gap": 84,
+      "text": "Pisać Konstantynopolitańczykowianeczka czy naprawdę lubisz r",
+      "mode": "nigdy",
+      "id": "cc1bb4f406a8d47f",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": 1,
+      "wasWhen": "2024-04-25T20:00:00Z",
+      "wasSaid": [
+        "Nie",
+        "Tak"
+      ]
+    },
+    {
+      "when": "2024-11-14T20:00:00Z",
+      "topic": "podroze",
+      "gap": 20,
+      "text": "Spać w namiocie na plaży",
+      "mode": "nigdy",
+      "id": "3ecd77f3488fe7af",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": -1
+    },
+    {
+      "when": "2024-11-17T20:00:00Z",
+      "topic": "charakter",
+      "gap": 57,
+      "text": "Jak zareagował(a)byś na Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to raz?",
+      "mode": "znasz",
+      "id": "2f5225cc7e19a45e",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": 0
+    },
+    {
+      "when": "2024-11-20T20:00:00Z",
+      "topic": "codziennosc",
+      "gap": 94,
+      "text": "Twój ulubiony posiłek dnia?",
+      "mode": "znasz",
+      "id": "238f6daa30b460f1",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": 1
+    },
+    {
+      "when": "2024-11-23T20:00:00Z",
+      "topic": "uczucia",
+      "gap": 30,
+      "text": "Jak bardzo lubisz słowo Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to raz?",
+      "mode": "skala",
+      "id": "10cf12b6e45d1360",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": -1
+    },
+    {
+      "when": "2024-11-26T20:00:00Z",
+      "topic": "codziennosc",
+      "gap": 67,
+      "text": "Jak bardzo lubisz deszczowe poniedziałki?",
+      "mode": "skala",
+      "id": "eb79828eef2b3981",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": 0,
+      "wasWhen": "2024-05-10T20:00:00Z",
+      "wasSaid": [
+        "Nie",
+        "Tak"
+      ]
+    },
+    {
+      "when": "2024-11-29T20:00:00Z",
+      "topic": "rozrywka",
+      "gap": 3,
+      "text": "Ile razy dziś powiesz Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to razem?",
+      "mode": "szacowanie",
+      "id": "b0c0288ef26cfadd",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": 1
+    },
+    {
+      "when": "2024-12-02T20:00:00Z",
+      "topic": "codziennosc",
+      "gap": 40,
+      "text": "Ile kroków robisz dziennie, w setkach?",
+      "mode": "szacowanie",
+      "id": "b97a6de46e34aee4",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": -1
+    },
+    {
+      "when": "2024-12-05T20:00:00Z",
+      "topic": "podroze",
+      "gap": 77,
+      "text": "Weekend w Konstantynopolitańczykowianeczka czy naprawdę lubi",
+      "mode": "tak",
+      "id": "bcacd9dea8e20f4e",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": 0
+    },
+    {
+      "when": "2024-12-08T20:00:00Z",
+      "topic": "przyszlosc",
+      "gap": 13,
+      "text": "Wspólny kurs salsy",
+      "mode": "tak",
+      "id": "e4030cbcea70a65d",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": 1
+    },
+    {
+      "when": "2024-12-11T20:00:00Z",
+      "topic": "przyszlosc",
+      "gap": 50,
+      "text": "Konstantynopolitańczykowianeczka na czy naprawdę czy Wieczór z planszówką czy naprawdę lubisz robić t?",
+      "mode": "wolisz",
+      "id": "059077319713d468",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": -1,
+      "wasWhen": "2024-05-25T20:00:00Z",
+      "wasSaid": [
+        "Nie",
+        "Tak"
+      ]
+    },
+    {
+      "when": "2024-12-14T20:00:00Z",
+      "topic": "uczucia",
+      "gap": 87,
+      "text": "Konstantynopolitańczykowianeczkaowskiegoprzedwcz czy Kawa?",
+      "mode": "wolisz",
+      "id": "7718ed28a7347e2f",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": 0
+    },
+    {
+      "when": "2024-12-17T20:00:00Z",
+      "topic": "seks",
+      "gap": 23,
+      "text": "Herbata z miodem czy Kawa z pianką?",
+      "mode": "wolisz",
+      "id": "b797707d830436cf",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": 1
+    },
+    {
+      "when": "2024-12-20T20:00:00Z",
+      "topic": "rozrywka",
+      "gap": 60,
+      "text": "Kto prędzej nazwie kota Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to raz?",
+      "mode": "kto",
+      "id": "18ec881f597ed704",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": -1
+    },
+    {
+      "when": "2024-12-23T20:00:00Z",
+      "topic": "codziennosc",
+      "gap": 97,
+      "text": "Kto prędzej zaśnie na filmie o kotach?",
+      "mode": "kto",
+      "id": "7b44c0d9547472e2",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": 0
+    },
+    {
+      "when": "2024-12-26T20:00:00Z",
+      "topic": "charakter",
+      "gap": 33,
+      "text": "Pisać Konstantynopolitańczykowianeczka czy naprawdę lubisz r",
+      "mode": "nigdy",
+      "id": "cc1bb4f406a8d47f",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": 1,
+      "wasWhen": "2024-06-09T20:00:00Z",
+      "wasSaid": [
+        "Nie",
+        "Tak"
+      ]
+    },
+    {
+      "when": "2024-12-29T20:00:00Z",
+      "topic": "podroze",
+      "gap": 70,
+      "text": "Spać w namiocie na plaży",
+      "mode": "nigdy",
+      "id": "3ecd77f3488fe7af",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": -1
+    },
+    {
+      "when": "2025-01-01T20:00:00Z",
+      "topic": "charakter",
+      "gap": 6,
+      "text": "Jak zareagował(a)byś na Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to raz?",
+      "mode": "znasz",
+      "id": "2f5225cc7e19a45e",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": 0
+    },
+    {
+      "when": "2025-01-04T20:00:00Z",
+      "topic": "codziennosc",
+      "gap": 43,
+      "text": "Twój ulubiony posiłek dnia?",
+      "mode": "znasz",
+      "id": "238f6daa30b460f1",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": 1
+    },
+    {
+      "when": "2025-01-07T20:00:00Z",
+      "topic": "uczucia",
+      "gap": 80,
+      "text": "Jak bardzo lubisz słowo Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to raz?",
+      "mode": "skala",
+      "id": "10cf12b6e45d1360",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": -1
+    },
+    {
+      "when": "2025-01-10T20:00:00Z",
+      "topic": "codziennosc",
+      "gap": 16,
+      "text": "Jak bardzo lubisz deszczowe poniedziałki?",
+      "mode": "skala",
+      "id": "eb79828eef2b3981",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": 0,
+      "wasWhen": "2024-06-24T20:00:00Z",
+      "wasSaid": [
+        "Nie",
+        "Tak"
+      ]
+    },
+    {
+      "when": "2025-01-13T20:00:00Z",
+      "topic": "rozrywka",
+      "gap": 53,
+      "text": "Ile razy dziś powiesz Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to razem?",
+      "mode": "szacowanie",
+      "id": "b0c0288ef26cfadd",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": 1
+    },
+    {
+      "when": "2025-01-16T20:00:00Z",
+      "topic": "codziennosc",
+      "gap": 90,
+      "text": "Ile kroków robisz dziennie, w setkach?",
+      "mode": "szacowanie",
+      "id": "b97a6de46e34aee4",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": -1
+    },
+    {
+      "when": "2025-01-19T20:00:00Z",
+      "topic": "podroze",
+      "gap": 26,
+      "text": "Weekend w Konstantynopolitańczykowianeczka czy naprawdę lubi",
+      "mode": "tak",
+      "id": "bcacd9dea8e20f4e",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Nie",
+        "Nie"
+      ],
+      "subj": 0
+    },
+    {
+      "when": "2025-01-22T20:00:00Z",
+      "topic": "przyszlosc",
+      "gap": 63,
+      "text": "Wspólny kurs salsy",
+      "mode": "tak",
+      "id": "e4030cbcea70a65d",
+      "names": [
+        "Natalia",
+        "Kuba"
+      ],
+      "said": [
+        "Tak",
+        "Nie"
+      ],
+      "subj": 1
+    }
+  ],
+  "letters": [
+    {
+      "when": "2024-04-10T20:00:00Z",
+      "name": "Natalia",
+      "text": "Za rok gramy dalej, a Kuba w końcu nauczy się tańczyć 💃",
+      "opened": false
+    }
+  ]
+}

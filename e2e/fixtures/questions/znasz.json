@@ -1,0 +1,25 @@
+{
+  "mode": "znasz",
+  "items": [
+    {
+      "tone": "lekko",
+      "q": "Jak zareagował(a)byś na Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to raz?",
+      "options": [
+        "Konstantynopolitańczykowianeczkaowsk",
+        "Śmiał(a)bym się czy naprawdę lubiszx",
+        "Uciekł(a)bym czy naprawdę lubisz rob",
+        "Zapytał(a)bym czy naprawdę lubisz ro"
+      ],
+      "topic": "charakter"
+    },
+    {
+      "tone": "lekko",
+      "q": "Twój ulubiony posiłek dnia?",
+      "options": [
+        "Śniadanie",
+        "Kolacja"
+      ],
+      "topic": "codziennosc"
+    }
+  ]
+}

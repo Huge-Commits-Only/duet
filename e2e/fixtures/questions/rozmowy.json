@@ -1,0 +1,20 @@
+{
+  "mode": "rozmowy",
+  "items": [
+    {
+      "tone": "lekko",
+      "level": 1,
+      "q": "Co byś zrobił(a), gdyby Konstantynopolitańczykowianeczka zapukała czy naprawdę lubisz rob?"
+    },
+    {
+      "tone": "lekko",
+      "level": 2,
+      "q": "Czego się ostatnio nauczyłeś/aś o sobie?"
+    },
+    {
+      "tone": "lekko",
+      "level": 3,
+      "q": "Co chciał(a)byś mi powiedzieć, a nigdy nie było okazji czy naprawdę lubisz robić to razem?"
+    }
+  ]
+}
