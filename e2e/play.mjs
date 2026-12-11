@@ -1,21 +1,27 @@
 // Browser test: a projector and two phones play every mode from the menu to the final score.
 // It answers whatever the phones ask for, so new modes built from the existing inputs need no changes here.
-import { readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium, devices, webkit } from 'playwright';
 
 const base = process.argv[2];
 const browser = await (process.env.BROWSER === 'webkit' ? webkit : chromium).launch(); // webkit = the engine of the players' iPhones
 const errors = [];
-async function open(options, path, refused = false) {
-  const ctx = await browser.newContext(options);
-  // Dalej stays locked 5 s after each result; 0.3 s here, or the waiting alone would take minutes
-  await ctx.addInitScript(() => localStorage.setItem('duet-wait', '300'));
+// ctx: a tab opened again on the same phone, which keeps what the page saved
+async function open(options, path, refused = false, ctx = null) {
+  if (!ctx) {
+    ctx = await browser.newContext(options);
+    // Dalej stays locked 5 s after each result; 0.3 s here, or the waiting alone would take minutes
+    await ctx.addInitScript(() => localStorage.setItem('duet-wait', '300'));
+  }
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(`${path}: ${e.message}`));
   // a refused request is logged by the browser as an error; expected only where the test provokes one (and while offline)
   page.on('console', m => m.type() === 'error' && !refused && !/ERR_INTERNET_DISCONNECTED|WebKit encountered an internal error/.test(m.text()) && errors.push(`${path}: ${m.text()}`));
   page.on('dialog', d => d.accept());
-  await page.goto(base + path);
+  await page.goto(new URL(path, base).href);
   return page;
 }
 const check = (ok, what) => { if (!ok) throw new Error(what); };
@@ -294,7 +300,7 @@ await b.getByRole('button', { name: '✓ Nie wróci' }).waitFor();
 await b.getByRole('button', { name: 'Pomiń rundę' }).click();
 await a.getByText('Kuba chce pominąć tę rundę. Zgadzasz się?').waitFor(); // skipping is a vote
 await screen.getByText('Kuba chce pominąć rundę').waitFor();
-await a.getByRole('button', { name: 'Zgoda' }).click();
+await a.getByRole('button', { name: 'Zgoda', exact: true }).click();
 await a.getByText('Runda 2 z 8').waitFor();
 await a.reload();
 await a.getByText('Runda 2 z 8').waitFor(); // straight back in, no name form
@@ -310,7 +316,7 @@ await a.locator('body:not(.offline)').waitFor({ state: 'attached' });
 await screen.locator('.slot.off').waitFor({ state: 'detached' });
 await a.getByText('Runda 2 z 8').waitFor();
 await action(a, 'Zakończ grę');
-await b.getByRole('button', { name: 'Zgoda' }).click(); // ending the game too
+await b.getByRole('button', { name: 'Zgoda', exact: true }).click(); // ending the game too
 await b.getByRole('button', { name: 'Start' }).waitFor();
 
 // ---- statistics across the games just played ----
@@ -354,6 +360,13 @@ for (const [name, n] of [['Ewa', '3'], ['Piotr', '3'], ['Zosia', '4'], ['Adam', 
   guests.push(page);
 }
 await screen.getByText('Para 4').waitFor();
+// a ninth phone is told the table is full; it is not sent after a color, which are all taken too
+const ninth = await open(devices['iPhone 16'], link, true);
+await ninth.fill('#name', 'Ola');
+await ninth.locator('#pairs button', { hasText: '4' }).click();
+await ninth.click('#join .btn');
+await ninth.getByText('wszystkie pary są już w komplecie').waitFor();
+await ninth.context().close();
 // the projector may show a player before that phone has saved its profile: wait for the save
 const colors = await Promise.all([a, b, c, d, ...guests].map(async p => (await p.waitForFunction(() => JSON.parse(localStorage.getItem('duet') || '{}').color)).jsonValue()));
 check(new Set(colors).size === 8, 'eight players need eight colors: ' + colors);
@@ -471,12 +484,173 @@ await a.getByRole('button', { name: 'Start' }).click();
 for (let i = 1; i <= 8; i++) {
   await a.getByText(`Runda ${i} z 8`).waitFor();
   await a.locator('.pick').first().click();
-  await a.getByRole('button', { name: i === 8 ? 'Zobacz wynik' : 'Dalej' }).click(); // appears once the bot answered
+  await a.getByRole('button', { name: i === 8 ? 'Zobacz wynik' : 'Dalej', exact: true }).click(); // appears once the bot answered (exact: an answer may say "idę dalej")
 }
 await screen.getByText('Wasza zgodność').waitFor();
 console.log('✔ sama z botem: ' + (await text(screen)).replace(/\n+/g, ' | '));
 await a.getByRole('button', { name: 'Jeszcze raz' }).click(); // the same game once more, straight away
 await a.getByText('Runda 1 z 8').waitFor();
+
+// ---- the edges, on a server of our own that the test may stop and start again ----
+const port2 = Number(new URL(base).port) + 1, base2 = `http://127.0.0.1:${port2}`;
+const data2 = mkdtempSync(join(tmpdir(), 'duet-'));
+let server2;
+process.on('exit', () => { server2?.kill(); rmSync(data2, { recursive: true, force: true }); });
+async function start2() {
+  server2 = spawn(new URL('../bin/duet', import.meta.url).pathname, { env: { ...process.env, DATA_DIR: data2, PORT: String(port2), PUBLIC_URL: '' }, stdio: 'ignore' });
+  for (let i = 0; !(await fetch(base2 + '/healthz').then(r => r.ok, () => false)); i++) {
+    check(i < 100, 'the second server never started');
+    await new Promise(r => setTimeout(r, 100));
+  }
+}
+await start2();
+// (refused: these pages see the server go away, and phones turned away)
+const s2 = await open({ viewport: { width: 1280, height: 720 } }, base2 + '/screen', true);
+await s2.locator('#url').filter({ hasText: '/play?k=' }).waitFor();
+const link2 = base2 + '/play?k=' + (await s2.locator('#url').textContent()).split('k=')[1];
+let x = await open(devices['iPhone 16'], link2, true);
+const y = await open(devices['iPhone 16'], link2, true);
+for (const [p, name] of [[x, 'Ola'], [y, 'Jan']]) {
+  await p.fill('#name', name);
+  await p.click('#join .btn');
+}
+await x.getByRole('button', { name: 'Start', exact: true }).waitFor();
+await y.getByRole('button', { name: 'Start', exact: true }).waitFor();
+await s2.locator('.slot.on').nth(1).waitFor();
+// A reload brings back the very same screen on the phones and the projector: the state lives in the game.
+// The projector is checked again at the end, as a phone that reloads drops out of it for a moment.
+async function same(what, ...pages) {
+  const before = await Promise.all(pages.map(text));
+  const back = (p, i) => p.waitForFunction(t => document.getElementById('app').innerText === t, before[i])
+    .catch(async () => check(false, `${what}: the screen is not the same after a reload:\n${before[i]}\n---\n${await text(p)}`));
+  for (const [i, p] of pages.entries()) {
+    await p.reload();
+    await back(p, i);
+  }
+  for (const [i, p] of pages.entries()) await back(p, i);
+}
+// the 3-2-1 before a result is over on the phones and the projector
+const settled = (...pages) => Promise.all(pages.map(p => p.locator('.count, #count').waitFor({ state: 'detached' })));
+// every screen shows round n (the projector in its top bar, outside #app)
+const atRound = (n, ...pages) => Promise.all(pages.map(p => p.locator('body', { hasText: `Runda ${n} z 8` }).waitFor()));
+// a double tap: both taps go out before the state changes, and the game must take only one
+// (waits until the game answered every tap: play.js keeps the taps on their way in inFlight)
+async function twice(page, locator) {
+  await locator.dblclick();
+  await page.waitForFunction(() => inFlight.size === 0);
+}
+
+// a second phone with a name already playing, then with a new name in a couple that is complete
+const z = await open(devices['iPhone 16'], link2, true);
+await z.fill('#name', 'ola');
+await z.click('#join .btn');
+await z.getByText('to imię gra już na innym telefonie').waitFor();
+await z.fill('#name', 'Ewa');
+await z.click('#join .btn');
+await z.getByText('ta para jest już w komplecie').waitFor();
+await z.context().close();
+await same('lobby', s2, x, y);
+
+await x.locator('.picker button', { hasText: 'Co wolisz' }).click();
+await x.locator('.picker button[aria-pressed="true"]', { hasText: 'Co wolisz' }).waitFor();
+await x.getByRole('button', { name: 'Start', exact: true }).click();
+await atRound(1, s2, x, y);
+await same('question', s2, x, y);
+await twice(x, x.locator('.pick').first());
+await x.getByText('Jan jeszcze myśli').waitFor();
+await s2.getByText('✓ gotowe').waitFor();
+await same('answered', s2, x, y);
+await twice(y, y.locator('.pick').first());
+await s2.locator('.revealed').waitFor();
+for (const p of [x, y]) await p.getByRole('button', { name: 'Dalej', exact: true }).waitFor();
+await settled(s2, x, y);
+await same('result', s2, x, y);
+for (const p of [x, y]) await twice(p, p.getByRole('button', { name: 'Dalej', exact: true }));
+await atRound(2, s2, x, y);
+// skipping is a vote; the one who proposed it reloads while it waits
+await action(x, 'Pomiń rundę');
+await y.getByText('Ola chce pominąć tę rundę').waitFor();
+await x.getByText('Czekamy na zgodę: Jan').waitFor();
+await s2.getByText('Ola chce pominąć rundę').waitFor();
+await same('vote', s2, x);
+await twice(y, y.getByRole('button', { name: 'Zgoda', exact: true }));
+await atRound(3, s2, x);
+await same('after a double Zgoda', s2, x);
+check(/Runda 3 z 8/.test(await text(x)) && !/chce pominąć/.test(await text(x)), `a double tap on Zgoda must skip one round:\n${await text(x)}`);
+
+// Ola answers and closes the tab; the round still ends, and she comes back to it on the same phone
+await x.locator('.pick').first().click();
+await x.getByText('Jan jeszcze myśli').waitFor();
+const ctx = x.context();
+await x.close();
+await s2.locator('.slot.off').waitFor();
+await y.locator('.pick').first().click();
+x = await open(null, link2, true, ctx);
+await goOn([x, y]);
+await x.getByText('Runda 4 z 8').waitFor();
+
+// a vote does not wait for a phone that lost its connection
+await action(y, 'Pomiń rundę');
+await x.getByText('Jan chce pominąć tę rundę').waitFor();
+await x.context().setOffline(true);
+await x.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+await y.getByText('Runda 5 z 8').waitFor();
+await x.context().setOffline(false);
+await x.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+await x.getByText('Runda 5 z 8').waitFor();
+
+// the server restarts (docker stop, then start) mid-round: the game and the answer given come back
+await x.locator('.pick').first().click();
+await x.getByText('Jan jeszcze myśli').waitFor();
+await s2.getByText('✓ gotowe').waitFor();
+const before = await Promise.all([s2, x, y].map(text));
+server2.kill('SIGTERM');
+const code = await new Promise(r => server2.once('exit', r));
+check(code === 0, `the server must save and stop on SIGTERM, exit code ${code}`);
+await x.locator('body.offline').waitFor({ state: 'attached' });
+await start2();
+for (const [i, p] of [s2, x, y].entries()) {
+  await p.locator('body:not(.offline)').waitFor({ state: 'attached' });
+  await p.waitForFunction(t => document.getElementById('app').innerText === t, before[i])
+    .catch(async () => check(false, `the screen is not the same after a restart:\n${before[i]}\n---\n${await text(p)}`));
+}
+await y.locator('.pick').first().click();
+await goOn([x, y]);
+for (let r = 6; r <= 8; r++) {
+  await x.getByText(`Runda ${r} z 8`).waitFor();
+  await x.locator('.pick').first().click();
+  await y.locator('.pick').first().click();
+  await goOn([x, y]);
+}
+for (const p of [x, y]) await p.getByRole('button', { name: 'Menu', exact: true }).waitFor();
+await s2.getByText('Wasza zgodność').waitFor();
+await settled(s2);
+await same('end', s2, x, y);
+console.log('✔ krawędzie: przeładowanie, podwójne stuknięcie, rozłączenie, głosowanie, restart serwera');
+
+// a drawing survives a reload of the one drawing, the one guessing and the projector
+await toMenu(x);
+await x.locator('.picker button', { hasText: 'Rysowanie' }).click();
+await x.locator('.picker button[aria-pressed="true"]', { hasText: 'Rysowanie' }).waitFor();
+await x.getByRole('button', { name: 'Start', exact: true }).click();
+await s2.locator('canvas.pad').waitFor();
+for (const p of [x, y]) await p.locator('canvas.pad, #word').waitFor();
+const drawer = await has(x, 'canvas.pad') ? x : y, guesser = drawer === x ? y : x;
+const box = await drawer.locator('canvas.pad').boundingBox();
+await drawer.mouse.move(box.x + box.width * .2, box.y + box.height * .5);
+await drawer.mouse.down();
+await drawer.mouse.move(box.x + box.width * .8, box.y + box.height * .5, { steps: 6 });
+await drawer.mouse.up();
+const inked = page => page.waitForFunction(() => document.querySelector('canvas.pad').getContext('2d').getImageData(0, 0, 1000, 1000).data.some((v, i) => i % 4 === 3 && v > 0));
+await inked(s2);
+await same('drawing', s2, drawer, guesser);
+await inked(drawer);
+await inked(s2);
+await action(guesser, 'Zakończ grę');
+await drawer.getByRole('button', { name: 'Zgoda', exact: true }).click();
+await x.getByRole('button', { name: 'Start', exact: true }).waitFor();
+console.log('✔ rysunek po przeładowaniu');
+server2.kill(); // a child still running would keep this test from ending
 
 await browser.close();
 if (errors.length) {

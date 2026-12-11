@@ -134,6 +134,7 @@ var (
 	errName        = errors.New("imię może mieć najwyżej 20 znaków")
 	errInk         = errors.New("rysunek jest za duży: wyczyść go i narysuj prościej")
 	ErrFull        = errors.New("ta para jest już w komplecie: wybierz inny numer pary")
+	ErrNoSeat      = errors.New("wszystkie pary są już w komplecie: przy tym stole nie ma wolnego miejsca")
 	ErrColor       = errors.New("ten kolor ma już ktoś inny, wybierz inny")
 	ErrTaken       = errors.New("to imię gra już na innym telefonie: zamknij tam grę albo poczekaj, aż się rozłączy")
 	ErrKey         = errors.New("zeskanuj kod QR z ekranu, żeby dołączyć")
@@ -300,7 +301,7 @@ type snapshot struct {
 	Month      *monthView        `json:"month,omitempty"`   // lobby: the previous month, until someone moves on
 	MyText     string            `json:"myText,omitempty"`  // own word in "telepatia"
 	Texts      *[2]string        `json:"texts,omitempty"`   // both words, in the reveal
-	Strokes    [][]int           `json:"strokes,omitempty"` // "rysowanie": only sent to the projector; from stroke From on, its first At numbers already sent
+	Strokes    [][]int           `json:"strokes,omitempty"` // "rysowanie": sent to the projector (and once to the one drawing); from stroke From on, its first At numbers already sent
 	From       int               `json:"from,omitempty"`
 	At         int               `json:"at,omitempty"`
 	Colors     []int             `json:"colors,omitempty"`
@@ -354,7 +355,8 @@ func (g *Game) view(id string) []byte {
 	if id == "" {
 		v.Key, v.Unsaved, v.Told = g.key, g.store.failed() != nil, g.told
 	}
-	if id == "" && g.mode == "rysowanie" && (g.phase == "question" || g.phase == "reveal") {
+	// the one drawing gets it once per stream too: a reloaded phone paints its pad again
+	if _, seen := g.sent[g.to]; g.mode == "rysowanie" && (g.phase == "question" || g.phase == "reveal") && (id == "" || !seen && p == g.pair && me == g.subj) {
 		v.Strokes, v.Colors, v.From, v.At = g.sketch()
 	}
 	// With several couples the projector shows the ranking, not one couple's answers,
@@ -584,6 +586,13 @@ func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 			return ErrTaken
 		}
 	}
+	// a full couple is said before a taken color: at a full table every color is taken, and that is not the reason
+	if (old == nil || old != target && g.phase == "lobby") && same < 0 && len(target.players) == 2 && g.freeSeat(target) < 0 {
+		if !slices.ContainsFunc(g.pairs[:], func(p *pair) bool { return len(p.players) < 2 || g.freeSeat(p) >= 0 }) {
+			return ErrNoSeat
+		}
+		return ErrFull
+	}
 	for _, p := range g.pairs {
 		for i, pl := range p.players {
 			if p == target && i == same {
@@ -600,15 +609,7 @@ func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 	} else if same >= 0 {
 		target.players[same] = np // the seat and the secret stake stay theirs
 	} else {
-		slot := -1
-		for i, pl := range target.players {
-			// a phone that went away a while ago frees its seat when the couple is complete;
-			// a bot at once: a real partner simply takes its place
-			if g.conns[pl.ID] == 0 && (pl.Bot || clock().Sub(g.gone[pl.ID]) >= seatHold) {
-				slot = i
-				break
-			}
-		}
+		slot := g.freeSeat(target)
 		switch {
 		case len(target.players) < 2:
 			target.players = append(target.players, np)
@@ -629,6 +630,14 @@ func (g *Game) JoinAs(id, name, color, form, key string, n int) error {
 	g.save()
 	g.broadcast()
 	return nil
+}
+
+// freeSeat is a seat of the couple another phone may take, or -1: a phone that went away a while ago
+// frees its seat when the couple is complete; a bot at once: a real partner simply takes its place.
+func (g *Game) freeSeat(p *pair) int {
+	return slices.IndexFunc(p.players, func(pl *player) bool {
+		return g.conns[pl.ID] == 0 && (pl.Bot || clock().Sub(g.gone[pl.ID]) >= seatHold)
+	})
 }
 
 func (g *Game) Subscribe(id string) chan []byte {

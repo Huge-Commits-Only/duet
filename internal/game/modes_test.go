@@ -647,6 +647,12 @@ func TestDrawingGoesOutInParts(t *testing.T) {
 	if v := got(); v != "[[]] [0] 0 8" {
 		t.Fatalf("the one open all along gets nothing new: %s", v)
 	}
+	// the one drawing gets it back once, when the page opens again; the one guessing never
+	if again := g.Subscribe("a"); !strings.Contains(string(<-again), `"strokes":[[1,2,3,4,5,6,15,16]]`) || strings.Contains(string(g.view("b")), `"strokes"`) {
+		t.Fatal("a reloaded drawing phone gets its drawing back, and only that phone")
+	} else if g.Act("a", "draw", "", "17,18"); strings.Contains(string(<-again), `"strokes"`) {
+		t.Fatal("only once: its own lines are already on its pad")
+	}
 }
 
 func TestSkipAndRules(t *testing.T) {

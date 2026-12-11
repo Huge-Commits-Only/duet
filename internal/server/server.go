@@ -97,7 +97,7 @@ func (g app) handleJoin(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case game.ErrKey:
 		http.Error(w, err.Error(), http.StatusForbidden)
-	case game.ErrFull, game.ErrColor, game.ErrTaken:
+	case game.ErrFull, game.ErrNoSeat, game.ErrColor, game.ErrTaken:
 		http.Error(w, err.Error(), http.StatusConflict)
 	default:
 		http.Error(w, err.Error(), http.StatusBadRequest)

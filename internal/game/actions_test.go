@@ -126,3 +126,27 @@ func TestNobodyHereAgreesToNothing(t *testing.T) {
 		t.Fatalf("the skip went through with nobody here: round=%d", g.round)
 	}
 }
+
+// Dalej and the vote to end the game do not wait for a partner whose phone dropped out.
+func TestDropMovesItOn(t *testing.T) {
+	g := started(t, "wolisz")
+	byID := map[string]chan []byte{}
+	g.mu.Lock()
+	for ch, id := range g.subs {
+		byID[id] = ch
+	}
+	g.mu.Unlock()
+	g.Act("a", "answer", "", "0")
+	g.Act("b", "answer", "", "0")
+	g.Act("a", "next", "", "")
+	g.Unsubscribe(byID["b"])
+	if g.phase != "question" || g.round != 2 {
+		t.Fatalf("Dalej waited for a phone that left: phase=%s round=%d", g.phase, g.round)
+	}
+	b := g.Subscribe("b")
+	g.Act("a", "quit", "", "")
+	g.Unsubscribe(b)
+	if g.phase != "lobby" {
+		t.Fatalf("ending the game waited for a phone that left: phase=%s", g.phase)
+	}
+}

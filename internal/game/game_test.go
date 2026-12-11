@@ -57,6 +57,27 @@ func TestJoin(t *testing.T) {
 	}
 }
 
+// A phone that finds no seat is told so, not that its color is taken: at a full table every color is.
+func TestFullTable(t *testing.T) {
+	g := New(t.TempDir())
+	for i := range 7 {
+		id := fmt.Sprint("p", i)
+		g.Subscribe(id)
+		if err := g.JoinAs(id, id, fmt.Sprintf("#00000%d", i), "", g.key, i/2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.Subscribe("x")
+	if err := g.JoinAs("x", "Obcy", "#000000", "", g.key, 0); err != ErrFull {
+		t.Fatalf("couple 1 is complete, couple 4 has room: %v", err)
+	}
+	g.Subscribe("p7")
+	g.JoinAs("p7", "p7", "#000007", "", g.key, 3)
+	if err := g.JoinAs("x", "Obcy", "#000000", "", g.key, 3); err != ErrNoSeat {
+		t.Fatalf("every couple is complete: %v", err)
+	}
+}
+
 func TestWoliszFlow(t *testing.T) {
 	dir := t.TempDir()
 	g := New(dir)

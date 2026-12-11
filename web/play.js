@@ -153,9 +153,10 @@ function pad(s) {
   if (padEl && padKey === key) return padEl;
   padKey = key;
   queue = [];
-  ink = [];
-  inkColors = [];
+  ink = (s.strokes || []).map(st => [...st]); // a page opened again mid-round gets its drawing from the game
+  inkColors = [...(s.colors || [])];
   const c = padEl = h('canvas', { className: 'pad', width: 1000, height: 1000 }), ctx = pen(c);
+  paint(ctx, ink, inkColors);
   const at = e => {
     const r = c.getBoundingClientRect(), fit = v => Math.max(0, Math.min(1000, Math.round(v * 1000)));
     return [fit((e.clientX - r.left) / r.width), fit((e.clientY - r.top) / r.height)];
@@ -480,16 +481,15 @@ const capsule = s => s.canWrite && h('form', { className: 'capsule', onsubmit: e
   h('textarea', { name: 'letter', rows: 3, maxLength: 200, required: true, value: s.myLetter || '', placeholder: 'Jedno zdanie, które przeczytacie za rok', ariaLabel: 'List do Was za rok' }),
   h('button', { className: 'btn ghost' }, s.myLetter ? 'Popraw list' : 'Schowaj do kapsuły'),
   s.myLetter && h('p', { className: 'dim' }, '✓ List czeka w kapsule. Otworzycie go za rok.'));
-let capsuleDay = '', capsuleHere = false; // capsuleHere: shown on this end screen, which re-renders
+let capsuleDay = ''; // the day it was shown, and the end screen it was shown on: a reload of that screen keeps it
 try { capsuleDay = localStorage.getItem('duet-capsule') || ''; } catch {}
 const capsuleOnce = s => { // at the end of the first game of the day; after that it waits under "Więcej"
-  const day = new Date().toDateString();
-  if (s.canWrite && capsuleDay !== day) {
-    capsuleDay = day;
-    capsuleHere = true;
-    try { localStorage.setItem('duet-capsule', day); } catch {}
+  const day = new Date().toDateString(), here = day + '|' + s.step;
+  if (s.canWrite && !capsuleDay.startsWith(day)) {
+    capsuleDay = here;
+    try { localStorage.setItem('duet-capsule', here); } catch {}
   }
-  return capsuleHere && capsule(s);
+  return capsuleDay === here && capsule(s);
 };
 const endScreen = s => [h('div', { className: 'endcard' }, summary(s, true)), btn('Jeszcze raz', () => act('again')), sure('menu', 'Menu', () => act('quit'), 'ghost'), capsuleOnce(s)];
 
@@ -523,8 +523,9 @@ function show(s) {
   document.querySelector('main').classList.toggle('drawing',
     !!inGame && s.phase === 'question' && s.q.kind === 'draw' && s.me === s.subject);
   const taken = s.pairs.flatMap(x => x.players).filter(o => !(p && o.name === p.name && o.color === p.color)).map(o => o.color);
-  if (!inGame && taken.includes(me.color)) { // the projector tells you apart by color
-    me.color = COLORS.find(c => !taken.includes(c));
+  const free = COLORS.find(c => !taken.includes(c)); // none at a full table: keep the color, the game says why there is no seat
+  if (!inGame && taken.includes(me.color) && free) { // the projector tells you apart by color
+    me.color = free;
     drawColors();
   }
   $('stakeBox').hidden = !(menu && s.scored); // a reward needs a winner, so only in games with points
@@ -554,7 +555,6 @@ function show(s) {
     main.classList.add('fresh');
   }
   if (fresh) sheetOpen = false, armed = ''; // a new screen asks anew
-  if (s.phase !== 'end') capsuleHere = false;
   shown = { phase: s.phase, round: s.round, editing };
 
   // a couple that sat down while a game was on waits for the next one
