@@ -1,0 +1,17 @@
+{
+  "mode": "skala",
+  "items": [
+    {
+      "tone": "lekko",
+      "q": "Jak bardzo lubisz słowo Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to raz?",
+      "a": "Nienawidzę czy n",
+      "b": "Konstantynopolit",
+      "topic": "uczucia"
+    },
+    {
+      "tone": "lekko",
+      "q": "Jak bardzo lubisz deszczowe poniedziałki?",
+      "topic": "codziennosc"
+    }
+  ]
+}

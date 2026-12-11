@@ -571,6 +571,10 @@ func TestRysowanie(t *testing.T) {
 	if !slices.Equal(g.colors, []int{3}) || !strings.Contains(string(g.view("")), `"colors":[3]`) || g.Act("a", "draw", "new:6", "1,1") == nil {
 		t.Fatalf("each stroke keeps its color, and only the palette's: %v", g.colors)
 	}
+	if g.ink = maxInk; g.Act("a", "draw", "", "1,1") != errInk {
+		t.Fatal("a drawing over the limit must say it is too big")
+	}
+	g.ink = 2
 	g.cur.Alt = []string{"Synonim"}
 	g.Act("b", "answer", "", "synonim")
 	if g.phase != "reveal" || !g.hit || g.points != [2]int{1, 2} {
@@ -642,6 +646,12 @@ func TestDrawingGoesOutInParts(t *testing.T) {
 	}
 	if v := got(); v != "[[]] [0] 0 8" {
 		t.Fatalf("the one open all along gets nothing new: %s", v)
+	}
+	// the one drawing gets it back once, when the page opens again; the one guessing never
+	if again := g.Subscribe("a"); !strings.Contains(string(<-again), `"strokes":[[1,2,3,4,5,6,15,16]]`) || strings.Contains(string(g.view("b")), `"strokes"`) {
+		t.Fatal("a reloaded drawing phone gets its drawing back, and only that phone")
+	} else if g.Act("a", "draw", "", "17,18"); strings.Contains(string(<-again), `"strokes"`) {
+		t.Fatal("only once: its own lines are already on its pad")
 	}
 }
 

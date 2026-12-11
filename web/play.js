@@ -56,7 +56,10 @@ async function post(path, body) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 5000); // not AbortSignal.timeout: missing before iOS 16
   const r = await fetch(path, { method: 'POST', body: JSON.stringify({ id: me.id, ...body }), signal: stop.signal }).catch(() => null);
   clearTimeout(timer);
-  if (!r || !r.ok) $('err').textContent = await failure(r);
+  if (!r || !r.ok) {
+    $('err').textContent = await failure(r);
+    $('err').scrollIntoView({ block: 'nearest' }); // below the fold it would go unseen
+  }
   return r ? r.ok : null;
 }
 // a 5xx is the proxy's page while the game restarts, not a reason from the game
@@ -150,9 +153,10 @@ function pad(s) {
   if (padEl && padKey === key) return padEl;
   padKey = key;
   queue = [];
-  ink = [];
-  inkColors = [];
+  ink = (s.strokes || []).map(st => [...st]); // a page opened again mid-round gets its drawing from the game
+  inkColors = [...(s.colors || [])];
   const c = padEl = h('canvas', { className: 'pad', width: 1000, height: 1000 }), ctx = pen(c);
+  paint(ctx, ink, inkColors);
   const at = e => {
     const r = c.getBoundingClientRect(), fit = v => Math.max(0, Math.min(1000, Math.round(v * 1000)));
     return [fit((e.clientX - r.left) / r.width), fit((e.clientY - r.top) / r.height)];
@@ -219,9 +223,11 @@ $('stake').onchange = saveStake;
 // The rare actions hide behind ⋯ in the top corner; a panel slides up with them.
 // A tap on any of its buttons (or next to the panel) closes it.
 let sheetOpen = false;
+// A plain div is no <dialog>: focus goes into the panel by hand and back to ⋯ when it closes (Escape closes it too, see below).
+const toggleSheet = open => { sheetOpen = open; rerender(); (open ? document.querySelector('.sheet button') : document.querySelector('button.more'))?.focus(); };
 const actions = (...bs) => [
-  h('button', { className: 'more', type: 'button', ariaLabel: 'Więcej akcji', ariaExpanded: sheetOpen, onclick: () => { sheetOpen = !sheetOpen; rerender(); } }, ico('more')),
-  sheetOpen && h('div', { className: 'sheet-bg', onclick: e => { if (e.target === e.currentTarget || e.target.closest('button')) { sheetOpen = false; rerender(); } } },
+  h('button', { className: 'more', type: 'button', ariaLabel: 'Więcej akcji', ariaExpanded: sheetOpen, onclick: () => toggleSheet(!sheetOpen) }, ico('more')),
+  sheetOpen && h('div', { className: 'sheet-bg', onclick: e => { if (e.target === e.currentTarget || e.target.closest('button')) toggleSheet(false); } },
     h('div', { className: 'sheet', role: 'dialog', ariaModal: true, ariaLabel: 'Więcej akcji' }, bs.filter(Boolean), h('button', { type: 'button', className: 'cancel' }, 'Anuluj'))),
 ];
 // an icon in front of a label; screen readers read the label only
@@ -449,7 +455,7 @@ const lockLeft = s => (s.mode === 'rysowanie' ? 0 : COUNT) + WAIT - since(s);
 const nextBtn = s => h('button', { className: 'btn later', type: 'button', disabled: lockLeft(s) > 0, style: `animation-delay:${Math.max(0, countLeft(s))}ms`,
   onclick: () => act('next') }, s.round === s.rounds ? 'Zobacz wynik' : 'Dalej');
 function revealScreen(s, { p }) {
-  const notYet = s.pairs.flatMap(x => x.players).filter(o => o.online && !o.bot && !o.ready).map(o => o.name);
+  const notYet = s.pairs.flatMap(x => x.players).filter(o => !o.bot && !o.ready).map(o => o.name);
   if (p.ready) return [look('Czekamy na: ' + (s.multi ? 'pozostałych' : notYet.join(', '))), actions(banBtn(s), quitBtn())];
   const left = countLeft(s);
   return [
@@ -477,16 +483,15 @@ const capsule = s => s.canWrite && h('form', { className: 'capsule', onsubmit: e
   h('textarea', { name: 'letter', rows: 3, maxLength: 200, required: true, value: s.myLetter || '', placeholder: 'Jedno zdanie, które przeczytacie za rok', ariaLabel: 'List do Was za rok' }),
   h('button', { className: 'btn ghost' }, s.myLetter ? 'Popraw list' : 'Schowaj do kapsuły'),
   s.myLetter && h('p', { className: 'dim' }, '✓ List czeka w kapsule. Otworzycie go za rok.'));
-let capsuleDay = '', capsuleHere = false; // capsuleHere: shown on this end screen, which re-renders
+let capsuleDay = ''; // the day it was shown, and the end screen it was shown on: a reload of that screen keeps it
 try { capsuleDay = localStorage.getItem('duet-capsule') || ''; } catch {}
 const capsuleOnce = s => { // at the end of the first game of the day; after that it waits under "Więcej"
-  const day = new Date().toDateString();
-  if (s.canWrite && capsuleDay !== day) {
-    capsuleDay = day;
-    capsuleHere = true;
-    try { localStorage.setItem('duet-capsule', day); } catch {}
+  const day = new Date().toDateString(), here = day + '|' + s.step;
+  if (s.canWrite && !capsuleDay.startsWith(day)) {
+    capsuleDay = here;
+    try { localStorage.setItem('duet-capsule', here); } catch {}
   }
-  return capsuleHere && capsule(s);
+  return capsuleDay === here && capsule(s);
 };
 const endScreen = s => [h('div', { className: 'endcard' }, summary(s, true)), btn('Jeszcze raz', () => act('again')), sure('menu', 'Menu', () => act('quit'), 'ghost'), capsuleOnce(s)];
 
@@ -520,8 +525,9 @@ function show(s) {
   document.querySelector('main').classList.toggle('drawing',
     !!inGame && s.phase === 'question' && s.q.kind === 'draw' && s.me === s.subject);
   const taken = s.pairs.flatMap(x => x.players).filter(o => !(p && o.name === p.name && o.color === p.color)).map(o => o.color);
-  if (!inGame && taken.includes(me.color)) { // the projector tells you apart by color
-    me.color = COLORS.find(c => !taken.includes(c));
+  const free = COLORS.find(c => !taken.includes(c)); // none at a full table: keep the color, the game says why there is no seat
+  if (!inGame && taken.includes(me.color) && free) { // the projector tells you apart by color
+    me.color = free;
     drawColors();
   }
   $('stakeBox').hidden = !(menu && s.scored); // a reward needs a winner, so only in games with points
@@ -551,7 +557,6 @@ function show(s) {
     main.classList.add('fresh');
   }
   if (fresh) sheetOpen = false, armed = ''; // a new screen asks anew
-  if (s.phase !== 'end') capsuleHere = false;
   shown = { phase: s.phase, round: s.round, editing };
 
   // a couple that sat down while a game was on waits for the next one
@@ -574,7 +579,17 @@ function show(s) {
   if (s.vote && s.phase !== 'lobby') kids.push(h('div', { className: 'overlay', role: 'alertdialog', ariaModal: true, ariaLabel: 'Głosowanie' }, voteBox(s.vote)));
   // a new screen is built anew; on the same one only what changed is updated
   if (fresh) $('app').replaceChildren(...kids.flat(3).filter(Boolean)); else morph($('app'), kids);
+  // the vote is a plain div too: focus goes into it when it appears and back to where it was (or to ⋯) when it goes
+  const ov = $('app').querySelector('.overlay');
+  if (ov && !ov.contains(document.activeElement)) { voteFrom ||= document.activeElement; ov.querySelector('button').focus(); }
+  else if (!ov && voteFrom) { (voteFrom.isConnected ? voteFrom : document.querySelector('button.more'))?.focus(); voteFrom = null; }
 }
+let voteFrom = null;
+// Escape closes what is open: a vote means "Nie" (or takes back one's own proposal), the sheet just closes
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if ($('app').querySelector('.overlay')) act('no'); else if (sheetOpen) toggleSheet(false);
+});
 
 let first = true;
 live('/events?id=' + me.id, s => {

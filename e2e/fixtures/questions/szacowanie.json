@@ -1,0 +1,19 @@
+{
+  "mode": "szacowanie",
+  "items": [
+    {
+      "tone": "lekko",
+      "q": "Ile razy dziś powiesz Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to razem?",
+      "max": 1,
+      "a": "Ani razu czy nap",
+      "b": "Konstantynopolit",
+      "topic": "rozrywka"
+    },
+    {
+      "tone": "lekko",
+      "q": "Ile kroków robisz dziennie, w setkach?",
+      "max": 1000,
+      "topic": "codziennosc"
+    }
+  ]
+}

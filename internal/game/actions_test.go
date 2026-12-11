@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A second tap carrying the step of a screen that is already gone does nothing.
@@ -105,8 +106,13 @@ func TestEveryoneMovesOn(t *testing.T) {
 	g.Act("a", "start", "", "")
 	g.Act("a", "skip", "", "")
 	g.Unsubscribe(sb) // the partner's phone dies before saying yes
+	if g.round != 1 {
+		t.Fatalf("a phone gone for a moment (a reload) keeps its say: round=%d", g.round)
+	}
+	at(t, time.Now().Add(voteHold))
+	g.dropped()
 	if g.round != 2 {
-		t.Fatalf("a dropped phone does not block a vote: round=%d", g.round)
+		t.Fatalf("a phone gone for voteHold no longer blocks a vote: round=%d", g.round)
 	}
 }
 
@@ -125,4 +131,80 @@ func TestNobodyHereAgreesToNothing(t *testing.T) {
 	if g.round != 1 || g.vote == nil {
 		t.Fatalf("the skip went through with nobody here: round=%d", g.round)
 	}
+}
+
+// Dalej and the vote to end the game wait voteHold for a partner whose phone dropped out, then go on without them.
+func TestDropMovesItOn(t *testing.T) {
+	g := started(t, "wolisz")
+	byID := map[string]chan []byte{}
+	g.mu.Lock()
+	for ch, id := range g.subs {
+		byID[id] = ch
+	}
+	g.mu.Unlock()
+	g.Act("a", "answer", "", "0")
+	g.Act("b", "answer", "", "0")
+	g.Act("a", "next", "", "")
+	g.Unsubscribe(byID["b"])
+	at(t, time.Now().Add(voteHold-time.Second))
+	if g.dropped(); g.phase != "reveal" {
+		t.Fatalf("a blink (a reload) must not take Dalej away from the partner: phase=%s", g.phase)
+	}
+	b := g.Subscribe("b") // back in time: Dalej still waits for this phone
+	at(t, time.Now().Add(2*voteHold))
+	if g.dropped(); g.phase != "reveal" {
+		t.Fatalf("a phone that came back keeps its say: phase=%s", g.phase)
+	}
+	g.Unsubscribe(b)
+	at(t, time.Now().Add(3*voteHold))
+	if g.dropped(); g.phase != "question" || g.round != 2 {
+		t.Fatalf("after voteHold Dalej goes on without the phone that left: phase=%s round=%d", g.phase, g.round)
+	}
+	b = g.Subscribe("b")
+	g.Act("a", "quit", "", "")
+	g.Unsubscribe(b)
+	if g.phase != "question" {
+		t.Fatalf("ending the game went through as the partner reloaded: phase=%s", g.phase)
+	}
+	at(t, time.Now().Add(4*voteHold))
+	if g.dropped(); g.phase != "lobby" {
+		t.Fatalf("ending the game waits only voteHold for a phone that left: phase=%s", g.phase)
+	}
+}
+
+// A phone that drops in any phase starts the wait: when it is up, Dalej and a vote go on without it.
+func TestDropInQuestionStillMovesOn(t *testing.T) {
+	old := voteHold
+	voteHold = 50 * time.Millisecond
+	t.Cleanup(func() { voteHold = old })
+	g := started(t, "wolisz")
+	byID := map[string]chan []byte{}
+	g.mu.Lock()
+	for ch, id := range g.subs {
+		byID[id] = ch
+	}
+	g.mu.Unlock()
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			g.mu.Lock()
+			done := ok()
+			g.mu.Unlock()
+			if done {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatal(what)
+			}
+		}
+	}
+	g.Act("b", "answer", "", "0")
+	g.Unsubscribe(byID["b"]) // answered, then the screen went dark: still in the question
+	g.Act("a", "answer", "", "0")
+	g.Act("a", "next", "", "")
+	waitFor("Dalej waits for good for a phone that dropped during the question", func() bool { return g.phase == "question" && g.round == 2 })
+	b := g.Subscribe("b")
+	g.Unsubscribe(b)
+	g.Act("a", "skip", "", "")
+	waitFor("a skip vote waits for good for a phone that dropped just before it", func() bool { return g.round == 3 || g.phase == "reveal" })
 }

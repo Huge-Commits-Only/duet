@@ -15,10 +15,15 @@
   --pink: #ff3d9a;
   --violet: #9b5cff;
   --green: #3dffa8;
+  --pink-ink: #dd006a; /* the same hues, darker: white text on the gradient keeps 4.5:1 at every point */
+  --violet-ink: #5e00f3;
   /* projector unit: 1/100 of the height of a 16:9 picture that fits the screen. On 16:9 that is 1vh;
-     on 4:3 or 16:10 the same layout simply gets smaller. --zoom is the text size set with + and -. */
-  --u: calc(min(1vh, .5625vw) * var(--zoom, 1));
+     on 4:3 or 16:10 the same layout simply gets smaller. --zoom is the text size set with + and -; the join code ignores it. */
+  --u0: min(1vh, .5625vw);
+  --u: calc(var(--u0) * var(--zoom, 1));
 }
+/* a portrait screen would leave half of it empty: a bigger unit, and fit() shrinks what then gets too wide */
+@media (max-aspect-ratio: 1/1) { :root { --u0: min(1vh, .7vw); } }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body {
   margin: 0;
@@ -61,10 +66,10 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 
 /* ==== projector ==== */
 
-.screen { position: relative; display: flex; flex-direction: column; gap: calc(var(--u) * 2); height: 100vh; height: 100dvh; overflow: hidden; padding: calc(var(--u) * 3) calc(var(--u) * 5); }
+.screen { position: relative; display: flex; flex-direction: column; gap: calc(var(--u0) * 2); height: 100vh; height: 100dvh; overflow: hidden; padding: calc(var(--u0) * 3) calc(var(--u0) * 5); } /* the frame ignores --zoom: a bigger text must not take the room of the stage */
 .screen header { display: flex; justify-content: center; }
-.screen h1 { font-size: calc(var(--u) * 7); transition: font-size .4s; background: linear-gradient(90deg, var(--pink), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 .3em rgba(255, 61, 154, .6)); }
-.screen.ingame h1 { font-size: calc(var(--u) * 3.5); }
+.screen h1 { font-size: calc(var(--u0) * 7); transition: font-size .4s; background: linear-gradient(90deg, var(--pink), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 .3em rgba(255, 61, 154, .6)); }
+.screen.ingame h1 { font-size: calc(var(--u0) * 3.5); }
 .unsaved { align-self: center; padding: calc(var(--u) * .8) calc(var(--u) * 2.4); border-radius: 999px; background: var(--pink); color: var(--bg); font-size: calc(var(--u) * 2.6); font-weight: 700; }
 .screen h2 { font-size: calc(var(--u) * 7); text-shadow: 0 0 calc(var(--u) * 3) rgba(155, 92, 255, .55); }
 .screen h2.long { font-size: calc(var(--u) * 5); }
@@ -76,24 +81,32 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .screen .timer { font-size: calc(var(--u) * 6); }
 /* the stage takes whatever height is left; fit() in screen.html scales #app into it */
 .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 6); }
-.stage #app { gap: calc(var(--u) * 2.5); max-width: 100%; }
+.stage #app { gap: calc(var(--u) * 2.5); max-width: 100%; align-items: safe center; } /* safe: a line too wide for it overflows to the right, where fit() can measure it, not to both sides */
 .count { font-size: calc(var(--u) * 30); font-weight: 800; line-height: 1; color: var(--pink); text-shadow: 0 0 calc(var(--u) * 6) var(--pink); }
 .phones { margin: 0; font-size: calc(var(--u) * 3); color: var(--dim); }
 
 /* the join code: big in the menu; once everyone is in, small in a corner, only for someone who drops out */
-#joinbox { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.5); flex: none; }
+#joinbox { --u: var(--u0); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.5); flex: none; }
 #joinbox:has(#qr.small) { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 3); }
-.screen:has(#joinbox:not([hidden]) #qr.small) .stage { margin-bottom: calc(var(--u) * 30); } /* the menu above the code (22u + gap + url), never under it; a margin, not padding, so fit() sees the real height */
+.screen:has(#joinbox:not([hidden]) #qr.small) .stage { margin-bottom: calc(var(--u0) * 30); } /* the menu above the code (22u + gap + url), never under it; a margin, not padding, so fit() sees the real height */
 .screen #qr { height: calc(var(--u) * 38); border-radius: calc(var(--u) * 2); border: calc(var(--u) * 1) solid #fff; box-shadow: 0 0 calc(var(--u) * 6) var(--violet); }
 .screen #qr.small { height: calc(var(--u) * 22); border-width: calc(var(--u) * .6); } /* still scannable from across the room */
 .screen #url { font-size: calc(var(--u) * 3.2); color: var(--text); }
+
+/* a tall screen has the room: the code in the corner is bigger there, and the menu keeps clear of it */
+@media (max-aspect-ratio: 1/1) {
+  .stage { flex-direction: column; } /* the big code above the menu: beside it, the menu would get a sliver of the width */
+  .screen #qr.small { height: calc(var(--u) * 32); }
+  .screen:has(#joinbox:not([hidden]) #qr.small) .stage { margin-bottom: calc(var(--u0) * 40); }
+  .screen #url { font-size: calc(var(--u) * 4.4); }
+}
 
 /* the top line: the round on the left, the score on the right next to the sound switch */
 #top { --u: calc(min(1vh, .75vw) * var(--zoom, 1)); position: absolute; z-index: 2; top: calc(var(--u) * 2); left: calc(var(--u) * 5); right: calc(var(--u) * 12.4); }
 #top:empty { display: none; }
 .topbar { display: flex; justify-content: space-between; gap: calc(var(--u) * 2); width: 100%; }
 .pill { padding: calc(var(--u) * .8) calc(var(--u) * 2.4); border-radius: 999px; background: rgba(26, 16, 48, .8); border: calc(var(--u) * .25) solid var(--line); color: var(--dim); font-size: calc(var(--u) * 2.6); font-weight: 700; }
-#top .pill { display: flex; align-items: center; height: calc(var(--u) * 5.6); font-size: calc(var(--u) * 3.1); } /* read from the sofa */
+#top .pill { display: flex; align-items: center; min-height: calc(var(--u) * 5.6); max-width: 38%; overflow-wrap: anywhere; font-size: calc(var(--u) * 3.1); } /* read from the sofa; a long name wraps instead of running under the logo */
 #snd { position: fixed; top: calc(var(--u) * 2); right: calc(var(--u) * 5); display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 5.6); height: calc(var(--u) * 5.6); padding: calc(var(--u) * 1.2);
   border: calc(var(--u) * .25) solid var(--line); border-radius: 999px; background: rgba(26, 16, 48, .8); color: var(--dim); font-size: calc(var(--u) * 3.2); }
 #snd:empty { display: none; }
@@ -108,7 +121,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 /* whose turn it is: the name, big, in their color */
 .spot { display: inline-flex; flex-direction: column; align-items: center; padding: calc(var(--u) * 1.2) calc(var(--u) * 5); border-radius: calc(var(--u) * 2); border: calc(var(--u) * .4) solid var(--violet);
   background: color-mix(in srgb, var(--violet) 14%, var(--panel)); box-shadow: 0 0 calc(var(--u) * 4) calc(var(--u) * -1) var(--violet); }
-.spot small { font-size: calc(var(--u) * 2.4); color: var(--dim); text-transform: uppercase; letter-spacing: .12em; }
+.spot small { font-size: calc(var(--u) * 2.8); color: var(--dim); text-transform: uppercase; letter-spacing: .12em; }
 .spot b { font-size: calc(var(--u) * 6); line-height: 1.15; color: var(--c); text-shadow: 0 0 calc(var(--u) * 2) var(--c); }
 /* the verdict: the headline big, the points under it, so a long name never breaks the headline */
 .verdict-box { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .5); }
@@ -135,7 +148,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .stage:has(#qr:not(.small)) .slots.lobby .slot { width: calc(var(--u) * 40); }
 .slots.lobby .ini { grid-row: auto; width: calc(var(--u) * 11); height: calc(var(--u) * 11); margin-bottom: calc(var(--u) * .8); font-size: calc(var(--u) * 6); }
 .slots.lobby b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--u) * 5); line-height: 1.2; }
-.slots.lobby small { font-size: calc(var(--u) * 2.6); }
+.slots.lobby small { font-size: calc(var(--u) * 3.2); }
 .heart { font-size: calc(var(--u) * 6); filter: drop-shadow(0 0 calc(var(--u) * 2) var(--pink)); }
 .slots.lobby:has(.off, .empty) .heart { filter: grayscale(1); opacity: .35; }
 /* during a question: who already answered, small, two cards of one size */
@@ -143,7 +156,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .slots.mini .slot { grid-template-columns: auto minmax(0, 1fr); width: calc(var(--u) * 36); min-width: 0; padding: calc(var(--u) * .6) calc(var(--u) * 2.4) calc(var(--u) * .6) calc(var(--u) * .6); font-size: calc(var(--u) * 2.8); }
 .slots.mini .slot b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slots.mini .ini { width: calc(var(--u) * 4.4); height: calc(var(--u) * 4.4); font-size: calc(var(--u) * 2.4); }
-.slots.mini small { font-size: calc(var(--u) * 2.1); }
+.slots.mini small { font-size: calc(var(--u) * 2.6); }
 /* several couples */
 .pairs { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 2) calc(var(--u) * 3.56); }
 .pairbox { display: flex; align-items: center; gap: calc(var(--u) * 1.78); padding: calc(var(--u) * 1) calc(var(--u) * 1.78); border-radius: calc(var(--u) * 2.5); border: calc(var(--u) * .3) dashed var(--line); }
@@ -158,12 +171,12 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .modecard h2 { text-align: left; }
 .modecard .rule { margin-top: calc(var(--u) * 1); text-align: left; }
 .chips { display: flex; gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 1.6); }
-.chips span { padding: calc(var(--u) * .6) calc(var(--u) * 2); border-radius: 999px; background: linear-gradient(90deg, var(--pink), var(--violet)); color: #fff; font-size: calc(var(--u) * 3); font-weight: 700; }
+.chips span { padding: calc(var(--u) * .6) calc(var(--u) * 2); border-radius: 999px; background: linear-gradient(90deg, var(--pink-ink), var(--violet-ink)); color: #fff; font-size: calc(var(--u) * 3); font-weight: 700; }
 
 /* answers: filled game-show tiles in the shape and color of the phone pad */
 .choices { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: center; gap: calc(var(--u) * 2) calc(var(--u) * 3.56); width: 100%; }
 .choices .or { align-self: center; font-size: calc(var(--u) * 4); color: var(--dim); }
-.choice { --k: var(--violet); position: relative; flex: 1 1 34%; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 1); min-height: calc(var(--u) * 20); padding: calc(var(--u) * 2) calc(var(--u) * 3.56);
+.choice { --k: var(--violet); position: relative; min-width: 0; overflow-wrap: anywhere; /* a long word wraps inside its card */ flex: 1 1 34%; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 1); min-height: calc(var(--u) * 20); padding: calc(var(--u) * 2) calc(var(--u) * 3.56);
   border-radius: calc(var(--u) * 3); border: calc(var(--u) * .6) solid color-mix(in srgb, var(--k) 85%, white);
   background: linear-gradient(150deg, color-mix(in srgb, var(--k) 58%, #1a1030), color-mix(in srgb, var(--k) 16%, #1a1030));
   box-shadow: 0 0 calc(var(--u) * 3) -1px var(--k), inset 0 0 calc(var(--u) * 6) -2px color-mix(in srgb, var(--k) 35%, transparent);
@@ -180,7 +193,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
   background: rgba(13, 7, 23, .75); color: var(--c); border: calc(var(--u) * .3) solid currentColor; font-size: calc(var(--u) * 3.5); text-align: center; text-shadow: none; }
 .who .lie-tag { background: var(--pink); color: #160b25; border-color: var(--pink); font-weight: 700; letter-spacing: .06em; } /* the lie in Blef: the tile keeps its color, the label says it */
 .who.words { gap: calc(var(--u) * 5.34); }
-.who.words span { overflow: visible; white-space: normal; display: flex; flex-direction: column; align-items: center; min-width: calc(var(--u) * 34); max-width: calc(var(--u) * 60); padding: calc(var(--u) * 1.6) calc(var(--u) * 5); border-radius: calc(var(--u) * 1.6);
+.who.words span { overflow: visible; overflow-wrap: anywhere; white-space: normal; display: flex; flex-direction: column; align-items: center; min-width: calc(var(--u) * 34); max-width: calc(var(--u) * 60); padding: calc(var(--u) * 1.6) calc(var(--u) * 5); border-radius: calc(var(--u) * 1.6);
   background: var(--panel); color: var(--text); border: calc(var(--u) * .4) solid var(--line); font-size: calc(var(--u) * 6); font-weight: 700; }
 .who.words small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--u) * 2.6); font-weight: 700; color: var(--c); }
 
@@ -243,15 +256,21 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .talk p { margin: 0; padding: calc(var(--u) * 1) calc(var(--u) * 2); border-left: calc(var(--u) * .5) solid var(--pink); border-radius: calc(var(--u) * 1); background: var(--panel); text-align: left; font-size: calc(var(--u) * 2.6); }
 #app > .talk p { font-size: calc(var(--u) * 3.5); } /* the end of a game: read from the sofa (the profile keeps the smaller size) */
 .talk small { display: block; margin-top: calc(var(--u) * .6); font-size: calc(var(--u) * 3); color: var(--dim); }
+/* the profile: three columns across the whole screen, read from the sofa */
+.profile .statlist, .profile .statlist.wide { max-width: none; }
+.profile .statlist > small { font-size: calc(var(--u) * 3); }
+.profile .bars { font-size: calc(var(--u) * 3.2); }
+.profile .talk p { font-size: calc(var(--u) * 3.2); }
 .medals { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 1); }
 .medal { padding: calc(var(--u) * 1) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.5); border: calc(var(--u) * .3) dashed var(--line); opacity: .45; }
 .medal.on { opacity: 1; border-style: solid; border-color: var(--green); background: var(--panel); }
 .medal b { display: block; font-size: calc(var(--u) * 2.6); }
 .medal small { font-size: calc(var(--u) * 3); color: var(--dim); }
 .letters { display: flex; flex-direction: column; gap: calc(var(--u) * 2); max-width: calc(var(--u) * 110); }
+.letters:has(figure:nth-child(5)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: calc(var(--u) * 150); } /* many letters: two columns, or the one tall column shrinks them all */
 .letters figure { margin: 0; padding: calc(var(--u) * 2) calc(var(--u) * 3); border-radius: calc(var(--u) * 2); background: var(--panel); border-left: calc(var(--u) * .6) solid var(--violet); text-align: left; }
 .letters blockquote { margin: 0; font-size: calc(var(--u) * 3.6); }
-.letters figcaption { margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 2.4); color: var(--dim); }
+.letters figcaption { margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 3); color: var(--dim); }
 
 /* ==== phone ==== */
 
@@ -261,6 +280,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 @media (display-mode: standalone) { .phone { padding-top: calc(env(safe-area-inset-top) + 2.25rem); } }
 /* whatever scrolls up goes under a solid strip, not under the island */
 body:has(> main.phone)::after { content: ''; position: fixed; inset: 0 0 auto; z-index: 30; height: calc(env(safe-area-inset-top) + .75rem); pointer-events: none; background: linear-gradient(var(--bg) calc(100% - .75rem), transparent); }
+:root:has(main.phone) { scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 7rem); } /* what scrolls into view (a focused field) stops above the sticky Start */
 .phone h1 { font-size: 2rem; }
 .phone h2 { font-size: 1.75rem; }
 /* in a game: no title; the screen's content and its button stay together, a little above the middle */
@@ -273,7 +293,10 @@ body:has(> main.phone)::after { content: ''; position: fixed; inset: 0 0 auto; z
 .phone #app { display: contents; }
 .phone #stakeBox { order: 1; font-size: .95rem; }
 .phone .after, .phone #err, .phone #note { order: 2; }
-.phone .roundline { order: -1; width: 100%; } /* the round always at the top, above the spacer */
+.phone .roundline { order: -1; width: 100%; padding-inline: 3.25rem; } /* the round always at the top, above the spacer; clear of the ⋯ corner button */
+/* a stack inside #app (display: contents) inherits no gap */
+.phone div.stack { gap: .75rem; }
+.phone .stack > .btn.ghost + .btn.ghost { margin-top: 0; }
 #err { color: #ff6b6b; }
 #note { color: var(--green); }
 #err:empty, #note:empty { display: none; }
@@ -283,7 +306,7 @@ body:has(> main.phone)::after { content: ''; position: fixed; inset: 0 0 auto; z
 .phone label { width: 100%; text-align: left; color: var(--dim); }
 .phone .ends { font-size: .9rem; }
 .phone input, .phone textarea { width: 100%; margin-top: .4rem; padding: 1rem; font-family: inherit; font-size: 1.25rem; border-radius: .8rem; border: 2px solid var(--line); background: var(--panel); color: var(--text); }
-.btn { position: relative; overflow: hidden; overflow-wrap: anywhere; width: 100%; padding: 1.1rem; font-size: 1.25rem; font-weight: 700; border: 0; border-radius: .8rem; background: linear-gradient(90deg, var(--pink), var(--violet)); color: #fff;
+.btn { position: relative; overflow: hidden; overflow-wrap: anywhere; width: 100%; padding: 1.1rem; font-size: 1.25rem; font-weight: 700; border: 0; border-radius: .8rem; background: linear-gradient(90deg, var(--pink-ink), var(--violet-ink)); color: #fff;
   transition: transform .12s, filter .12s, box-shadow .2s; }
 .btn:not(.ghost) { box-shadow: 0 .4rem 1.6rem -.4rem var(--pink), inset 0 1px 0 rgba(255, 255, 255, .25); }
 .btn:active { filter: brightness(1.3); transform: scale(.97); }
@@ -291,9 +314,10 @@ body:has(> main.phone)::after { content: ''; position: fixed; inset: 0 0 auto; z
 .btn.ghost + .btn.ghost { margin-top: -.5rem; }
 .btn.ghost.armed { border-color: var(--pink); color: var(--pink); font-weight: 700; } /* the second tap of "Wyczyść" or "Menu" */
 a.btn, label.btn { display: block; text-align: center; text-decoration: none; cursor: pointer; }
-.btn.start { padding: 1.3rem; font-size: 1.5rem; letter-spacing: .04em; }
+.btn.start { padding: min(1.3rem, 3.5vh); font-size: min(1.5rem, 5vh); letter-spacing: .04em; } /* a large text size or zoom must not let it fill the screen */
 /* Start stays in reach above the fold; the shadow in the page color hides what scrolls under it */
 .phone .btn.start { position: sticky; bottom: calc(env(safe-area-inset-bottom) + .75rem); z-index: 5; box-shadow: 0 .4rem 1.6rem -.4rem var(--pink), inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 .6rem 1rem var(--bg); }
+@media (max-height: 500px) { .phone .btn.start { position: static; padding: 1.3rem; font-size: 1.5rem; } } /* sideways or zoomed in there is no room to keep it above the fold */
 /* Dalej waits while the result is read: a dark button whose bar fills up */
 .btn.later:disabled { background: var(--panel); color: var(--dim); border: 2px solid var(--line); box-shadow: none; cursor: default; }
 .btn.later:disabled::after { content: ''; position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: linear-gradient(90deg, var(--pink), var(--violet)); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .1s linear; }
@@ -309,18 +333,18 @@ a.btn, label.btn { display: block; text-align: center; text-decoration: none; cu
 #pairs { grid-template-columns: repeat(4, 1fr); }
 
 /* option rows (tone, length, the joining form): segmented boxes with the label above */
-.picker { width: 100%; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
-.picker.tone { grid-template-columns: 1fr 1fr; } /* two by two, so "Pikantnie 18+" fits */
+.picker { width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.picker.tone { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); } /* two by two, so "Pikantnie 18+" fits; one column when a large text size would not */
 .picker.gear { grid-template-columns: 1fr 1fr; }
 .picker legend { padding: 0 0 .3rem; text-align: left; color: var(--dim); font-size: .9rem; }
 .picker button { min-height: 2.75rem; padding: .45rem .2rem; font-size: .88rem; line-height: 1.15; border-radius: .7rem; border: 2px solid var(--line); background: var(--panel); }
 .picker button[aria-pressed="true"] { border-color: var(--pink); box-shadow: 0 0 1rem var(--pink); font-weight: 700; }
 .picker button:disabled { opacity: .35; }
 .phone .picker:not(.mode) { position: relative; gap: 0; margin-top: 1.6rem; padding: .25rem; border-radius: 1rem; background: var(--panel); border: 2px solid var(--line); }
-.phone .picker:not(.mode) legend { position: absolute; top: -1.55rem; left: .2rem; padding: 0; } /* above the box, not on its border */
+.phone .picker:not(.mode) legend { position: absolute; top: -1.55rem; left: .2rem; right: .2rem; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* above the box, not on its border: one line, as the box starts right under it */
 #join > small { margin-top: -.85rem; color: var(--dim); font-size: .85rem; }
 .phone .picker:not(.mode) button { border: 0; border-radius: .75rem; background: none; }
-.phone .picker:not(.mode) button[aria-pressed="true"] { background: linear-gradient(90deg, var(--pink), var(--violet)); box-shadow: 0 0 1rem -.2rem var(--pink); color: #fff; }
+.phone .picker:not(.mode) button[aria-pressed="true"] { background: linear-gradient(90deg, var(--pink-ink), var(--violet-ink)); box-shadow: 0 0 1rem -.2rem var(--pink); color: #fff; }
 /* the games as swipeable cards, fading out at the edges */
 .phone .picker.mode.cards { display: flex; gap: .7rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; width: calc(100% + 2rem); margin: 0 -1rem; padding: .3rem 1rem 1rem;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.2rem, #000 calc(100% - 1.2rem), transparent); mask-image: linear-gradient(90deg, transparent, #000 1.2rem, #000 calc(100% - 1.2rem), transparent); }
@@ -365,9 +389,9 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 /* the saved list of shared yeses */
 .yes { display: flex; flex-direction: column; gap: .5rem; width: 100%; text-align: left; }
 .yes .row { align-items: center; }
-.yes span { flex: 1; }
+.yes span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .yes .done { opacity: .5; text-decoration: line-through; }
-.yes button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; border: 2px solid var(--line); background: var(--panel); }
+.yes button { flex: none; width: 2.75rem; height: 2.75rem; border-radius: .6rem; border: 2px solid var(--line); background: var(--panel); }
 .yes button[aria-pressed="true"] { border-color: var(--green); color: var(--green); }
 
 /* ⋯ in the corner, and the panel with the rare actions it opens */
@@ -389,14 +413,14 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .vote p { margin: 0; font-size: 1.2rem; font-weight: 700; }
 .vote-icon { font-size: 2.4rem; line-height: 1; }
 .vote-icon .ico { width: 2.6rem; height: 2.6rem; padding: .55rem; border-radius: 50%; background: rgba(255, 61, 154, .16); color: #ff8cc0; }
-.vote-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; width: 100%; }
+.vote-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: .6rem; width: 100%; }
 
 /* a round: what to do now and whose turn it is */
 .do { --c: var(--pink); width: 100%; padding-left: .8rem; border-left: 4px solid var(--c); font-size: 1.15rem; font-weight: 600; text-align: left; }
 .phone .again { font-size: .95rem; }
 .phone .spot { width: 100%; padding: .6rem 1rem; border-width: 2px; border-radius: 1rem; box-shadow: 0 0 1.2rem -.4rem var(--violet); }
 .phone .spot small { font-size: .85rem; }
-.phone .spot b { font-size: 1.8rem; text-shadow: 0 0 1rem var(--c); }
+.phone .spot b { max-width: 100%; overflow-wrap: anywhere; font-size: 1.8rem; text-shadow: 0 0 1rem var(--c); }
 /* nothing to do: look at the projector */
 .look { display: flex; flex-direction: column; align-items: center; gap: .4rem; padding: 2.5rem 0 1rem; }
 .look .eye { font-size: 4.5rem; line-height: 1; }
@@ -405,7 +429,7 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 
 /* the pad: filled tiles in the shape and color of the projector's answers, the shape above the text */
 .padgrid { display: grid; grid-template-columns: 1fr; gap: .75rem; width: 100%; flex: none; }
-.padgrid.n4 { grid-template-columns: 1fr 1fr; gap: .7rem; }
+.padgrid.n4 { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 40%)), 1fr)); gap: .7rem; } /* one column when two do not fit (large text, zoom) */
 .padgrid .pick { --k: var(--violet); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .45rem; padding: .9rem 1rem;
   border: 2px solid var(--k); background: var(--k); /* iOS before 16.2 has no color-mix */
   border: 2px solid color-mix(in srgb, var(--k) 80%, white); border-radius: 1.2rem; background: linear-gradient(150deg, color-mix(in srgb, var(--k) 62%, #1a1030), color-mix(in srgb, var(--k) 22%, #1a1030));
@@ -443,21 +467,25 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .phone form:has(.stmt) { gap: .7rem; }
 .stmt { display: flex; align-items: center; gap: .6rem; width: 100%; }
 .stmt [name=st] { flex: 1; min-width: 0; margin: 0; padding: .55rem .8rem; font-size: 1rem; font-family: inherit; resize: none; } /* long sentences wrap instead of scrolling out of sight */
-.stmt label { width: auto; display: flex; flex-direction: column; align-items: center; font-size: .85rem; }
+.stmt label { width: auto; display: flex; flex-direction: column; align-items: center; font-size: .9rem; }
 .stmt input[type=radio] { width: 1.6rem; height: 1.6rem; margin: 0 0 .2rem; padding: 0; accent-color: var(--pink); }
 /* Rysowanie: the pad, the colors and the buttons, in the middle of the phone */
 .phone.drawing { gap: .75rem; }
 .phone.drawing::after { flex-grow: 1; }
 .phone .pad { width: 100%; max-width: min(100%, 55dvh); margin-inline: auto; border-radius: 1rem; } /* sideways it would be taller than the screen */
-.phone .timer { font-size: 2rem; }
-.swatches { display: flex; justify-content: center; gap: .4rem; }
-.swatches button { width: min(2.75rem, 12vw); height: min(2.75rem, 12vw); /* six fit on a 320 px screen */ border-radius: 50%; border: 3px solid var(--panel); background: var(--c); }
+.phone .timer { font-size: 2rem; white-space: nowrap; }
+.phone.drawing .row:has(> h2) { flex-wrap: wrap; padding-right: 3.25rem; } /* clear of the ⋯ corner button; a long word pushes the clock to the next line */
+.phone.drawing .row .timer { margin-left: auto; }
+.phone.drawing .row h2 { min-width: 0; overflow-wrap: anywhere; }
+.swatches { display: flex; justify-content: center; gap: .25rem; }
+@media (max-width: 19.75rem) { .swatches { display: grid; grid-template-columns: repeat(3, auto); } } /* six no longer fit in a row: 3 + 3, never 5 + 1 */
+.swatches button { width: 2.75rem; height: 2.75rem; /* six fit on a 320 px screen */ border-radius: 50%; border: 3px solid var(--panel); background: var(--c); }
 .swatches button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 .8rem var(--c); }
 @media (max-height: 500px) { /* a phone turned sideways: less height for the title, the colors in one row */
   .phone h1 { font-size: 1.4rem; }
-  .colors { grid-template-columns: repeat(8, 1fr); }
-  .stmt [name=st] { height: 2.6rem; }
+  .stmt [name=st] { height: 2.75rem; }
 }
+@media (max-height: 500px) and (min-width: 560px) { .colors { grid-template-columns: repeat(8, 1fr); } } /* one row, if the dots stay big enough */
 @media (max-height: 500px) and (orientation: landscape) { /* drawing sideways: the pad as tall as the screen, the rest beside it */
   .phone.drawing { display: grid; grid-template-columns: auto minmax(0, 18rem); align-content: center; justify-content: center; gap: .6rem 1.25rem; max-width: none;
     padding-top: calc(env(safe-area-inset-top) + .75rem); padding-bottom: calc(env(safe-area-inset-bottom) + .75rem); }
@@ -471,14 +499,16 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .phone .count { padding: 3rem 0 1rem; font-size: 9rem; text-shadow: 0 0 2rem var(--pink), 0 0 4rem rgba(255, 61, 154, .5); }
 /* the end of a game: the result in a card, then what next, then the letter for a year from now */
 .endcard { display: flex; flex-direction: column; align-items: center; gap: .5rem; width: 100%; padding: 1.4rem 1rem; border-radius: 1.2rem; background: linear-gradient(160deg, #2b1650, var(--panel)); border: 2px solid var(--violet); box-shadow: 0 0 2rem -.4rem var(--violet); }
-.endcard .big { font-size: 4.5rem; line-height: 1; }
-.endcard .big.half { font-size: 3rem; }
+.endcard .big { font-size: min(4.5rem, 24vw); line-height: 1; }
+.endcard .big.half { font-size: min(3rem, 16vw); }
 .endcard h2 { font-size: 1.6rem; }
 .endcard .stake { font-size: .95rem; }
 .phone .stake { width: 100%; padding: .7rem; border-width: 2px; border-radius: .8rem; }
 .phone .list span { padding: .4rem .9rem; border-width: 2px; border-radius: .7rem; font-size: 1rem; }
-.phone .ranking { width: 100%; font-size: 1.1rem; border-spacing: 0 .4rem; }
-.phone .ranking td { padding: .6rem .7rem; }
+.phone .ranking { width: 100%; table-layout: fixed; font-size: 1.1rem; border-spacing: 0 .4rem; }
+.phone .ranking td { padding: .6rem .5rem; overflow-wrap: anywhere; }
+.phone .ranking td:first-child { width: 2.75rem; }
+.phone .ranking td:last-child { width: 5rem; }
 .phone .ranking .hit td { --b: 2px; }
 .phone .talk p { padding: .6rem .9rem; border-left-width: 4px; border-radius: .6rem; font-size: 1rem; }
 .phone .letters { width: 100%; max-width: 100%; }
@@ -487,7 +517,13 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 .phone .letters figcaption { font-size: .85rem; }
 .capsule { width: 100%; text-align: left; }
 .capsule p { margin: .4rem 0; }
-.capsule textarea { font-family: inherit; resize: none; }
+.capsule textarea { display: block; font-family: inherit; resize: none; }
+.capsule .btn { margin-top: .75rem; }
+/* forced colors drop backgrounds and shadows: buttons keep an outline, the chosen option a heavier one */
+@media (forced-colors: active) {
+  .phone .btn, .phone .picker:not(.mode) button { border: 2px solid ButtonText; }
+  .phone .picker button[aria-pressed="true"], .phone .padgrid .pick[aria-pressed="true"] { outline: 3px solid Highlight; }
+}
 
 /* ==== animations ==== */
 /* entrance animations only move things: content is never hidden waiting for them */
@@ -502,20 +538,20 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 @keyframes beat { from { transform: scale(1.25); opacity: .6; } }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.15); } }
 @keyframes peek { 50% { transform: translateY(-.5rem); } }
-@keyframes breathe { 50% { box-shadow: 0 .4rem 2.4rem -.2rem var(--pink), inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 .6rem 1rem var(--bg); } } /* the last shadow is the sticky Start's backdrop */
-@keyframes callout { 50% { box-shadow: 0 0 3rem 0 var(--pink); } }
-@keyframes lost { 50% { box-shadow: 0 0 calc(var(--u) * 5) var(--pink); } }
+/* a glow that pulses is the opacity of a pseudo-element holding the shadow: animating box-shadow itself repaints every frame */
+@keyframes halo { 50% { opacity: 1; } }
 @keyframes sheetup { from { transform: translateY(1.5rem); } }
 @keyframes drift { to { transform: translate(6%, -4%) rotate(8deg) scale(1.08); } }
 /* always: small hints that something is going on */
-.btn.start { animation: breathe 2.4s ease-in-out infinite; }
+.btn.start { overflow: visible; } /* the glow lies outside the button */
+.btn.start::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 .4rem 2.4rem -.2rem var(--pink); opacity: 0; pointer-events: none; animation: halo 2.4s ease-in-out infinite; }
 .dots i { animation: blink 1.2s infinite both; }
 .dots i:nth-child(2) { animation-delay: .2s; }
 .dots i:nth-child(3) { animation-delay: .4s; }
 .look.up .eye { animation: peek 1.4s ease-in-out infinite; }
 .btn.later { animation: appear .3s both; }
 @media (prefers-reduced-motion: reduce) {
-  .btn.start, .dots i, .look.up .eye { animation: none; }
+  .btn.start::before, .dots i, .look.up .eye { animation: none; }
   .btn.later { animation-name: fade; } /* still shows up when the count ends, without moving */
 }
 /* the rest only for those who do not prefer less motion; #app (projector) and .phone get .fresh only when a new screen appears */
@@ -539,7 +575,8 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
   .fresh .list span:nth-child(3) { animation-delay: .2s; }
   .fresh .list span:nth-child(4) { animation-delay: .3s; }
   .fresh .list span:nth-child(n+5) { animation-delay: .4s; }
-  .slot.off { animation: lost 1.6s ease-in-out infinite; }
+  .slot.off { position: relative; }
+  .slot.off::after { content: ''; position: absolute; inset: calc(var(--u) * -.5); border-radius: inherit; box-shadow: 0 0 calc(var(--u) * 5) var(--pink); opacity: 0; pointer-events: none; animation: halo 1.6s ease-in-out infinite; }
   /* phone */
   .phone.fresh #app > * { animation: slidein .35s both; }
   .phone.fresh #app > :nth-child(2) { animation-delay: .05s; }
@@ -547,6 +584,8 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
   .phone.fresh #app > :nth-child(n+4) { animation-delay: .15s; }
   .phone .count, .phone.fresh #app > .count { animation: beat .7s ease-out infinite; }
   .phone.fresh #app > .btn.later { animation: appear .3s both; } /* keeps its own animation when the screen slides in */
-  .vote:not(.sent) { animation: callout 1.6s ease-in-out infinite; }
+  .vote:not(.sent) { position: relative; }
+  .vote:not(.sent)::after { content: ''; position: absolute; inset: -2px; border-radius: inherit; box-shadow: 0 0 3rem 0 var(--pink); opacity: 0; pointer-events: none; animation: halo 1.6s ease-in-out infinite; }
+  .overlay .vote::after { display: none; } /* in the overlay the vote only slides in */
   .sheet, .overlay .vote { animation: sheetup .22s ease-out; }
 }

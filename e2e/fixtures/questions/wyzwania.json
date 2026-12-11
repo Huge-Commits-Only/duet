@@ -1,0 +1,143 @@
+{
+  "mode": "wyzwania",
+  "items": [
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Opowiedz o Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to razem wieczorem po pracy w?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 2: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 3: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 4: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 5: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 6: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 7: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 8: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 9: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 10: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 11: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "prawda",
+      "q": "Pytanie numer 12: co lubisz najbardziej?"
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Powiedz Konstantynopolitańczykowianeczka trzy razy szybko czy naprawdę lubisz robić to razem wieczo."
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Zatańcz bez muzyki.",
+      "secs": 10
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Pocałuj partnera tam, gdzie lubi najbardziej, i nic nie mów czy naprawdę lubisz robić to razem wiec.",
+      "secret": true
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Masuj partnera przez kwadrans.",
+      "secs": 900
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Zadanie numer 5: zrób pompkę."
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Zadanie numer 6: zrób pompkę."
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Zadanie numer 7: zrób pompkę."
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Zadanie numer 8: zrób pompkę."
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Zadanie numer 9: zrób pompkę."
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Zadanie numer 10: zrób pompkę."
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Zadanie numer 11: zrób pompkę."
+    },
+    {
+      "tone": "ostro",
+      "kind": "wyzwanie",
+      "q": "Zadanie numer 12: zrób pompkę."
+    },
+    {
+      "tone": "ostro",
+      "kind": "kara",
+      "q": "Kara: przez rundę mówisz tylko Konstantynopolitańczykowianeczka czy naprawdę lubisz robić to razemx."
+    },
+    {
+      "tone": "ostro",
+      "kind": "kara",
+      "q": "Kara: zrób dziesięć przysiadów."
+    },
+    {
+      "tone": "ostro",
+      "kind": "final",
+      "q": "Finał: oboje mówicie Konstantynopolitańczykowianeczka i całujecie się czy naprawdę lubisz robić tox."
+    }
+  ]
+}

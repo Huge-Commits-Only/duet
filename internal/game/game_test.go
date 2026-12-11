@@ -11,7 +11,10 @@ import (
 
 func TestJoin(t *testing.T) {
 	g := New(t.TempDir())
-	for _, bad := range [][3]string{{"", "Natalia", "#ff00aa"}, {"a", "  ", "#ff00aa"}, {"a", "Natalia", "red"}, {"a", "abcdefghijklmnopqrstu", "#ff00aa"}} {
+	if g.join("a", "abcdefghijklmnopqrstu", "#ff00aa") != errName {
+		t.Error("a 21-character name must say what the limit is")
+	}
+	for _, bad := range [][3]string{{"", "Natalia", "#ff00aa"}, {"a", "  ", "#ff00aa"}, {"a", "Natalia", "red"}} {
 		if g.join(bad[0], bad[1], bad[2]) != ErrBad {
 			t.Errorf("join%v: want ErrBad", bad)
 		}
@@ -51,6 +54,27 @@ func TestJoin(t *testing.T) {
 	json.Unmarshal(<-a, &v)
 	if v.Me != 0 || len(v.Players) != 2 || !v.Players[0].Online || v.Players[1].Online {
 		t.Errorf("view for a: %+v", v)
+	}
+}
+
+// A phone that finds no seat is told so, not that its color is taken: at a full table every color is.
+func TestFullTable(t *testing.T) {
+	g := New(t.TempDir())
+	for i := range 7 {
+		id := fmt.Sprint("p", i)
+		g.Subscribe(id)
+		if err := g.JoinAs(id, id, fmt.Sprintf("#00000%d", i), "", g.key, i/2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.Subscribe("x")
+	if err := g.JoinAs("x", "Obcy", "#000000", "", g.key, 0); err != ErrFull {
+		t.Fatalf("couple 1 is complete, couple 4 has room: %v", err)
+	}
+	g.Subscribe("p7")
+	g.JoinAs("p7", "p7", "#000007", "", g.key, 3)
+	if err := g.JoinAs("x", "Obcy", "#000000", "", g.key, 3); err != ErrNoSeat {
+		t.Fatalf("every couple is complete: %v", err)
 	}
 }
 

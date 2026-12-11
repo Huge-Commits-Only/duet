@@ -93,12 +93,14 @@ function profilePanel(pr) {
     : h('p', { className: 'dim' }, `Temat pojawi się po 3 pytaniach z niego. Na razie: ${pr.rounds} ${plural(pr.rounds, 'pytanie', 'pytania', 'pytań')}.`);
   return [
     h('h2', {}, 'Profil pary'),
-    h('div', { className: 'statlists' },
+    h('div', { className: 'statlists profile' },
       h('div', { className: 'statlist wide' }, h('small', {}, 'Zgodność w tematach'), bars,
         t.length > 1 && h('p', { className: 'dim' }, `Najbardziej zgodni: ${best.name} · najwięcej różnic: ${worst.name}`)),
+      // three columns across the whole screen: the room reads the text bigger than one tall column allows
       h('div', { className: 'statlist' },
-        pr.talk.length > 0 && [h('small', {}, 'Do pogadania po ostatnim wieczorze'), h('div', { className: 'talk' }, pr.talk.map(q => h('p', {}, q)))],
-        pr.changed.length > 0 && [h('small', {}, 'Wasza historia: kto zmienił zdanie'), h('div', { className: 'talk' }, pr.changed.map(c => h('p', {}, c.text, h('small', {}, `${c.who}: ${c.from} → ${c.to} · pierwszy raz ${c.when}`))))],
+        pr.talk.length > 0 && [h('small', {}, 'Do pogadania po ostatnim wieczorze'), h('div', { className: 'talk' }, pr.talk.slice(0, 2).map(q => h('p', {}, q)))],
+        pr.changed.length > 0 && [h('small', {}, 'Wasza historia: kto zmienił zdanie'), h('div', { className: 'talk' }, pr.changed.slice(0, 2).map(c => h('p', {}, c.text, h('small', {}, `${c.who}: ${c.from} → ${c.to} · pierwszy raz ${c.when}`))))]),
+      h('div', { className: 'statlist' },
         h('small', {}, `Odznaki: ${pr.badges.filter(b => b.value).length} z ${pr.badges.length}`),
         h('div', { className: 'medals' }, pr.badges.map(b => h('div', { className: 'medal' + (b.value ? ' on' : '') }, h('b', {}, b.name), h('small', {}, b.note)))))),
     h('p', { className: 'dim' }, 'Ukryjcie na telefonie'),
@@ -193,7 +195,11 @@ setInterval(() => { // last seconds of a timed round
   if (prev && prev.phase === 'question' && (prev.mode === 'rysowanie' || prev.timer === 'on') && left > 0 && left < 5500) play('clock');
 }, 1000);
 
+// What a state looks like without the drawing and the clock: when only that differs from the last one rendered, the screen stays as it is.
+const shape = s => { const { strokes, colors, from, at, left, ...rest } = s; return JSON.stringify(rest); };
+let shown = '';
 function render(s) {
+  shown = shape(s);
   sounds(s);
   // a burst of confetti for a match and for the end of a game
   if (prev && s.phase !== prev.phase && (s.phase === 'end' || s.phase === 'reveal' && !ranked(s) && verdict(s).hit)) confetti();
@@ -238,7 +244,9 @@ function render(s) {
         ? statsPanel(s.stats)
         : s.list
         ? [h('h2', {}, 'Wasze wspólne TAK'),
-           h('div', { className: 'list' }, s.list.map(it => h('span', { className: it.done ? 'done' : '' }, (it.done ? '✓ ' : '') + it.text))),
+           // the rest stays on the phone: 200 items would shrink the screen to a strip
+           h('div', { className: 'list' }, s.list.slice(0, 12).map(it => h('span', { className: it.done ? 'done' : '' }, (it.done ? '✓ ' : '') + it.text))),
+           s.list.length > 12 && h('p', { className: 'dim' }, `…i ${s.list.length - 12} więcej na telefonie`),
            h('p', { className: 'dim' }, 'Odhaczanie, usuwanie i ukrycie listy na telefonie')]
         : both
         ? [h('div', { className: 'modecard' },
@@ -303,13 +311,21 @@ function fit() {
   const app = $('app'), stage = app.parentElement;
   app.style.zoom = 1;
   const most = document.querySelector('main').classList.contains('ingame') ? 1.5 : 1; // the menu shares the room with the QR code
-  const z = Math.min(most, stage.clientHeight / app.scrollHeight, stage.clientWidth / app.scrollWidth * most);
+  // the join code beside the menu takes part of the stage's width (above it, on a tall screen: of its height)
+  const box = $('joinbox'), cs = getComputedStyle(stage), col = cs.flexDirection === 'column';
+  const side = box.hidden || getComputedStyle(box).position === 'absolute' ? 0 : (col ? box.offsetHeight : box.offsetWidth) + parseFloat(cs.columnGap);
+  const room = stage.clientWidth - (col ? 0 : side), tall = stage.clientHeight - (col ? side : 0);
+  let z = Math.min(most, tall / app.scrollHeight, room / app.scrollWidth * most);
+  app.style.zoom = z;
+  // a shrunk menu is as wide as the stage allows and re-wraps shorter (couples in one row, not four): back up once
+  z = Math.max(z, Math.min(most, tall / (app.getBoundingClientRect().height / z)));
   app.style.zoom = z;
   // text re-wraps at the new size: one more pass, in real pixels, takes back whatever overflows
   // (#app must not have a max-height: capped at the stage, it would hide the overflow from this pass)
-  const r = app.getBoundingClientRect();
-  if (r.height > stage.clientHeight + 1 || r.width > stage.clientWidth + 1) {
-    app.style.zoom = z * Math.min(stage.clientHeight / r.height, stage.clientWidth / r.width);
+  // (a long word that cannot wrap sticks out of #app's box, and glyph widths do not scale exactly: count scrollWidth too)
+  const r = app.getBoundingClientRect(), w = Math.max(r.width, app.scrollWidth * z);
+  if (r.height > tall + 1 || w > room + 1) {
+    app.style.zoom = z * Math.min(tall / r.height, room / w);
   }
 }
 // a window being resized fires many events: one fit a frame
@@ -355,6 +371,8 @@ let counting = null;
 function show(s) {
   whole(s);
   if (counting) { counting = s; return; }
+  // new strokes only: paint them on the canvas already there, no rebuild and no fit() (a stroke comes every 120 ms)
+  if (prev && s.q?.kind === 'draw' && s.strokes.length >= done.length && shape(s) === shown) { timeLeft(s); prev = s; return drawing(s); }
   if (s.phase !== 'reveal' || !prev || prev.phase !== 'question' || prev.round !== s.round || s.mode === 'rysowanie') return render(s);
   counting = s;
   let n = 3;
