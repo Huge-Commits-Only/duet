@@ -146,6 +146,15 @@ async function step() {
       check(!(await text(screen)).includes(word) && !(await text(other)).includes(word), 'only the one drawing may see the word');
       const box = await p.locator('canvas.pad').boundingBox();
       const at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
+      // only new strokes arrived: the projector paints them on the canvas it has, it does not rebuild or fit the screen again
+      const stroke = async (x0, y0, x1, y1) => { await p.mouse.move(...at(x0, y0)); await p.mouse.down(); await p.mouse.move(...at(x1, y1), { steps: 6 }); await p.mouse.up(); };
+      const painted = (x, y) => screen.waitForFunction(([x, y]) => document.querySelector('canvas.pad').getContext('2d').getImageData(x - 4, y - 4, 9, 9).data.some((v, i) => i % 4 === 3 && v > 0), [x, y]);
+      await stroke(.9, .1, .9, .2);
+      await painted(900, 150); // the screen has taken in everything that came with the round
+      await screen.evaluate(() => { window.fitted = 0; const f = fit; window.fit = () => { window.fitted++; f(); }; });
+      await stroke(.9, .3, .9, .4);
+      await painted(900, 350);
+      check(await screen.evaluate(() => window.fitted) === 0, 'a new stroke must only be painted, not fit the projector again');
       for (const [color, pts] of [['czarny', [[.2, .8], [.2, .4], [.8, .4], [.8, .8]]], ['czerwony', [[.1, .1], [.9, .9]]]]) {
         await p.getByRole('button', { name: 'Kolor: ' + color }).click();
         await p.mouse.move(...at(...pts[0]));
@@ -297,8 +306,22 @@ await a.getByText('Runda 1 z 8').waitFor();
 await action(a, 'Nie pokazuj więcej'); // this one never comes back
 await b.getByRole('button', { name: 'Więcej akcji' }).click();
 await b.getByRole('button', { name: '✓ Nie wróci' }).waitFor();
-await b.getByRole('button', { name: 'Pomiń rundę' }).click();
+// the panels are plain divs: focus goes into the sheet, Escape closes it and focus is back on the button that opened it
+const focused = (page, sel) => page.evaluate(sel => !!document.activeElement.closest(sel), sel);
+check(await focused(b, '.sheet'), 'focus must move into the sheet when it opens');
+await b.keyboard.press('Escape');
+await b.locator('.sheet').waitFor({ state: 'detached' });
+check(await b.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Więcej akcji', 'focus must return to the button that opened the sheet');
+await action(b, 'Pomiń rundę');
 await a.getByText('Kuba chce pominąć tę rundę. Zgadzasz się?').waitFor(); // skipping is a vote
+// the same for the vote: focus goes in, Escape is "Nie" (for the proposer: takes it back), focus goes back to ⋯
+check(await focused(a, '.overlay'), 'focus must move into the vote when it appears');
+await b.locator('.overlay').waitFor();
+await b.keyboard.press('Escape');
+await Promise.all([a.locator('.overlay').waitFor({ state: 'detached' }), b.locator('.overlay').waitFor({ state: 'detached' })]);
+check(await b.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Więcej akcji', 'focus must leave the vote for the button that opened it');
+await action(b, 'Pomiń rundę');
+await a.getByText('Kuba chce pominąć tę rundę. Zgadzasz się?').waitFor();
 await screen.getByText('Kuba chce pominąć rundę').waitFor();
 await a.getByRole('button', { name: 'Zgoda', exact: true }).click();
 await a.getByText('Runda 2 z 8').waitFor();

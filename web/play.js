@@ -223,9 +223,11 @@ $('stake').onchange = saveStake;
 // The rare actions hide behind ⋯ in the top corner; a panel slides up with them.
 // A tap on any of its buttons (or next to the panel) closes it.
 let sheetOpen = false;
+// A plain div is no <dialog>: focus goes into the panel by hand and back to ⋯ when it closes (Escape closes it too, see below).
+const toggleSheet = open => { sheetOpen = open; rerender(); (open ? document.querySelector('.sheet button') : document.querySelector('button.more'))?.focus(); };
 const actions = (...bs) => [
-  h('button', { className: 'more', type: 'button', ariaLabel: 'Więcej akcji', ariaExpanded: sheetOpen, onclick: () => { sheetOpen = !sheetOpen; rerender(); } }, ico('more')),
-  sheetOpen && h('div', { className: 'sheet-bg', onclick: e => { if (e.target === e.currentTarget || e.target.closest('button')) { sheetOpen = false; rerender(); } } },
+  h('button', { className: 'more', type: 'button', ariaLabel: 'Więcej akcji', ariaExpanded: sheetOpen, onclick: () => toggleSheet(!sheetOpen) }, ico('more')),
+  sheetOpen && h('div', { className: 'sheet-bg', onclick: e => { if (e.target === e.currentTarget || e.target.closest('button')) toggleSheet(false); } },
     h('div', { className: 'sheet', role: 'dialog', ariaModal: true, ariaLabel: 'Więcej akcji' }, bs.filter(Boolean), h('button', { type: 'button', className: 'cancel' }, 'Anuluj'))),
 ];
 // an icon in front of a label; screen readers read the label only
@@ -577,7 +579,17 @@ function show(s) {
   if (s.vote && s.phase !== 'lobby') kids.push(h('div', { className: 'overlay', role: 'alertdialog', ariaModal: true, ariaLabel: 'Głosowanie' }, voteBox(s.vote)));
   // a new screen is built anew; on the same one only what changed is updated
   if (fresh) $('app').replaceChildren(...kids.flat(3).filter(Boolean)); else morph($('app'), kids);
+  // the vote is a plain div too: focus goes into it when it appears and back to where it was (or to ⋯) when it goes
+  const ov = $('app').querySelector('.overlay');
+  if (ov && !ov.contains(document.activeElement)) { voteFrom ||= document.activeElement; ov.querySelector('button').focus(); }
+  else if (!ov && voteFrom) { (voteFrom.isConnected ? voteFrom : document.querySelector('button.more'))?.focus(); voteFrom = null; }
 }
+let voteFrom = null;
+// Escape closes what is open: a vote means "Nie" (or takes back one's own proposal), the sheet just closes
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if ($('app').querySelector('.overlay')) act('no'); else if (sheetOpen) toggleSheet(false);
+});
 
 let first = true;
 live('/events?id=' + me.id, s => {

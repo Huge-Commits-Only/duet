@@ -538,20 +538,20 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
 @keyframes beat { from { transform: scale(1.25); opacity: .6; } }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.15); } }
 @keyframes peek { 50% { transform: translateY(-.5rem); } }
-@keyframes breathe { 50% { box-shadow: 0 .4rem 2.4rem -.2rem var(--pink), inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 .6rem 1rem var(--bg); } } /* the last shadow is the sticky Start's backdrop */
-@keyframes callout { 50% { box-shadow: 0 0 3rem 0 var(--pink); } }
-@keyframes lost { 50% { box-shadow: 0 0 calc(var(--u) * 5) var(--pink); } }
+/* a glow that pulses is the opacity of a pseudo-element holding the shadow: animating box-shadow itself repaints every frame */
+@keyframes halo { 50% { opacity: 1; } }
 @keyframes sheetup { from { transform: translateY(1.5rem); } }
 @keyframes drift { to { transform: translate(6%, -4%) rotate(8deg) scale(1.08); } }
 /* always: small hints that something is going on */
-.btn.start { animation: breathe 2.4s ease-in-out infinite; }
+.btn.start { overflow: visible; } /* the glow lies outside the button */
+.btn.start::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 .4rem 2.4rem -.2rem var(--pink); opacity: 0; pointer-events: none; animation: halo 2.4s ease-in-out infinite; }
 .dots i { animation: blink 1.2s infinite both; }
 .dots i:nth-child(2) { animation-delay: .2s; }
 .dots i:nth-child(3) { animation-delay: .4s; }
 .look.up .eye { animation: peek 1.4s ease-in-out infinite; }
 .btn.later { animation: appear .3s both; }
 @media (prefers-reduced-motion: reduce) {
-  .btn.start, .dots i, .look.up .eye { animation: none; }
+  .btn.start::before, .dots i, .look.up .eye { animation: none; }
   .btn.later { animation-name: fade; } /* still shows up when the count ends, without moving */
 }
 /* the rest only for those who do not prefer less motion; #app (projector) and .phone get .fresh only when a new screen appears */
@@ -575,7 +575,8 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
   .fresh .list span:nth-child(3) { animation-delay: .2s; }
   .fresh .list span:nth-child(4) { animation-delay: .3s; }
   .fresh .list span:nth-child(n+5) { animation-delay: .4s; }
-  .slot.off { animation: lost 1.6s ease-in-out infinite; }
+  .slot.off { position: relative; }
+  .slot.off::after { content: ''; position: absolute; inset: calc(var(--u) * -.5); border-radius: inherit; box-shadow: 0 0 calc(var(--u) * 5) var(--pink); opacity: 0; pointer-events: none; animation: halo 1.6s ease-in-out infinite; }
   /* phone */
   .phone.fresh #app > * { animation: slidein .35s both; }
   .phone.fresh #app > :nth-child(2) { animation-delay: .05s; }
@@ -583,6 +584,8 @@ details .row button { width: 2.75rem; height: 2.75rem; border-radius: .6rem; bor
   .phone.fresh #app > :nth-child(n+4) { animation-delay: .15s; }
   .phone .count, .phone.fresh #app > .count { animation: beat .7s ease-out infinite; }
   .phone.fresh #app > .btn.later { animation: appear .3s both; } /* keeps its own animation when the screen slides in */
-  .vote:not(.sent) { animation: callout 1.6s ease-in-out infinite; }
+  .vote:not(.sent) { position: relative; }
+  .vote:not(.sent)::after { content: ''; position: absolute; inset: -2px; border-radius: inherit; box-shadow: 0 0 3rem 0 var(--pink); opacity: 0; pointer-events: none; animation: halo 1.6s ease-in-out infinite; }
+  .overlay .vote::after { display: none; } /* in the overlay the vote only slides in */
   .sheet, .overlay .vote { animation: sheetup .22s ease-out; }
 }

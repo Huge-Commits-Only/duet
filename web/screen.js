@@ -195,7 +195,11 @@ setInterval(() => { // last seconds of a timed round
   if (prev && prev.phase === 'question' && (prev.mode === 'rysowanie' || prev.timer === 'on') && left > 0 && left < 5500) play('clock');
 }, 1000);
 
+// What a state looks like without the drawing and the clock: when only that differs from the last one rendered, the screen stays as it is.
+const shape = s => { const { strokes, colors, from, at, left, ...rest } = s; return JSON.stringify(rest); };
+let shown = '';
 function render(s) {
+  shown = shape(s);
   sounds(s);
   // a burst of confetti for a match and for the end of a game
   if (prev && s.phase !== prev.phase && (s.phase === 'end' || s.phase === 'reveal' && !ranked(s) && verdict(s).hit)) confetti();
@@ -367,6 +371,8 @@ let counting = null;
 function show(s) {
   whole(s);
   if (counting) { counting = s; return; }
+  // new strokes only: paint them on the canvas already there, no rebuild and no fit() (a stroke comes every 120 ms)
+  if (prev && s.q?.kind === 'draw' && s.strokes.length >= done.length && shape(s) === shown) { timeLeft(s); prev = s; return drawing(s); }
   if (s.phase !== 'reveal' || !prev || prev.phase !== 'question' || prev.round !== s.round || s.mode === 'rysowanie') return render(s);
   counting = s;
   let n = 3;
