@@ -15,10 +15,15 @@
   --pink: #ff3d9a;
   --violet: #9b5cff;
   --green: #3dffa8;
+  --pink-ink: #dd006a; /* the same hues, darker: white text on the gradient keeps 4.5:1 at every point */
+  --violet-ink: #5e00f3;
   /* projector unit: 1/100 of the height of a 16:9 picture that fits the screen. On 16:9 that is 1vh;
-     on 4:3 or 16:10 the same layout simply gets smaller. --zoom is the text size set with + and -. */
-  --u: calc(min(1vh, .5625vw) * var(--zoom, 1));
+     on 4:3 or 16:10 the same layout simply gets smaller. --zoom is the text size set with + and -; the join code ignores it. */
+  --u0: min(1vh, .5625vw);
+  --u: calc(var(--u0) * var(--zoom, 1));
 }
+/* a portrait screen would leave half of it empty: a bigger unit, and fit() shrinks what then gets too wide */
+@media (max-aspect-ratio: 1/1) { :root { --u0: min(1vh, .7vw); } }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body {
   margin: 0;
@@ -76,24 +81,31 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .screen .timer { font-size: calc(var(--u) * 6); }
 /* the stage takes whatever height is left; fit() in screen.html scales #app into it */
 .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 6); }
-.stage #app { gap: calc(var(--u) * 2.5); max-width: 100%; }
+.stage #app { gap: calc(var(--u) * 2.5); max-width: 100%; align-items: safe center; } /* safe: a line too wide for it overflows to the right, where fit() can measure it, not to both sides */
 .count { font-size: calc(var(--u) * 30); font-weight: 800; line-height: 1; color: var(--pink); text-shadow: 0 0 calc(var(--u) * 6) var(--pink); }
 .phones { margin: 0; font-size: calc(var(--u) * 3); color: var(--dim); }
 
 /* the join code: big in the menu; once everyone is in, small in a corner, only for someone who drops out */
-#joinbox { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.5); flex: none; }
+#joinbox { --u: var(--u0); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.5); flex: none; }
 #joinbox:has(#qr.small) { position: absolute; right: calc(var(--u) * 3); bottom: calc(var(--u) * 3); }
-.screen:has(#joinbox:not([hidden]) #qr.small) .stage { margin-bottom: calc(var(--u) * 30); } /* the menu above the code (22u + gap + url), never under it; a margin, not padding, so fit() sees the real height */
+.screen:has(#joinbox:not([hidden]) #qr.small) .stage { margin-bottom: calc(var(--u0) * 30); } /* the menu above the code (22u + gap + url), never under it; a margin, not padding, so fit() sees the real height */
 .screen #qr { height: calc(var(--u) * 38); border-radius: calc(var(--u) * 2); border: calc(var(--u) * 1) solid #fff; box-shadow: 0 0 calc(var(--u) * 6) var(--violet); }
 .screen #qr.small { height: calc(var(--u) * 22); border-width: calc(var(--u) * .6); } /* still scannable from across the room */
 .screen #url { font-size: calc(var(--u) * 3.2); color: var(--text); }
+
+/* a tall screen has the room: the code in the corner is bigger there, and the menu keeps clear of it */
+@media (max-aspect-ratio: 1/1) {
+  .screen #qr.small { height: calc(var(--u) * 32); }
+  .screen:has(#joinbox:not([hidden]) #qr.small) .stage { margin-bottom: calc(var(--u0) * 40); }
+  .screen #url { font-size: calc(var(--u) * 4.4); }
+}
 
 /* the top line: the round on the left, the score on the right next to the sound switch */
 #top { --u: calc(min(1vh, .75vw) * var(--zoom, 1)); position: absolute; z-index: 2; top: calc(var(--u) * 2); left: calc(var(--u) * 5); right: calc(var(--u) * 12.4); }
 #top:empty { display: none; }
 .topbar { display: flex; justify-content: space-between; gap: calc(var(--u) * 2); width: 100%; }
 .pill { padding: calc(var(--u) * .8) calc(var(--u) * 2.4); border-radius: 999px; background: rgba(26, 16, 48, .8); border: calc(var(--u) * .25) solid var(--line); color: var(--dim); font-size: calc(var(--u) * 2.6); font-weight: 700; }
-#top .pill { display: flex; align-items: center; height: calc(var(--u) * 5.6); font-size: calc(var(--u) * 3.1); } /* read from the sofa */
+#top .pill { display: flex; align-items: center; min-height: calc(var(--u) * 5.6); max-width: 38%; overflow-wrap: anywhere; font-size: calc(var(--u) * 3.1); } /* read from the sofa; a long name wraps instead of running under the logo */
 #snd { position: fixed; top: calc(var(--u) * 2); right: calc(var(--u) * 5); display: flex; align-items: center; justify-content: center; width: calc(var(--u) * 5.6); height: calc(var(--u) * 5.6); padding: calc(var(--u) * 1.2);
   border: calc(var(--u) * .25) solid var(--line); border-radius: 999px; background: rgba(26, 16, 48, .8); color: var(--dim); font-size: calc(var(--u) * 3.2); }
 #snd:empty { display: none; }
@@ -158,12 +170,12 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .modecard h2 { text-align: left; }
 .modecard .rule { margin-top: calc(var(--u) * 1); text-align: left; }
 .chips { display: flex; gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 1.6); }
-.chips span { padding: calc(var(--u) * .6) calc(var(--u) * 2); border-radius: 999px; background: linear-gradient(90deg, var(--pink), var(--violet)); color: #fff; font-size: calc(var(--u) * 3); font-weight: 700; }
+.chips span { padding: calc(var(--u) * .6) calc(var(--u) * 2); border-radius: 999px; background: linear-gradient(90deg, var(--pink-ink), var(--violet-ink)); color: #fff; font-size: calc(var(--u) * 3); font-weight: 700; }
 
 /* answers: filled game-show tiles in the shape and color of the phone pad */
 .choices { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: center; gap: calc(var(--u) * 2) calc(var(--u) * 3.56); width: 100%; }
 .choices .or { align-self: center; font-size: calc(var(--u) * 4); color: var(--dim); }
-.choice { --k: var(--violet); position: relative; flex: 1 1 34%; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 1); min-height: calc(var(--u) * 20); padding: calc(var(--u) * 2) calc(var(--u) * 3.56);
+.choice { --k: var(--violet); position: relative; min-width: 0; overflow-wrap: anywhere; /* a long word wraps inside its card */ flex: 1 1 34%; display: flex; flex-direction: column; justify-content: center; gap: calc(var(--u) * 1); min-height: calc(var(--u) * 20); padding: calc(var(--u) * 2) calc(var(--u) * 3.56);
   border-radius: calc(var(--u) * 3); border: calc(var(--u) * .6) solid color-mix(in srgb, var(--k) 85%, white);
   background: linear-gradient(150deg, color-mix(in srgb, var(--k) 58%, #1a1030), color-mix(in srgb, var(--k) 16%, #1a1030));
   box-shadow: 0 0 calc(var(--u) * 3) -1px var(--k), inset 0 0 calc(var(--u) * 6) -2px color-mix(in srgb, var(--k) 35%, transparent);
@@ -180,7 +192,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
   background: rgba(13, 7, 23, .75); color: var(--c); border: calc(var(--u) * .3) solid currentColor; font-size: calc(var(--u) * 3.5); text-align: center; text-shadow: none; }
 .who .lie-tag { background: var(--pink); color: #160b25; border-color: var(--pink); font-weight: 700; letter-spacing: .06em; } /* the lie in Blef: the tile keeps its color, the label says it */
 .who.words { gap: calc(var(--u) * 5.34); }
-.who.words span { overflow: visible; white-space: normal; display: flex; flex-direction: column; align-items: center; min-width: calc(var(--u) * 34); max-width: calc(var(--u) * 60); padding: calc(var(--u) * 1.6) calc(var(--u) * 5); border-radius: calc(var(--u) * 1.6);
+.who.words span { overflow: visible; overflow-wrap: anywhere; white-space: normal; display: flex; flex-direction: column; align-items: center; min-width: calc(var(--u) * 34); max-width: calc(var(--u) * 60); padding: calc(var(--u) * 1.6) calc(var(--u) * 5); border-radius: calc(var(--u) * 1.6);
   background: var(--panel); color: var(--text); border: calc(var(--u) * .4) solid var(--line); font-size: calc(var(--u) * 6); font-weight: 700; }
 .who.words small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--u) * 2.6); font-weight: 700; color: var(--c); }
 
@@ -243,6 +255,11 @@ button { font: inherit; color: inherit; touch-action: manipulation; cursor: poin
 .talk p { margin: 0; padding: calc(var(--u) * 1) calc(var(--u) * 2); border-left: calc(var(--u) * .5) solid var(--pink); border-radius: calc(var(--u) * 1); background: var(--panel); text-align: left; font-size: calc(var(--u) * 2.6); }
 #app > .talk p { font-size: calc(var(--u) * 3.5); } /* the end of a game: read from the sofa (the profile keeps the smaller size) */
 .talk small { display: block; margin-top: calc(var(--u) * .6); font-size: calc(var(--u) * 3); color: var(--dim); }
+/* the profile: three columns across the whole screen, read from the sofa */
+.profile .statlist, .profile .statlist.wide { max-width: none; }
+.profile .statlist > small { font-size: calc(var(--u) * 3); }
+.profile .bars { font-size: calc(var(--u) * 3.2); }
+.profile .talk p { font-size: calc(var(--u) * 3.2); }
 .medals { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 1); }
 .medal { padding: calc(var(--u) * 1) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.5); border: calc(var(--u) * .3) dashed var(--line); opacity: .45; }
 .medal.on { opacity: 1; border-style: solid; border-color: var(--green); background: var(--panel); }
@@ -287,7 +304,7 @@ body:has(> main.phone)::after { content: ''; position: fixed; inset: 0 0 auto; z
 .phone label { width: 100%; text-align: left; color: var(--dim); }
 .phone .ends { font-size: .9rem; }
 .phone input, .phone textarea { width: 100%; margin-top: .4rem; padding: 1rem; font-family: inherit; font-size: 1.25rem; border-radius: .8rem; border: 2px solid var(--line); background: var(--panel); color: var(--text); }
-.btn { position: relative; overflow: hidden; overflow-wrap: anywhere; width: 100%; padding: 1.1rem; font-size: 1.25rem; font-weight: 700; border: 0; border-radius: .8rem; background: linear-gradient(90deg, var(--pink), var(--violet)); color: #fff;
+.btn { position: relative; overflow: hidden; overflow-wrap: anywhere; width: 100%; padding: 1.1rem; font-size: 1.25rem; font-weight: 700; border: 0; border-radius: .8rem; background: linear-gradient(90deg, var(--pink-ink), var(--violet-ink)); color: #fff;
   transition: transform .12s, filter .12s, box-shadow .2s; }
 .btn:not(.ghost) { box-shadow: 0 .4rem 1.6rem -.4rem var(--pink), inset 0 1px 0 rgba(255, 255, 255, .25); }
 .btn:active { filter: brightness(1.3); transform: scale(.97); }
@@ -325,7 +342,7 @@ a.btn, label.btn { display: block; text-align: center; text-decoration: none; cu
 .phone .picker:not(.mode) legend { position: absolute; top: -1.55rem; left: .2rem; padding: 0; } /* above the box, not on its border */
 #join > small { margin-top: -.85rem; color: var(--dim); font-size: .85rem; }
 .phone .picker:not(.mode) button { border: 0; border-radius: .75rem; background: none; }
-.phone .picker:not(.mode) button[aria-pressed="true"] { background: linear-gradient(90deg, var(--pink), var(--violet)); box-shadow: 0 0 1rem -.2rem var(--pink); color: #fff; }
+.phone .picker:not(.mode) button[aria-pressed="true"] { background: linear-gradient(90deg, var(--pink-ink), var(--violet-ink)); box-shadow: 0 0 1rem -.2rem var(--pink); color: #fff; }
 /* the games as swipeable cards, fading out at the edges */
 .phone .picker.mode.cards { display: flex; gap: .7rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; width: calc(100% + 2rem); margin: 0 -1rem; padding: .3rem 1rem 1rem;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.2rem, #000 calc(100% - 1.2rem), transparent); mask-image: linear-gradient(90deg, transparent, #000 1.2rem, #000 calc(100% - 1.2rem), transparent); }

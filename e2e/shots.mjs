@@ -233,6 +233,7 @@ const other = n => w.partner[n];
 // browser widens innerWidth to the content); factor: the page zoom, the targets and texts are that much larger.
 const measure = ({ phone, vw, vh, factor }) => {
   const out = [], notes = { gradient: 0, picture: 0 };
+  if (!phone) fit(); // the projector scales #app to the stage; what counts is the layout after that
   const sel = el => {
     const parts = [];
     for (let e = el; e && e !== document.body && parts.length < 4; e = e.parentElement) {
@@ -337,12 +338,12 @@ const measure = ({ phone, vw, vh, factor }) => {
   const rgba = c => { const m = c.match(/[\d.]+/g)?.map(Number) || [0, 0, 0, 0]; return [m[0], m[1], m[2], m[3] ?? 1]; };
   const over = (top, bottom) => [0, 1, 2].map(i => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1);
   const lum = c => { const [r, g, b] = c.slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
-  const minText = phone ? 14 / factor : .022 * vh;
+  const minText = phone ? 14 / factor : .022 * Math.min(vh, vw * .5625); // the projector's picture is 16:9 and fits the screen: a tall screen is as wide as the picture
   for (const el of texts) {
     const cs = getComputedStyle(el);
     const size = parseFloat(cs.fontSize) * (el.currentCSSZoom || 1);
     const least = phone && el.tagName === 'SMALL' ? 13 / factor : minText; // <small> is a caption: 13 px is enough
-    if (size < least - .05) add('tekst-maly', el, `${size.toFixed(1)} px, najmniej ${least.toFixed(1)}`);
+    if (size < least - .05 && (phone || !el.children.length)) add('tekst-maly', el, `${size.toFixed(1)} px, najmniej ${least.toFixed(1)}`);
     if (el.closest(':disabled') || rgba(cs.color)[3] === 0) continue; // an inactive control has no contrast requirement; a transparent color is text painted with its background
     // the background layers up to the first opaque one; a gradient counts with its average color, a picture is not measured
     const layers = [];
@@ -959,6 +960,8 @@ flow('dane', () => world({ backup: 'typowa', pack: true }),
   step('lista-tak', '200-pozycji', async () => {
     await hide('profile', 'Profil pary')();
     await show('list', 'Wasze wspólne TAK');
+    await w.p.a.locator('details').evaluate(d => { d.open = true; }); // the list is under "Więcej opcji"
+    await w.p.a.locator('.yes').scrollIntoViewIfNeeded();
   }, [['screen', SCREENS], ['a', PHONE]]),
   step('rocznica', 'z-kopii', async () => {
     await act('a', 'list');

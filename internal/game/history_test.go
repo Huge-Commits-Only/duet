@@ -1,6 +1,7 @@
 package game
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -42,5 +43,15 @@ func TestHistoryAndStats(t *testing.T) {
 	g.Act("a", "list", "", "")
 	if g.showStats {
 		t.Fatal("the list and the stats replace each other on the projector")
+	}
+}
+
+func TestStatsListsAreNeverNull(t *testing.T) {
+	for _, n := range []int{0, 1} { // no game yet, and one without a winner: Wins stays empty
+		s := &store{history: make([]record, n)}
+		b, _ := json.Marshal(s.stats())
+		if strings.Contains(string(b), "null") {
+			t.Fatalf("%d games: %s", n, b)
+		}
 	}
 }

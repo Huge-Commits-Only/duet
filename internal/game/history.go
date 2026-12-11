@@ -91,7 +91,8 @@ type statLine struct {
 }
 
 func (s *store) stats() *stats {
-	st := &stats{Games: len(s.history), Series: []int{}}
+	// empty slices, not nil: the projector reads .length of each list, and JSON null would throw
+	st := &stats{Games: len(s.history), Series: []int{}, Modes: []statLine{}, Wins: []statLine{}, Recent: []statLine{}}
 	days, total, counted := map[string]bool{}, 0, 0
 	type agg struct{ games, sum, counted int }
 	perMode, wins := map[string]*agg{}, map[string]int{}
