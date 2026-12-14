@@ -3,6 +3,7 @@ tag-template: "v$RESOLVED_VERSION"
 
 categories:
   - title: "🚀 Nowe funkcje"
+    semver-increment: "minor"
     when:
       labels:
         - "feature"
@@ -47,11 +48,6 @@ categories:
 
   - type: "version-resolver"
     semver-increment: "patch"
-    when:
-      label: "release-patch"
-
-  - type: "version-resolver"
-    semver-increment: "minor"
 
 change-template: "- $TITLE @$AUTHOR (#$NUMBER)"
 change-title-escapes: '\<*_&'
