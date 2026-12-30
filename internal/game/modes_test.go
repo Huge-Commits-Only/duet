@@ -160,7 +160,7 @@ func TestWspolneTak(t *testing.T) {
 	if g.matches != 1 || len(g.found) != 1 || g.found[0] != second || second == first {
 		t.Fatalf("mutual yes must be collected: %v", g.found)
 	}
-	if got := openStore(dir).yes; len(got) != 1 || got[0].Text != second || got[0].Done {
+	if got := disk(g).yes; len(got) != 1 || got[0].Text != second || got[0].Done {
 		t.Fatalf("mutual yes must be saved for later evenings: %v", got)
 	}
 
@@ -178,10 +178,10 @@ func TestWspolneTak(t *testing.T) {
 	if g.Act("a", "yesdone", "", "nie ma takiego") == nil || g.Act("a", "yesdone", "", second) != nil {
 		t.Fatal("only ideas on the list can be ticked off")
 	}
-	if got := openStore(dir).yes; len(got) != 1 || !got[0].Done {
+	if got := disk(g).yes; len(got) != 1 || !got[0].Done {
 		t.Fatalf("done must be saved: %+v", got)
 	}
-	if g.Act("b", "yesdel", "", second) != nil || len(openStore(dir).yes) != 0 {
+	if g.Act("b", "yesdel", "", second) != nil || len(disk(g).yes) != 0 {
 		t.Fatal("removing must be saved")
 	}
 	// the list written by older versions was a plain array of texts
@@ -366,7 +366,7 @@ func TestGear(t *testing.T) {
 	if g.Act("a", "config", "gear", "lina") == nil || g.Act("b", "config", "gear", "wiazanie") != nil {
 		t.Fatal("only the gear of the menu can be ticked")
 	}
-	if v := viewOf(g, "a"); !slices.Equal(v.Gear, []string{"wiazanie"}) || !slices.Contains(openStore(g.store.dir).meta.Gear, "wiazanie") {
+	if v := viewOf(g, "a"); !slices.Equal(v.Gear, []string{"wiazanie"}) || !slices.Contains(disk(g).meta.Gear, "wiazanie") {
 		t.Fatalf("the gear is kept for the next evening: %+v", v)
 	}
 	for range 20 { // with three dares for two rounds the card with gear comes up soon

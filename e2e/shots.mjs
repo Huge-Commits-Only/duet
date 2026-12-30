@@ -286,12 +286,18 @@ const measure = ({ phone, vw, vh, factor }) => {
     return out;
   };
 
+  // a value that was never there, printed as a word ("false" where nothing should be)
+  for (const el of texts) for (const n of el.childNodes) {
+    if (n.nodeType === 3 && /\b(undefined|null|NaN|false|true)\b|\[object /.test(n.textContent)) add('zla-wartosc', el, n.textContent.trim().slice(0, 40));
+  }
   // sideways scrolling of the whole page, and the deepest elements that stick out
   const sw = document.documentElement.scrollWidth;
   if (sw > vw + 1) {
     const wide = all.filter(el => el.getBoundingClientRect().right > vw + 1 && !inScroller(el) && ![...el.children].some(c => c.getBoundingClientRect().right > vw + 1));
     add('przewijanie-poziome', wide[0] || 'html', `strona ma ${sw} px przy ekranie ${vw} px${wide.length > 1 ? ` (i ${wide.length - 1} innych)` : ''}`);
   }
+  // a chart's label past the edge: what sticks out of an <svg> does not count to the page's width
+  for (const el of all) if (el instanceof SVGTextElement && el.getBoundingClientRect().right > vw + 1) add('poza-ekranem', el, `x do ${Math.round(el.getBoundingClientRect().right)} przy szerokości ${vw}`);
   // text cut off: a clipping box whose content is larger, an ellipsis, a line clamp
   for (const el of all) {
     const cs = getComputedStyle(el);
@@ -1026,8 +1032,7 @@ flow('otoczenie', () => world(),
     await ctx.route('**/*', async r => { await sleep(2000); await r.continue().catch(() => {}); });
     const page = await ctx.newPage();
     page.errs = [];
-    page.goto(base + w.link).catch(() => {});
-    await sleep(1000);
+    await page.goto(base + w.link); // the page is there, its state is still on the way
     w.p.slow = page;
   }, [['slow', ONE, { now: true }]], { net: true }),
   step('wolna-siec', 'odpowiedz-w-drodze', async () => {

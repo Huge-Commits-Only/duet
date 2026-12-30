@@ -57,7 +57,7 @@ Przy dołączaniu każdy może podać płeć (nieobowiązkowo). Część kart, g
 Przy dołączaniu każdy wybiera numer pary (partnerzy ten sam). Gdy siedzą co najmniej dwie pary, ekran pokazuje ranking: wygrywa najbardziej zgrana para.
 
 - **Wszyscy naraz:** Co wolisz, Kto prędzej…, Nigdy przenigdy, Jak dobrze mnie znasz, Skala, Szacowanie, Telepatia, Wspólne TAK. Każda para odpowiada między sobą na to samo pytanie.
-- **Po kolei:** Wyzwania, Blef, Rysowanie. Jedna para gra, reszta patrzy na ekran; kolejka idzie wokół stołu, a gra jest odpowiednio dłuższa, żeby każdy miał tyle samo rund.
+- **Po kolei:** Wyzwania, Blef, Rysowanie. Jedna para gra, reszta patrzy na ekran (telefon mówi, czyja kolej); kolejka idzie wokół stołu, a gra jest odpowiednio dłuższa, żeby każdy miał tyle samo rund.
 - **Wieczór mix** miesza jedne i drugie. **Głębokie rozmowy** i **Wieczór rocznicowy** są tylko dla jednej pary.
 
 Pod przyciskiem Start w menu telefonu są karty graczy: kolor, imię, stan (w grze, brak połączenia, bot) i para. Na swojej karcie zmieniasz imię i kolor (✏️), innych graczy usuwasz (✕), gdy ktoś zajął miejsce przez pomyłkę. Para 1 (gospodarze) usuwa każdego, gość tylko kogoś ze swojej pary i boty. Kto zostaje w parze, zachowuje swoją stawkę. Tam też usuwasz bota albo dodajesz parę botów.

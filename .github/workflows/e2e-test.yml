@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Chromium and WebKit (Safari on the iPhones) run side by side; the Chromium job keeps the name the ruleset requires
+  # Chromium, Firefox and WebKit (Safari on the iPhones) run side by side; the Chromium job keeps the name the ruleset requires
   e2e-ci-test:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -31,6 +31,8 @@ jobs:
         include:
           - name: Playwright Game Run
             browser: chromium
+          - name: Playwright Game Run (Firefox)
+            browser: firefox
           - name: Playwright Game Run (WebKit)
             browser: webkit
 

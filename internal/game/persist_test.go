@@ -12,7 +12,10 @@ import (
 // Nor may a vote timer fire: tests move the clock and call dropped themselves.
 func init() { saveDelay, voteHold = time.Hour, time.Hour }
 
-// game.json is written once the changes stop for saveDelay, and Flush writes it at once.
+// disk is what the server would find in the files after a restart.
+func disk(g *Game) *store { g.Flush(); return openStore(g.store.dir) }
+
+// game.json is written within saveDelay of a change, and Flush writes it at once.
 func TestSaveWaits(t *testing.T) {
 	g := started(t, "wolisz")
 	g.Flush()
@@ -119,6 +122,7 @@ func TestOutOfRangeFilesStartEmpty(t *testing.T) {
 		func(g *Game) { g.subj = 5 },
 		func(g *Game) { g.answers[0] = 101 }, // skala goes up to 100
 		func(g *Game) { g.phase = "pauza" },
+		func(g *Game) { g.deck[1].before = &roundRec{Subj: 4} }, // a seat the question comes back about
 	} {
 		g := started(t, "skala")
 		g.mu.Lock()

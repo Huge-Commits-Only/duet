@@ -3,6 +3,8 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -132,6 +134,8 @@ func TestWoliszFlow(t *testing.T) {
 	}
 
 	// a restarted server remembers what was asked; 12 in the pack, 8 used -> too few fresh ones, so the pool restarts
+	g.Flush()
+	os.Remove(filepath.Join(dir, "game.json")) // the evening after, not this game again
 	g2 := New(dir)
 	g2.players = g.players
 	g2.Subscribe("a") // a couple with nobody connected does not play
@@ -339,6 +343,9 @@ func TestCouplesTakingTurns(t *testing.T) {
 	if g.rounds != 12 || g.Act("c", "answer", "", "0") == nil {
 		t.Fatalf("dares: rounds=%d; the other couple cannot pick", g.rounds)
 	}
+	if g.Act("a", "quit", "", "") != nil || g.Act("c", "no", "", "") != nil || g.vote != nil {
+		t.Fatal("but it may refuse to end the game")
+	}
 	g.Act("a", "answer", "", "1") // a picks a dare
 	g.Act("b", "answer", "", "0") // b: done
 	if g.pairs[0].score != 1 || g.pair != g.pairs[1] || g.subj != 0 {
@@ -377,7 +384,7 @@ func TestKickAndBackup(t *testing.T) {
 	if err := fresh.Restore("z", data); err != nil || len(fresh.store.asked) != 1 {
 		t.Fatalf("restore: %v asked=%d", err, len(fresh.store.asked))
 	}
-	if again := openStore(fresh.store.dir); len(again.asked) != 1 {
+	if len(disk(fresh).asked) != 1 {
 		t.Fatal("a restore is written to disk")
 	}
 

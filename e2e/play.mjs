@@ -4,10 +4,12 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, devices, webkit } from 'playwright';
+import { chromium, devices, firefox, webkit } from 'playwright';
 
 const base = process.argv[2];
-const browser = await (process.env.BROWSER === 'webkit' ? webkit : chromium).launch(); // webkit = the engine of the players' iPhones
+const engine = process.env.BROWSER || 'chromium'; // webkit = the engine of the players' iPhones
+const browser = await { chromium, firefox, webkit }[engine].launch();
+const { isMobile, ...plain } = devices['iPhone 16'], iphone = engine === 'firefox' ? plain : { isMobile, ...plain }; // Firefox has no isMobile
 const errors = [];
 // ctx: a tab opened again on the same phone, which keeps what the page saved
 async function open(options, path, refused = false, ctx = null) {
@@ -19,7 +21,7 @@ async function open(options, path, refused = false, ctx = null) {
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(`${path}: ${e.message}`));
   // a refused request is logged by the browser as an error; expected only where the test provokes one (and while offline)
-  page.on('console', m => m.type() === 'error' && !refused && !/ERR_INTERNET_DISCONNECTED|WebKit encountered an internal error/.test(m.text()) && errors.push(`${path}: ${m.text()}`));
+  page.on('console', m => m.type() === 'error' && !refused && !/ERR_INTERNET_DISCONNECTED|WebKit encountered an internal error|Firefox can.t establish a connection/.test(m.text()) && errors.push(`${path}: ${m.text()}`));
   page.on('dialog', d => d.accept());
   await page.goto(new URL(path, base).href);
   return page;
@@ -60,16 +62,42 @@ async function slide(page, pct) {
 const screen = await open({ viewport: { width: 1280, height: 720 } }, '/screen');
 
 // ---- joining: only with the code from the QR link ----
-const stranger = await open(devices['iPhone 16'], '/play', true);
+const stranger = await open(iphone, '/play', true);
 await stranger.fill('#name', 'Obcy');
 await stranger.click('#join .btn');
 await stranger.getByText('zeskanuj kod QR').waitFor();
+// the screen stays on: asked for with every tap until the browser agrees, and again once a hidden page lost it
+const asked = await stranger.evaluate(async () => {
+  let n = 0, lock;
+  awake = null;
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => {
+    if (++n === 1) throw new DOMException('no tap yet', 'NotAllowedError');
+    return lock = { released: false };
+  } } });
+  const tap = async () => { document.body.click(); await new Promise(r => setTimeout(r)); return n; };
+  const taps = [await tap(), await tap(), await tap()];
+  lock.released = true;
+  return [...taps, await tap()].join();
+});
+check(asked === '1,2,2,3', `the lock that keeps the screen on was asked for wrongly: ${asked}`);
 await stranger.close();
+
+// a stream that went silent (the game pings every 25 s) is replaced by a new one, without a reload
+const slept = await (await browser.newContext()).newPage();
+await slept.clock.install();
+let streams = 0;
+slept.on('request', r => { if (r.url().includes('/events')) streams++; });
+await slept.goto(new URL('/screen', base).href);
+await slept.locator('.slot').first().waitFor();
+await slept.clock.fastForward(50_000);
+check(streams === 1, 'a stream silent for less than a minute stays');
+await Promise.all([slept.waitForRequest(/events/), slept.clock.fastForward(20_000)]);
+await slept.context().close();
 
 await screen.locator('#url').filter({ hasText: '/play?k=' }).waitFor();
 const link = '/play?k=' + (await screen.locator('#url').textContent()).split('k=')[1];
-const a = await open(devices['iPhone 16'], link);
-const b = await open(devices['iPhone 16'], link);
+const a = await open(iphone, link);
+const b = await open(iphone, link);
 const phones = [a, b];
 // A failed run shows what every screen had on it: in the log, and as screenshots in $FAIL_DIR (an artifact in CI).
 process.on('uncaughtException', async e => {
@@ -282,7 +310,7 @@ await play('Rysowanie', /Odgadnięte hasła \| 4 z 4/);
 await play('Wieczór mix', /Wspólny wynik/);
 // the anniversary evening is made of tonight's questions, each with what the two said the first time
 await play('Wieczór rocznicowy', /Wspólny wynik/);
-for (const p of phones) await p.setViewportSize(devices['iPhone 16'].viewport);
+for (const p of phones) await p.setViewportSize(iphone.viewport);
 check(locked, 'Dalej must be locked while the result is shown');
 
 // ---- the saved list of mutual yeses: show, tick off, remove ----
@@ -363,8 +391,8 @@ await a.getByRole('button', { name: 'Ukryj profil pary' }).click();
 await screen.getByText('Ustawcie grę').waitFor();
 
 // ---- a second couple sits down: everyone answers at once, couples are ranked ----
-const c = await open(devices['iPhone 16'], link);
-const d = await open(devices['iPhone 16'], link);
+const c = await open(iphone, link);
+const d = await open(iphone, link);
 for (const [page, name] of [[c, 'Kasia'], [d, 'Tomek']]) {
   await page.fill('#name', name);
   await page.locator('#pairs button', { hasText: '2' }).click();
@@ -375,7 +403,7 @@ await screen.getByText('Para 2').waitFor();
 // four couples fit: eight phones, eight different colors
 const guests = [];
 for (const [name, n] of [['Ewa', '3'], ['Piotr', '3'], ['Zosia', '4'], ['Adam', '4']]) {
-  const page = await open(devices['iPhone 16'], link);
+  const page = await open(iphone, link);
   await page.fill('#name', name);
   await page.locator('#pairs button', { hasText: n }).click();
   await page.click('#join .btn');
@@ -384,7 +412,7 @@ for (const [name, n] of [['Ewa', '3'], ['Piotr', '3'], ['Zosia', '4'], ['Adam', 
 }
 await screen.getByText('Para 4').waitFor();
 // a ninth phone is told the table is full; it is not sent after a color, which are all taken too
-const ninth = await open(devices['iPhone 16'], link, true);
+const ninth = await open(iphone, link, true);
 await ninth.fill('#name', 'Ola');
 await ninth.locator('#pairs button', { hasText: '4' }).click();
 await ninth.click('#join .btn');
@@ -458,11 +486,47 @@ for (let i = 1; i <= 8; i++) {
   for (const w of watchers) {
     await w.getByText('Teraz gra:').waitFor();
     check(!(await text(w)).includes(word), 'the couple that watches must not see the word');
+    check(!/\b(false|undefined|null|NaN)\b/.test(await text(w)), `a value printed as a word:\n${await text(w)}`);
   }
-  if (i === 1) await shot('turns-screen', screen);
-  await guesser.fill('#word', word);
-  await guesser.getByRole('button', { name: 'Wyślij' }).click();
-  await screen.getByText('Zgadnięte!').waitFor();
+  if (i === 1) {
+    await shot('turns-screen', screen);
+    // the couple that only watches has a say in ending the game too
+    await action(drawer, 'Zakończ grę');
+    for (const w of watchers) await w.getByText('zakończyć grę. Zgadzasz się?').waitFor();
+    await watchers[0].getByRole('button', { name: 'Nie', exact: true }).click();
+    for (const p of [drawer, ...watchers]) await p.locator('.vote').waitFor({ state: 'detached' });
+    // the line follows one finger, whatever a second one or a palm does
+    await drawer.evaluate(() => {
+      const c = document.querySelector('canvas.pad'), r = c.getBoundingClientRect();
+      let held; // there is no real pointer to capture
+      c.setPointerCapture = id => { held = id; };
+      c.hasPointerCapture = id => id === held;
+      for (const [type, id, x, y] of [['down', 1, .1, .1], ['move', 1, .2, .1], ['down', 2, .9, .9], ['move', 2, .8, .9], ['move', 1, .3, .1], ['up', 2, .8, .9], ['move', 1, .4, .1], ['up', 1, .4, .1],
+        ['down', 3, .1, .5], ['move', 3, .2, .5], ['up', 3, .2, .5]]) { // the second line: a finger that is not the first on the page, as a thumb holds the phone beside the pad
+        c.dispatchEvent(new PointerEvent('pointer' + type, { pointerId: id, isPrimary: id === 1, clientX: r.left + r.width * x, clientY: r.top + r.height * y }));
+      }
+    });
+    await screen.waitForFunction(() => JSON.stringify(sketch) === '[[100,100,200,100,300,100,400,100],[100,500,200,500]]');
+  }
+  const guess = async () => {
+    await guesser.fill('#word', word);
+    await guesser.getByRole('button', { name: 'Wyślij' }).click();
+    await screen.getByText('Zgadnięte!').waitFor();
+  };
+  if (i === 2) { // guessed in the middle of a line, over slow Wi-Fi: points still on their way go with the round, without an error
+    await drawer.route('**/api/act', async r => { await new Promise(f => setTimeout(f, 150)); await r.continue(); });
+    const { x, y } = await drawer.locator('canvas.pad').boundingBox();
+    await drawer.mouse.move(x + 40, y + 40);
+    await drawer.mouse.down();
+    let over = false;
+    await Promise.all([guess().finally(() => { over = true; }), (async () => {
+      for (let n = 0; !over; n++) await drawer.mouse.move(x + 40 + n % 50 * 4, y + 60 + n % 7 * 9);
+    })()]);
+    await drawer.mouse.up();
+    await drawer.waitForFunction(() => !queue.length && !sending);
+    check(await drawer.locator('#err').textContent() === '', 'the drawer sees an error after a guessed drawing');
+    await drawer.unroute('**/api/act');
+  } else await guess();
   await goOn([a, b, c, d]); // the couple that watched taps Dalej too
 }
 await screen.getByText('Najbardziej zgrana para').waitFor();
@@ -485,6 +549,8 @@ const backup = JSON.parse(readFileSync(await download.path(), 'utf8'));
 check(backup.history.length >= 13 && Object.keys(backup.asked).length > 50 && Array.isArray(backup.yes), 'the backup must hold history, asked questions and the list');
 await a.locator('details input[type=file]').setInputFiles(await download.path());
 await a.getByText('Kopia wczytana.').waitFor();
+await a.locator('details input[type=file]').setInputFiles({ name: 'film.json', mimeType: 'application/json', buffer: Buffer.alloc((10 << 20) + 1) });
+await a.getByText('plik jest za duży').waitFor();
 console.log(`✔ kopia zapasowa: ${backup.history.length} gier, ${Object.keys(backup.asked).length} zadanych pytań`);
 
 // ---- text size on the projector ----
@@ -532,8 +598,8 @@ await start2();
 const s2 = await open({ viewport: { width: 1280, height: 720 } }, base2 + '/screen', true);
 await s2.locator('#url').filter({ hasText: '/play?k=' }).waitFor();
 const link2 = base2 + '/play?k=' + (await s2.locator('#url').textContent()).split('k=')[1];
-let x = await open(devices['iPhone 16'], link2, true);
-const y = await open(devices['iPhone 16'], link2, true);
+let x = await open(iphone, link2, true);
+const y = await open(iphone, link2, true);
 for (const [p, name] of [[x, 'Ola'], [y, 'Jan']]) {
   await p.fill('#name', name);
   await p.click('#join .btn');
@@ -567,7 +633,7 @@ async function twice(page, locator) {
 }
 
 // a second phone with a name already playing, then with a new name in a couple that is complete
-const z = await open(devices['iPhone 16'], link2, true);
+const z = await open(iphone, link2, true);
 await z.fill('#name', 'ola');
 await z.click('#join .btn');
 await z.getByText('to imię gra już na innym telefonie').waitFor();
@@ -582,10 +648,19 @@ await x.locator('.picker button[aria-pressed="true"]', { hasText: 'Co wolisz' })
 await x.getByRole('button', { name: 'Start', exact: true }).click();
 await atRound(1, s2, x, y);
 await same('question', s2, x, y);
+// (the place in the layout: the screen slides in after a reload, and that must not count)
+const tileTop = () => x.locator('.pick').first().evaluate(async e => {
+  await document.fonts.ready;
+  let top = 0;
+  for (; e; e = e.offsetParent) top += e.offsetTop;
+  return top;
+});
+const untapped = await tileTop();
 await twice(x, x.locator('.pick').first());
 await x.getByText('Jan jeszcze myśli').waitFor();
 await s2.getByText('✓ gotowe').waitFor();
 await same('answered', s2, x, y);
+check(Math.abs(await tileTop() - untapped) < 2, 'the answers must not move under the finger once one is picked');
 await twice(y, y.locator('.pick').first());
 await s2.locator('.revealed').waitFor();
 for (const p of [x, y]) await p.getByRole('button', { name: 'Dalej', exact: true }).waitFor();

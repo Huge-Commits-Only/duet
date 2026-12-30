@@ -57,8 +57,8 @@ func (g *Game) do(id, act, key, value string) error {
 	if p == nil || g.phase != "lobby" && !slices.Contains(g.playing, p) { // seated, and not just watching a game in progress
 		return ErrBad
 	}
-	// When couples take turns, only the one playing answers, draws or gives up; anyone may skip, go on or quit.
-	if g.phase == "question" && turnModes[g.mode] && p != g.pair && act != "skip" && act != "quit" {
+	// When couples take turns, only the one playing answers, draws or gives up; anyone may skip, quit or refuse to.
+	if g.phase == "question" && turnModes[g.mode] && p != g.pair && act != "skip" && act != "quit" && act != "no" {
 		return ErrBad
 	}
 	// the saved list, statistics, backup and gear belong to the household (couple 1), and only with no guests around

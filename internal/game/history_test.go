@@ -8,7 +8,6 @@ import (
 
 func TestHistoryAndStats(t *testing.T) {
 	g := started(t, "skala")
-	dir := g.store.dir
 	all(g, "quit")
 	if len(g.store.history) != 0 {
 		t.Fatal("an abandoned game is not recorded")
@@ -23,7 +22,7 @@ func TestHistoryAndStats(t *testing.T) {
 			all(g, "skip")
 		}
 	}
-	st := openStore(dir).stats() // from disk: what the next evening will see
+	st := disk(g).stats() // what the next evening will see
 	if st.Games != 2 || st.Evenings != 1 || len(st.Series) != 2 || st.Series[0] != 12 || st.Compat != 12 ||
 		len(st.Wins) != 1 || st.Wins[0] != (statLine{Name: "Jan", Value: 2}) || st.Modes[0].Name != "Skala" || len(st.Recent) != 2 {
 		t.Fatalf("stats: %+v", st)

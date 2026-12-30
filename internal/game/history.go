@@ -127,7 +127,7 @@ func (s *store) stats() *stats {
 	}
 	st.Series = st.Series[max(0, len(st.Series)-20):]
 	for id, a := range perMode {
-		l := statLine{Name: modeName(id), Note: strconv.Itoa(a.games) + " ×"}
+		l := statLine{Name: modeName(id), Note: strconv.Itoa(a.games) + "\u00a0×"}
 		if a.counted > 0 {
 			l.Value = a.sum / a.counted
 		}
