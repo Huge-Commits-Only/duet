@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"time"
 )
 
 // store is what survives between evenings, as JSON files in dir:
@@ -24,6 +25,8 @@ type store struct {
 	letters []letter         // the time capsule (letters.json)
 	meta    meta             // small flags (meta.json)
 	errs    map[string]error // files whose last save failed
+	waiting map[string]any   // files to write and what goes into them, see write
+	flush   func()           // Game.Flush
 }
 
 // yesItem is one idea from "Wspólne TAK" on the couple's saved list.
@@ -33,7 +36,7 @@ type yesItem struct {
 }
 
 func openStore(dir string) *store {
-	s := &store{dir: dir, banned: map[string]bool{}, errs: map[string]error{}}
+	s := &store{dir: dir, banned: map[string]bool{}, errs: map[string]error{}, waiting: map[string]any{}}
 	// So own packs can be dropped in with `docker cp` (the scratch image has no shell to mkdir).
 	if err := os.MkdirAll(filepath.Join(dir, "questions"), 0o755); err != nil {
 		log.Printf("katalog danych %s jest niedostępny: %v", dir, err)
@@ -200,22 +203,25 @@ func (s *store) reject(name string, err error) {
 	}
 }
 
+// write leaves file name to Flush, within saveDelay. v may be a list or map of the store itself: it is
+// read when the file is written, and whoever changes it calls write again.
 func (s *store) write(name string, v any) {
-	b, err := json.Marshal(v)
-	if err == nil {
-		err = writeFile(filepath.Join(s.dir, name), b)
+	if len(s.waiting) == 0 {
+		time.AfterFunc(saveDelay, s.flush)
 	}
-	s.noted(name, err)
+	s.waiting[name] = v
 }
 
 // noted keeps the outcome of saving file name, for failed.
 func (s *store) noted(name string, err error) {
-	if err != nil {
-		log.Printf("nie zapisano %s (gra działa dalej): %v", name, err)
-		s.errs[name] = err
+	if err == nil {
+		delete(s.errs, name)
 		return
 	}
-	delete(s.errs, name)
+	if s.errs[name] == nil { // it is tried again and again: said once
+		log.Printf("nie zapisano %s (gra działa dalej): %v", name, err)
+	}
+	s.errs[name] = err
 }
 
 // failed returns one save that failed and has not succeeded since, or nil.
@@ -243,6 +249,9 @@ func writeFile(path string, b []byte) error {
 	}
 	if err == nil {
 		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp) // on a full card half a file would take the room the other files need
 	}
 	if err == nil { // the rename itself reaches the card only with its folder
 		if d, derr := os.Open(filepath.Dir(path)); derr == nil {

@@ -3,9 +3,11 @@
 package server
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -25,6 +27,10 @@ type app struct{ *game.Game }
 
 // bodyTime is how long a phone may take to send what it taps; a stalled upload must not hold a connection.
 var bodyTime = 30 * time.Second
+
+// maxBackup is the largest backup file taken: at some 300 bytes a round, a game every evening for over four years.
+// shortcut: the file is held in memory whole, and mem_limit in docker-compose.yml has room for this much; raise both.
+const maxBackup = 10 << 20
 
 // maxStreams caps the open event streams: each holds a connection and a goroutine for the whole evening,
 // and a projector with a few phones needs a handful.
@@ -60,7 +66,7 @@ func (g app) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no") // nginx (Nginx Proxy Manager) must not buffer the stream
 	ch := g.Subscribe(r.URL.Query().Get("id"))
 	defer g.Unsubscribe(ch)
-	ping := time.NewTicker(25 * time.Second) // keeps the proxy from timing out an idle stream
+	ping := time.NewTicker(25 * time.Second) // keeps the proxy from timing out an idle stream; a page that misses them opens a new one
 	defer ping.Stop()
 	rc := http.NewResponseController(w)
 	for {
@@ -69,7 +75,7 @@ func (g app) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case b := <-ch:
 			msg = fmt.Appendf(nil, "data: %s\n\n", b)
 		case <-ping.C:
-			msg = []byte(": ping\n\n")
+			msg = []byte("event: ping\ndata: 1\n\n")
 		case <-r.Context().Done():
 			return
 		}
@@ -133,11 +139,17 @@ func (g app) handleBackup(w http.ResponseWriter, r *http.Request) {
 // handleRestore replaces the saved data with an uploaded backup file.
 func (g app) handleRestore(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyTime))
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 5<<20))
-	if err == nil {
-		err = g.Restore(r.URL.Query().Get("id"), data)
+	id := r.URL.Query().Get("id")
+	if !g.MayRestore(id) { // asked before the file is taken in: anyone at home could fill the memory with a few
+		http.Error(w, game.ErrBad.Error(), http.StatusForbidden)
+		return
 	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBackup))
 	if err != nil {
+		http.Error(w, "plik nie dotarł w całości albo jest za duży jak na kopię Duet", http.StatusBadRequest)
+		return
+	}
+	if err := g.Restore(id, data); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -166,8 +178,24 @@ func (g app) handleQR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(png) // nothing to do if the client went away
+}
+
+// embedded serves the pages and their assets. They change only with the binary, so one tag covers them all:
+// a phone opening the page again asks for them and is told to use what it has, fonts included.
+func embedded(h http.Handler) http.Handler {
+	sum := sha256.New()
+	files, _ := fs.Glob(web.FS, "*") // the pattern is valid and the files are in the binary
+	for _, name := range files {
+		b, _ := web.FS.ReadFile(name)
+		_, _ = sum.Write(b)
+	}
+	tag := fmt.Sprintf(`"%x"`, sum.Sum(nil)[:8])
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", tag)
+		w.Header().Set("Cache-Control", "no-cache")
+		h.ServeHTTP(w, r)
+	})
 }
 
 // Handler serves one game: the pages, their assets and the API.
@@ -178,9 +206,9 @@ func Handler(gm *game.Game) http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /{$}", http.RedirectHandler("/screen", http.StatusFound))
-	mux.HandleFunc("GET /screen", page("screen.html"))
-	mux.HandleFunc("GET /play", page("play.html"))
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(web.FS)))
+	mux.Handle("GET /screen", embedded(page("screen.html")))
+	mux.Handle("GET /play", embedded(page("play.html")))
+	mux.Handle("GET /static/", embedded(http.StripPrefix("/static/", http.FileServerFS(web.FS))))
 	mux.HandleFunc("GET /qr.png", g.handleQR)
 	mux.HandleFunc("GET /link", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, g.joinURL(r)) })
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -210,7 +238,9 @@ func Handler(gm *game.Game) http.Handler {
 			return
 		}
 		h := w.Header()
+		h.Set("Cache-Control", "no-store")
 		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		h.Set("Referrer-Policy", "no-referrer") // the join code is in the /play address
 		h.Set("X-Frame-Options", "DENY")
 		// scripts only from files of the game; styles stay inline: the pages set colors per player in style=""

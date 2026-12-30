@@ -64,8 +64,7 @@ type Game struct {
 	store *store
 	key   string // join code: phones need it (from the QR link) to take a seat
 
-	saving  sync.Mutex // held while game.json is written (see Flush); taken before mu, never under it
-	unsaved []byte     // game.json waiting to be written, nil = nothing waiting
+	saving sync.Mutex // held while files are written (see Flush); taken before mu, never under it
 
 	// The couple the single-couple modes are about: the first one playing (in the lobby, the first one seated).
 	// Embedded, so g.players, g.answers, g.points… mean that couple's.
@@ -118,7 +117,7 @@ func New(dataDir string) *Game {
 	for i := range g.pairs {
 		g.pairs[i] = &pair{}
 	}
-	g.pair = g.pairs[0]
+	g.pair, g.store.flush = g.pairs[0], g.Flush
 	g.store.migrate(loadQuestions(dataDir))
 	g.load()
 	for _, p := range g.pairs { // after a restart every phone gets the time to come back

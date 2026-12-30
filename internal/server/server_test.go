@@ -66,6 +66,21 @@ func TestAPI(t *testing.T) {
 		code, _, _ := do("GET", path, "")
 		expect(path, code, http.StatusOK)
 	}
+	// opened again, the page and its files come from the phone's cache as long as the game is the same
+	for path, want := range map[string]int{"/play": http.StatusNotModified, "/static/quicksand-bold.ttf": http.StatusNotModified, "/link": http.StatusOK} {
+		_, _, h := do("GET", path, "")
+		req, _ := http.NewRequest("GET", srv.URL+path, nil)
+		req.Header.Set("If-None-Match", h.Get("ETag"))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		expect(path+" again", resp.StatusCode, want)
+		if cache := h.Get("Cache-Control"); cache != map[int]string{http.StatusNotModified: "no-cache", http.StatusOK: "no-store"}[want] {
+			t.Errorf("%s: Cache-Control %q", path, cache)
+		}
+	}
 	if _, _, h := do("GET", "/play", ""); h.Get("X-Frame-Options") != "DENY" || h.Get("Referrer-Policy") != "no-referrer" || !strings.Contains(h.Get("Content-Security-Policy"), "default-src 'self'") {
 		t.Errorf("security headers missing: %v", h)
 	}
@@ -135,6 +150,12 @@ func TestAPI(t *testing.T) {
 	expect("restore", code, http.StatusNoContent)
 	code, _, _ = do("POST", "/api/restore?id=a", `{"unrelated":true}`)
 	expect("restore of a foreign file", code, http.StatusBadRequest)
+	code, _, _ = do("POST", "/api/restore?id=stranger", backup)
+	expect("restore by a stranger", code, http.StatusForbidden)
+	code, msg, _ = do("POST", "/api/restore?id=a", strings.Repeat(" ", maxBackup+1))
+	if expect("a file too big for a backup", code, http.StatusBadRequest); !strings.Contains(msg, "za duży") {
+		t.Errorf("the phone must say why: %q", msg)
+	}
 }
 
 func TestKnownHost(t *testing.T) {

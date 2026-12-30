@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// saveDelay is how long game.json waits for more changes: a tap of every phone, each written and synced
+// saveDelay is how long a file waits for more changes: a tap of every phone, each written and synced
 // to the card under the game's lock, held up the whole table on a Pi. A var so tests can change it.
 var saveDelay = 1500 * time.Millisecond
 
@@ -40,6 +40,7 @@ type saved struct {
 	NoPass      bool
 	Stmts       []string
 	Guesses     []string
+	Talk        []roundRec // for "Do pogadania" at the end
 }
 
 type savedPair struct {
@@ -76,7 +77,7 @@ func (g *Game) save() {
 		Key: g.key, Cfg: g.cfg, Phase: g.phase, Mode: g.mode, Cur: g.cur, Round: g.round, Rounds: g.rounds,
 		Subj: g.subj, ShowList: g.showList, ShowStats: g.showStats, ShowProfile: g.showProfile,
 		Pending: g.pending != nil, Stmts: g.stmts, Guesses: g.guesses,
-		Kara: g.kara, Choices: g.choices, Chosen: g.chosen, NoPass: g.noPass,
+		Kara: g.kara, Choices: g.choices, Chosen: g.chosen, NoPass: g.noPass, Talk: g.talk,
 	}
 	for _, p := range g.pairs {
 		sp := savedPair{Answers: p.answers, Texts: p.texts, Points: p.points, Stakes: p.stakes,
@@ -93,32 +94,37 @@ func (g *Game) save() {
 	for _, c := range g.deck {
 		s.Deck = append(s.Deck, savedCard{c.mode, c.q, c.dare, c.before})
 	}
-	b, err := json.Marshal(s)
-	if err != nil {
-		g.store.noted("game.json", err)
-		return
-	}
-	if g.unsaved == nil {
-		time.AfterFunc(saveDelay, g.Flush)
-	}
-	g.unsaved = b
+	g.store.write("game.json", s)
 }
 
-// Flush writes game.json now if a save is waiting, outside the game's lock; the server calls it before it stops.
+// Flush writes the files waiting for it now, outside the game's lock; the server calls it before it stops.
 func (g *Game) Flush() {
 	g.saving.Lock() // an older state must never land after a newer one
 	defer g.saving.Unlock()
 	g.mu.Lock()
-	b := g.unsaved
-	g.unsaved = nil
-	g.mu.Unlock()
-	if b == nil {
-		return
+	defer g.mu.Unlock()
+	s, files, data, failed := g.store, g.store.waiting, map[string][]byte{}, g.store.failed() != nil
+	s.waiting = map[string]any{}
+	for name, v := range files { // all at once: the files describe the same moment
+		b, err := json.Marshal(v)
+		if err != nil {
+			s.noted(name, err)
+			continue
+		}
+		data[name] = b
 	}
-	err := writeFile(filepath.Join(g.store.dir, "game.json"), b)
-	g.mu.Lock()
-	g.store.noted("game.json", err)
-	g.mu.Unlock()
+	for name, b := range data {
+		g.mu.Unlock() // the card is slow: the game goes on meanwhile
+		err := writeFile(filepath.Join(s.dir, name), b)
+		g.mu.Lock()
+		s.noted(name, err)
+		if _, newer := s.waiting[name]; err != nil && !newer {
+			s.write(name, files[name]) // a full card: again until there is room
+		}
+	}
+	if failed != (s.failed() != nil) {
+		g.broadcast() // the projector shows a warning, or drops it, without waiting for a tap
+	}
 }
 
 // load restores what save wrote, or leaves the fresh lobby when there is nothing usable.
@@ -159,7 +165,9 @@ func (g *Game) load() {
 		}
 	}
 	// a hand-edited or damaged file must not bring in a card the rules cannot handle (a "szacowanie" with max 0 divides by it)
-	broken := !s.Cur.valid(s.Mode) || slices.ContainsFunc(s.Deck, func(c savedCard) bool { return !c.Q.valid(c.Mode) }) ||
+	broken := !s.Cur.valid(s.Mode) || slices.ContainsFunc(s.Deck, func(c savedCard) bool {
+		return !c.Q.valid(c.Mode) || c.Dare != nil && !c.Dare.valid(c.Mode) || c.Before != nil && (c.Before.Subj < -1 || c.Before.Subj > 1)
+	}) ||
 		s.Kara == "wybor" && (len(s.Choices) != 2 || slices.ContainsFunc(s.Choices, func(q question) bool { return !q.valid("wyzwania") }))
 	// …nor a seat or an answer the arrays and option lists do not have
 	top := (&Game{mode: s.Mode, cur: s.Cur, stmts: s.Stmts}).maxAnswer()
@@ -188,7 +196,7 @@ func (g *Game) load() {
 	}
 	g.playing = playing
 	g.phase, g.mode, g.cur, g.round, g.rounds = s.Phase, s.Mode, s.Cur, s.Round, s.Rounds
-	g.subj = s.Subj
+	g.subj, g.before, g.talk = s.Subj, g.deck[g.round-1].before, s.Talk
 	g.stmts, g.guesses = s.Stmts, s.Guesses
 	g.kara, g.choices, g.chosen, g.noPass = s.Kara, s.Choices, s.Chosen, s.NoPass
 	if s.Pending && g.deck[g.round-1].dare != nil {

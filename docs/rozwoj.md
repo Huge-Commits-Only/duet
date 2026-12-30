@@ -43,7 +43,10 @@ DATA_DIR=./data PORT=18080 go run ./cmd/duet   # http://localhost:18080/screen
 # test w przeglądarce: wszystkie tryby, projektor + dwa telefony
 (cd e2e && npm ci && npx playwright install chromium)
 go build -o bin/duet ./cmd/duet && ./e2e/run.sh
-BROWSER=webkit PORT=18081 ./e2e/run.sh   # Safari (WebKit), obok na innym porcie
+BROWSER=webkit PORT=18081 ./e2e/run.sh   # WebKit (silnik Safari) albo BROWSER=firefox; na innym porcie może działać równolegle
+
+# losowe wieczory: 1-4 pary, przypadkowe stuknięcia, zrywane połączenia i restarty serwera
+EVENINGS=200 go test -run TestRandomEvenings ./internal/game
 ```
 
 ## Id pytania
@@ -61,7 +64,7 @@ printf 'wolisz\0\0Kawa\0Herbata' | sha256sum | cut -c1-16   # tryb, q, a, b
 | Security Verification | `security-test.yml` | PR | `govulncheck` + Trivy (podatności, sekrety, konfiguracja) |
 | CodeQL Verification | `codeql.yml` | PR, `main`, co tydzień | CodeQL `security-extended` dla Go, JS i workflowów; nowy alert o wadze wysokiej lub krytycznej blokuje merge |
 | Container Verification | `container-test.yml` | PR | Buduje obraz, sprawdza czy kontener startuje, skanuje go Trivy |
-| E2E Verification | `e2e-test.yml` | PR | Playwright: projektor i dwa telefony rozgrywają każdy tryb w prawdziwej przeglądarce |
+| E2E Verification | `e2e-test.yml` | PR | Playwright: projektor i dwa telefony rozgrywają każdy tryb w Chromium, Firefoksie i WebKicie (Safari) |
 | Workflow Verification | `workflow-test.yml` | PR | `actionlint` dla workflowów |
 | Dependabot Auto-Merge | `dependabot-auto-merge.yml` | PR od Dependabota | Łatki i drobne wersje scalają się same po przejściu wymaganych checków; duże wersje czekają na człowieka. Merge tokenem workflowu nie uruchamia workflowów na `main`, więc obraz z nową zależnością powstaje przy następnym merge'u |
 | PR Automation | `pr-automation.yml` | nowy PR | Przypisuje autora i reviewera, nadaje etykiety z nazwy brancha, ustawia milestone |

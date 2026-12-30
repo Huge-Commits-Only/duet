@@ -56,7 +56,7 @@ gh attestation verify oci://ghcr.io/huge-commits-only/duet:latest -R Huge-Commit
 ```
 
 ## Kopia zapasowa
-W menu telefonu, pod przyciskiem „Więcej opcji”, są dwa przyciski: **Pobierz kopię zapasową** (jeden plik JSON z historią gier, listą wspólnych TAK, listą zadanych pytań, pytaniami wyłączonymi przyciskiem „Nie pokazuj więcej”, rundami profilu pary i listami z kapsuły czasu) oraz **Wczytaj kopię zapasową** (zastępuje zapisane dane zawartością pliku). Przydaje się przed przenosinami na inny serwer.
+W menu telefonu, pod przyciskiem „Więcej opcji”, są dwa przyciski: **Pobierz kopię zapasową** (jeden plik JSON z historią gier, listą wspólnych TAK, listą zadanych pytań, pytaniami wyłączonymi przyciskiem „Nie pokazuj więcej”, rundami profilu pary i listami z kapsuły czasu) oraz **Wczytaj kopię zapasową** (zastępuje zapisane dane zawartością pliku, do 10 MB; to, co było wcześniej, zostaje w `restore-prev.json` w wolumenie). Przydaje się przed przenosinami na inny serwer.
 
 **Kopia sama, raz w tygodniu.** Jedyne niezastępowalne dane to lista wspólnych TAK, historia gier, profil pary i listy z kapsuły czasu w wolumenie. Na Pi dopisz do `crontab -e` (nazwę wolumenu sprawdzisz przez `docker volume ls | grep duet`):
 
@@ -75,7 +75,7 @@ Przywrócenie: `docker compose stop duet`, potem `docker run --rm -v duet_duet-d
 | `DATA_DIR` | `/data` | Katalog na dane; zmieniasz go tylko przy binarce bez Dockera |
 | `TZ` | `Europe/Warsaw` | Strefa czasowa: kiedy kończy się wieczór i miesiąc (podsumowanie miesiąca, rocznica, kapsuła czasu) |
 
-Dane (lista zadanych pytań, Wasza lista wspólnych TAK, historia gier, własne paczki pytań, stan trwającej gry) leżą w wolumenie `duet-data` pod `/data`. Stan gry zapisuje się 1,5 s po ostatniej zmianie i przy `docker stop`, więc restart kontenera nie przerywa gry, a telefony same do niej wracają. Przy nagłym wyłączeniu (zanik prądu, `docker kill`) może przepaść ostatnia sekunda gry.
+Dane (lista zadanych pytań, Wasza lista wspólnych TAK, historia gier, własne paczki pytań, stan trwającej gry) leżą w wolumenie `duet-data` pod `/data`. Każda zmiana zapisuje się w ciągu 1,5 s i przy `docker stop`, więc restart kontenera nie przerywa gry, a telefony same do niej wracają. Przy nagłym wyłączeniu (zanik prądu, `docker kill`) mogą przepaść ostatnie dwie sekundy gry.
 
 ## Nginx Proxy Manager
 1. **Hosts → Proxy Hosts → Add Proxy Host**.

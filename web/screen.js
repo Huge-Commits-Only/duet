@@ -61,8 +61,8 @@ function statsPanel(st) {
   const lines = (title, items, fmt) => items.length > 0 && h('div', { className: 'statlist' }, h('small', {}, title),
     items.slice(0, 4).map(l => h('p', {}, h('span', {}, l.name), h('b', {}, fmt(l)))));
   // the compatibility of the latest games on a 0-100 scale; the box has the chart's own proportions,
-  // so the dots stay round, and the latest game is labelled
-  const n = st.series.length, xy = st.series.map((v, i) => [30 + i * 720 / Math.max(1, n - 1), 110 - v * .9]);
+  // so the dots stay round, and the label of the latest game fits in it
+  const n = st.series.length, xy = st.series.map((v, i) => [30 + i * 650 / Math.max(1, n - 1), 110 - v * .9]);
   const [lx, ly] = xy[n - 1] || [0, 0];
   const chart = h('div', { className: 'chart' });
   if (n > 1) chart.innerHTML = `<svg viewBox="0 0 780 125" role="img" aria-label="Zgodność w kolejnych grach">
@@ -118,7 +118,7 @@ function monthPanel(m) {
     m.best && h('p', {}, `Najbardziej zgodni: ${m.best.name} (${m.best.value}%)`),
     m.change && h('p', {}, `Największa zmiana: ${m.change.name} (${m.change.value > 0 ? '▲' : '▼'} ${Math.abs(m.change.value)})`),
     m.badges.length > 0 && [h('p', { className: 'dim' }, 'Nowe odznaki'), h('div', { className: 'list' }, m.badges.map(b => h('span', {}, b.name)))],
-    h('p', { className: 'dim' }, 'Naciśnijcie Dalej na telefonie'),
+    h('p', { className: 'dim' }, 'Zamknijcie na telefonie'),
   ];
 }
 
@@ -235,7 +235,7 @@ function render(s) {
         : h('div', { className: 'slots lobby' }, slot(s.players[0], 0, both && s.scored ? (s.stakeSet[0] ? '✓ stawka wpisana' : 'bez stawki') : undefined),
             h('span', { className: 'heart', ariaHidden: true }, '💞'), slot(s.players[1], 1, both && s.scored ? (s.stakeSet[1] ? '✓ stawka wpisana' : 'bez stawki') : undefined)),
       s.letters
-        ? [h('h2', {}, '📬 List sprzed roku'), letterList(s.letters), h('p', { className: 'dim' }, 'Schowajcie na telefonie')]
+        ? [h('h2', {}, `📬 ${s.letters.length > 1 ? 'Listy' : 'List'} sprzed roku`), letterList(s.letters), h('p', { className: 'dim' }, 'Schowajcie na telefonie')]
         : s.month
         ? monthPanel(s.month)
         : s.profile
@@ -310,7 +310,7 @@ function render(s) {
 function fit() {
   const app = $('app'), stage = app.parentElement;
   app.style.zoom = 1;
-  const most = document.querySelector('main').classList.contains('ingame') ? 1.5 : 1; // the menu shares the room with the QR code
+  const most = document.querySelector('main').classList.contains('ingame') || $('joinbox').hidden ? 1.5 : 1; // the menu shares the room with the QR code
   // the join code beside the menu takes part of the stage's width (above it, on a tall screen: of its height)
   const box = $('joinbox'), cs = getComputedStyle(stage), col = cs.flexDirection === 'column';
   const side = box.hidden || getComputedStyle(box).position === 'absolute' ? 0 : (col ? box.offsetHeight : box.offsetWidth) + parseFloat(cs.columnGap);

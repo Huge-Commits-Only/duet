@@ -10,19 +10,17 @@ import (
 
 // A question marked again while it is still the latest (settled, then moved on) does not rewrite asked.json.
 func TestMarkAgainWritesNothing(t *testing.T) {
-	s := openStore(t.TempDir())
+	g := New(t.TempDir())
+	s := g.store
 	s.mark("x")
-	path := filepath.Join(s.dir, "asked.json")
-	os.Remove(path)
-	if s.mark("x"); fileExists(path) || s.asked["x"] != 1 {
+	g.Flush()
+	if s.mark("x"); len(s.waiting) != 0 || s.asked["x"] != 1 {
 		t.Fatalf("asked = %v, written again", s.asked)
 	}
-	if s.mark("y"); !fileExists(path) || s.asked["y"] != 2 {
+	if s.mark("y"); disk(g).asked["y"] != 2 {
 		t.Fatalf("asked = %v, a new one must be saved", s.asked)
 	}
 }
-
-func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }
 
 // asked.json and backups from before the numbering still load: as asked before anything numbered.
 func TestOldAsked(t *testing.T) {
@@ -30,9 +28,9 @@ func TestOldAsked(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "asked.json"), []byte(`["x","y"]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := openStore(dir)
-	s.mark("z")
-	if s.asked["x"] != 1 || s.asked["y"] != 1 || openStore(dir).asked["z"] != 2 {
+	old := New(dir)
+	old.store.mark("z")
+	if s := disk(old); s.asked["x"] != 1 || s.asked["y"] != 1 || s.asked["z"] != 2 {
 		t.Fatalf("asked = %v, want the old ones first and the new one saved after them", s.asked)
 	}
 	g := started(t, "wolisz")
@@ -71,7 +69,7 @@ func TestBan(t *testing.T) {
 	if err := g.Act("b", "again", "", ""); err != nil || g.phase != "question" || g.round != 1 || g.cfg["mode"] != "kto" {
 		t.Fatalf("Jeszcze raz starts the same game again: %v phase=%s", err, g.phase)
 	}
-	if !New(g.store.dir).store.banned[id] {
+	if !disk(g).banned[id] {
 		t.Fatal("bans must survive a restart")
 	}
 	data, _ := g.Backup("a")
@@ -81,28 +79,39 @@ func TestBan(t *testing.T) {
 }
 
 // A damaged file is put aside instead of being overwritten by the next save, and a failed save
-// shows in the health check until the file is saved again.
+// shows in the health check until it works: it is tried again without waiting for another change.
 func TestDamagedAndFailedSaves(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "history.json"), []byte(`[{"when":`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := openStore(dir)
-	if kept, _ := filepath.Glob(filepath.Join(dir, "history.json.corrupt-*")); len(kept) != 1 || len(s.history) != 0 {
+	g := New(dir)
+	if kept, _ := filepath.Glob(filepath.Join(dir, "history.json.corrupt-*")); len(kept) != 1 || len(g.store.history) != 0 {
 		t.Fatalf("the damaged history must stay on disk: %v", kept)
 	}
 	blocker := filepath.Join(dir, "yes.json.tmp")
 	if err := os.Mkdir(blocker, 0o755); err != nil { // the save cannot create its temporary file
 		t.Fatal(err)
 	}
-	s.addYes("Seks na stole")
-	if err := s.failed(); err == nil || !strings.Contains(err.Error(), "yes.json") {
-		t.Fatalf("a failed save must be reported: %v", err)
+	screen := g.Subscribe("")
+	g.store.addYes("Seks na stole")
+	g.Flush()
+	if err := g.Healthy(); err == nil || !strings.Contains(err.Error(), "yes.json") || !strings.Contains(string(<-screen), `"unsaved":true`) {
+		t.Fatalf("a failed save must be reported, on the projector too: %v", err)
 	}
 	os.Remove(blocker)
-	s.addYes("Kąpiel we dwoje")
-	if err := s.failed(); err != nil || len(openStore(dir).yes) != 2 {
-		t.Fatalf("saved again: %v", err)
+	if s := disk(g); g.Healthy() != nil || len(s.yes) != 1 || strings.Contains(string(<-screen), `"unsaved":true`) {
+		t.Fatalf("saved again: %v, %v", g.Healthy(), s.yes)
+	}
+	taken := filepath.Join(dir, "taken")
+	if err := os.MkdirAll(filepath.Join(taken, "x"), 0o755); err != nil { // no file can take its place
+		t.Fatal(err)
+	}
+	if err := writeFile(taken, []byte("[]")); err == nil {
+		t.Fatal("a folder with something in it was replaced")
+	}
+	if _, err := os.Stat(taken + ".tmp"); err == nil {
+		t.Fatal("a failed save must not leave its unfinished file on the card")
 	}
 }
 
@@ -120,7 +129,8 @@ func TestDamagedTypeStartsEmpty(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "yes.json"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if openStore(dir).addYes("Kąpiel we dwoje"); len(openStore(dir).yes) != 1 {
+	g := New(dir)
+	if g.store.addYes("Kąpiel we dwoje"); len(disk(g).yes) != 1 {
 		t.Fatal("an unreadable list must be put aside")
 	}
 	if kept, _ := filepath.Glob(filepath.Join(dir, "yes.json.corrupt-*")); len(kept) != 1 {

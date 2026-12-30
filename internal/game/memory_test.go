@@ -63,6 +63,14 @@ func TestQuestionComesBack(t *testing.T) {
 		g.Act("b", "answer", "", "0")
 		all(g, "next")
 	}
+	g.Flush() // a restart right here must not lose the old answers, nor what was already played for "Do pogadania"
+	talk := g.talk
+	g = New(g.store.dir)
+	g.Subscribe("a")
+	g.Subscribe("b")
+	if len(talk) != again || len(g.talk) != again {
+		t.Fatalf("%d rounds to talk about after a restart, want %d", len(g.talk), again)
+	}
 	var v struct{ Before *viewBefore }
 	json.Unmarshal(g.view("b"), &v)
 	if v.Before == nil || v.Before.When != "w marcu" || v.Before.Said != [2]string{} {
@@ -241,7 +249,7 @@ func TestCorrectedQuestionKeepsItsHistory(t *testing.T) {
 	if old != "141fea96026a883d" {
 		t.Fatalf("the old id in questions/tak.json does not match: %s", old)
 	}
-	s := openStore(t.TempDir())
+	s := New(t.TempDir()).store
 	s.asked[old], s.banned[old] = 7, true
 	s.rounds = []roundRec{{ID: old, Mode: "tak"}}
 	s.migrate(loadQuestions(s.dir))

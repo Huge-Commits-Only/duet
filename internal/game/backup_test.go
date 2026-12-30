@@ -68,4 +68,10 @@ func TestRestoreKeepsThePrevious(t *testing.T) {
 	if err != nil || g.Restore("a", prev) != nil || len(g.store.yes) != 1 {
 		t.Fatalf("the replaced data must come back from restore-prev.json: %v", err)
 	}
+	if err := os.Mkdir(filepath.Join(g.store.dir, "restore-prev.json.tmp"), 0o755); err != nil { // no way to keep what is there
+		t.Fatal(err)
+	}
+	if err := g.Restore("a", []byte(`{"version":1,"asked":[],"yes":[],"history":[]}`)); err != errNoPrev || len(g.store.yes) != 1 || g.Healthy() != nil {
+		t.Fatalf("a restore that cannot be undone must change nothing: %v, %v", err, g.Healthy())
+	}
 }

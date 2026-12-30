@@ -66,11 +66,11 @@ async function post(path, body) {
 const failure = async r => r && r.status < 500 ? r.text() : 'Brak połączenia z grą: sprawdź Wi-Fi i spróbuj jeszcze raz';
 // a double tap sends a lobby toggle (bot, list, stats…) once: its step does not change, so the game cannot tell
 const inFlight = new Set();
-const act = async (act, key, value) => {
+const act = async (act, key, value, step = last.step) => {
   const k = JSON.stringify([act, key, value]);
   if (inFlight.has(k)) return;
   inFlight.add(k);
-  try { return await post('/api/act', { act, key, value, step: last.step }); } finally { inFlight.delete(k); }
+  try { return await post('/api/act', { act, key, value, step }); } finally { inFlight.delete(k); }
 };
 async function join() {
   const ok = await post('/api/join', { name: me.name, color: me.color, form: me.form || '', key: me.key, pair: me.pair });
@@ -146,12 +146,13 @@ const sure = (id, label, f, cls = '') => armed === id
 // The drawing pad of "rysowanie": one canvas per round, kept across re-renders.
 // Points are queued and sent in order, a batch at a time, so strokes arrive as drawn; "Cofnij" and
 // "Wyczyść" wait in the same queue, so on a slow connection they never land before the stroke they mean.
-let padEl, padKey = '', queue = [], sending = false, ink = [], inkColors = [], penColor = 0; // ink: own strokes, to repaint after an undo
+let padEl, padKey = '', padStep = '', queue = [], sending = false, ink = [], inkColors = [], penColor = 0; // ink: own strokes, to repaint after an undo
 function pad(s) {
   // the round and its word: round 1 of the next game is a new pad, even on a phone that missed the end of the last one
   const key = s.step.split(':')[0] + ':' + s.round + '|' + s.q.text; // the game too: "Jeszcze raz" may deal the same word
   if (padEl && padKey === key) return padEl;
   padKey = key;
+  padStep = s.step;
   queue = [];
   ink = (s.strokes || []).map(st => [...st]); // a page opened again mid-round gets its drawing from the game
   inkColors = [...(s.colors || [])];
@@ -161,9 +162,10 @@ function pad(s) {
     const r = c.getBoundingClientRect(), fit = v => Math.max(0, Math.min(1000, Math.round(v * 1000)));
     return [fit((e.clientX - r.left) / r.width), fit((e.clientY - r.top) / r.height)];
   };
-  let last = null;
+  let last = null, finger; // one finger draws: a second one, or a palm, would drag its line across the pad
   c.onpointerdown = e => {
-    c.setPointerCapture(e.pointerId);
+    if (last && c.hasPointerCapture(finger)) return;
+    c.setPointerCapture(finger = e.pointerId);
     last = at(e);
     ctx.strokeStyle = PALETTE[penColor][0];
     line(ctx, ...last, last[0] + .1, last[1]); // a tap leaves a dot
@@ -173,14 +175,14 @@ function pad(s) {
   };
   c.onpointermove = e => {
     const p = at(e);
-    if (!last || p[0] === last[0] && p[1] === last[1]) return;
+    if (!last || e.pointerId !== finger || p[0] === last[0] && p[1] === last[1]) return;
     line(ctx, ...last, ...p);
     last = p;
     ink[ink.length - 1].push(...p);
     const tail = queue[queue.length - 1];
     if (tail && !tail.a && tail.p.length < 200) tail.p.push(...p); else queue.push({ k: '', p });
   };
-  c.onpointerup = c.onpointercancel = () => { last = null; flush(); };
+  c.onpointerup = c.onpointercancel = e => { if (e.pointerId === finger) { last = null; flush(); } };
   return c;
 }
 async function flush() {
@@ -190,7 +192,8 @@ async function flush() {
     while (queue.length) {
       const b = queue.shift(); // out of the queue while it travels: new points start a batch of their own
       b.id ||= Math.random().toString(36).slice(2, 10); // sent again with the same id: the game takes it once
-      if (await act(b.a || 'draw', b.id + '|' + b.k, b.p.join(',')) === null) { queue.unshift(b); break; } // no connection: again on the next tick
+      b.step ||= padStep; // still on its way when the partner guesses: the game drops it with the round
+      if (await act(b.a || 'draw', b.id + '|' + b.k, b.p.join(','), b.step) === null) { queue.unshift(b); break; } // no connection: again on the next tick
     }
   } finally {
     sending = false;
@@ -291,6 +294,7 @@ function lobbyScreen(s, { p, other, menu, home }) {
           e.target.value = ''; // the same file can be picked again
           if (!file || !confirm('Wczytanie kopii zastąpi zapisane pytania, listę i statystyki. Kontynuować?')) return;
           $('err').textContent = $('note').textContent = '';
+          if (file.size > 10 << 20) return $('err').textContent = 'To nie jest kopia Duet: plik jest za duży'; // maxBackup in server.go; cut off midway, the browser would only say there is no connection
           const r = await fetch('/api/restore?id=' + me.id, { method: 'POST', body: file }).catch(() => null);
           if (r && r.ok) $('note').textContent = '✓ Kopia wczytana. Poprzednie dane są w restore-prev.json na serwerze.';
           else $('err').textContent = await failure(r);
@@ -400,7 +404,16 @@ const drawerScreen = s => [
   actions(banBtn(s), quitBtn()),
 ];
 
+// dares, bluffs and drawings go round the table: the couples whose turn it is not just watch
+const watchScreen = s => [
+  roundLine(s),
+  h('h2', {}, `Teraz gra: ${pairName(activePair(s))}`),
+  h('p', { className: 'dim' }, 'Patrzcie na ekran. Wasza kolej zaraz przyjdzie.'),
+  actions(quitBtn()),
+];
+
 function questionScreen(s, c) {
+  if (s.active && s.active !== s.pair) return watchScreen(s);
   const k = s.q.kind, q = { ...c, about: subj(s), mineQ: s.me === s.subject, mine: s.myAnswer };
   const penalty = k === 'choose' || k === 'dare' && s.q.options[0] === 'Kara'; // not judged, skipped or banned: Dalej ends it
   if (draftRound !== s.round) { draft = Math.round((s.q.max || 100) / 2); draftRound = s.round; }
@@ -563,15 +576,6 @@ function show(s) {
   if (s.phase !== 'lobby' && !s.pairs.some(x => x.n === s.pair)) {
     return $('app').replaceChildren(h('div', { className: 'badge', style: '--c:' + p.color }, p.name),
       h('p', { className: 'dim' }, 'Gra już trwa. Dołączycie do następnej, patrzcie na ekran.'));
-  }
-
-  // dares, bluffs and drawings go round the table: the couples whose turn it is not just watch
-  if (s.active && s.active !== s.pair) {
-    return $('app').replaceChildren(
-      roundLine(s),
-      h('h2', {}, `Teraz gra: ${pairName(activePair(s))}`),
-      h('p', { className: 'dim' }, 'Patrzcie na ekran. Wasza kolej zaraz przyjdzie.'),
-      s.phase === 'reveal' && nextBtn(s));
   }
 
   // one function per screen; a vote to skip or end shows above whatever screen it is

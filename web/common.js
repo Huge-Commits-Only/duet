@@ -192,17 +192,21 @@ function paint(c, strokes, colors = []) {
 // Live state stream. EventSource reconnects by itself, but iOS Safari can leave it
 // dead after the phone was locked, so reopen it when the page becomes visible again.
 function live(url, onState) {
-  let es;
+  let es, heard;
   const open = () => {
     es?.close();
+    heard = Date.now();
     es = new EventSource(url);
-    es.onmessage = e => { document.body.classList.remove('offline'); onState(JSON.parse(e.data)); };
+    es.addEventListener('ping', () => { heard = Date.now(); });
+    es.onmessage = e => { heard = Date.now(); document.body.classList.remove('offline'); onState(JSON.parse(e.data)); };
     es.onerror = () => {
       document.body.classList.add('offline');
       if (es.readyState === EventSource.CLOSED) setTimeout(() => es.readyState === EventSource.CLOSED && open(), 3000); // the browser gave up (e.g. a 502 while the server restarts)
     };
   };
   open();
+  // the game pings every 25 s: silence is a dead stream the browser takes for a live one (a laptop that slept, a router restarted)
+  setInterval(() => { if (Date.now() - heard > 60000) open(); }, 5000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     open(); // Safari may keep a dead stream OPEN after unlocking, so always start a fresh one
@@ -211,10 +215,13 @@ function live(url, onState) {
 }
 
 // Keep the display on during the game (needs https; silently unavailable otherwise).
+// A browser may refuse it before the first tap, and a hidden page loses it: asked again with every tap until there is one.
+let awake;
 function keepAwake() {
-  navigator.wakeLock?.request('screen').catch(() => {});
+  if (!awake || awake.released) navigator.wakeLock?.request('screen').then(lock => { awake = lock; }, () => {});
 }
 keepAwake();
+addEventListener('click', keepAwake);
 
 // Sound effects are synthesised (no audio files). Browsers only allow sound after a tap,
 // a click or a key press on the page; each page unlocks it its own way.
