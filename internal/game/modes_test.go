@@ -200,7 +200,7 @@ func TestRozmowy(t *testing.T) {
 		if g.phase != "question" || g.cur.Level != want {
 			t.Fatalf("card %d: phase=%s level=%d", want, g.phase, g.cur.Level)
 		}
-		g.Act("b", "next", "", "")
+		all(g, "next")
 	}
 	if g.phase != "end" || len(g.store.asked) != 3 {
 		t.Fatalf("phase=%s asked=%d", g.phase, len(g.store.asked))
@@ -306,6 +306,10 @@ type dareView struct {
 	Told    string
 	Coupons [2]int
 	Gear    []string
+
+	Closing          int64
+	MyAnswer, Picked *int
+	Answers          *[2]int
 }
 
 func viewOf(g *Game, id string) (v dareView) {
@@ -438,8 +442,11 @@ func TestPenalties(t *testing.T) {
 		if g.Act("b", "answer", "", "0") == nil || g.Act("a", "answer", "", "0") == nil {
 			t.Fatal("a penalty is not judged")
 		}
-		if g.Act("b", "next", "", ""); g.round != 2 || g.kara != "" {
-			t.Fatalf("Dalej ends the penalty: round %d, %q", g.round, g.kara)
+		if g.Act("b", "next", "", ""); g.round != 1 {
+			t.Fatal("one tap of Dalej let the other one off the penalty")
+		}
+		if g.Act("a", "next", "", ""); g.round != 2 || g.kara != "" {
+			t.Fatalf("Dalej of both ends the penalty: round %d, %q", g.round, g.kara)
 		}
 		if seen["kupon"] && g.coupons[1] > 0 {
 			for g.phase != "end" {
@@ -505,6 +512,9 @@ func TestBlef(t *testing.T) {
 	}
 	if err := g.Act("a", "answer", "1", three); err != nil {
 		t.Fatal(err)
+	}
+	if g.Act("a", "answer", "", "2") == nil {
+		t.Fatal("the bluffer must not move the lie once the partner reads the statements")
 	}
 	var v struct {
 		Q        viewQ

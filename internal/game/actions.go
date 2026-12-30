@@ -38,6 +38,9 @@ func (g *Game) ActAt(step, id, act, key, value string) error {
 		batch, key = b, rest
 	}
 	if err := g.do(id, act, key, value); err != nil {
+		if p, _ := g.find(id); p != nil { // a rematch that could not start took back everyone's yes
+			g.broadcast()
+		}
 		return err
 	}
 	if batch != "" {
@@ -202,22 +205,6 @@ func (g *Game) do(id, act, key, value string) error {
 		g.points[me] += 2 // guessing is worth more than being understood
 		g.points[g.subj]++
 		g.endDrawing(true)
-	case act == "answer" && g.phase == "question" && g.mode == "wyzwania" && g.pending != nil:
-		// the one in the spotlight picks: 0 = truth, 1 = dare; only the picked card is used up
-		if me != g.subj || value != "0" && value != "1" {
-			return ErrBad
-		}
-		if value == "1" {
-			g.cur = *g.pending.dare
-		}
-		g.pending = nil
-	case act == "answer" && g.phase == "question" && g.mode == "wyzwania" && g.cur.Kind == "final":
-		// the finale is for both and nobody judges it: "Zrobione" from either one ends the game
-		if value != "0" {
-			return ErrBad
-		}
-		g.used()
-		g.next()
 	case act == "timer" && g.phase == "question" && g.timed() && g.deadline.IsZero():
 		// either phone starts the clock once they are ready; when it runs out the partner judges as usual
 		d := time.Duration(g.cur.Secs) * time.Second
@@ -230,36 +217,12 @@ func (g *Game) do(id, act, key, value string) error {
 				g.broadcast() // the projector rings and the phones say the time is up
 			}
 		})
-	case act == "answer" && g.phase == "question" && g.mode == "wyzwania" && g.kara == "wybor":
-		// the partner picks the dare the one who passed does instead
-		n, err := strconv.Atoi(value)
-		if me == g.subj || err != nil || n < 0 || n >= len(g.choices) {
-			return ErrBad
-		}
-		g.cur, g.kara, g.choices, g.chosen, g.deadline = g.choices[n], "", nil, true, time.Time{} // a clock of the dare passed on is not this one's
 	case act == "answer" && g.phase == "question" && g.mode == "wyzwania":
-		// only the partner judges: 0 = done (a point for the one in the spotlight), 1 = passed; a penalty is not judged
-		if me == g.subj || value != "0" && value != "1" || g.kara != "" || value == "1" && g.noPass {
+		n, err := strconv.Atoi(value)
+		if err != nil || !g.decides(me, n) {
 			return ErrBad
 		}
-		told := ""
-		if g.cur.Secret { // the projector reveals it once judged
-			told = g.cur.gendered(g.forms(g.pair, -1)).Q
-		}
-		g.used()
-		if value == "0" {
-			g.points[g.subj]++
-			g.matches++
-			g.pair.score++
-		}
-		if value == "0" || g.chosen { // passing on the dare the partner picked brings no other penalty
-			g.next()
-		} else {
-			g.punish()
-		}
-		g.told = told
-	case act == "next" && g.phase == "question" && g.mode == "wyzwania" && g.kara != "" && g.kara != "wybor":
-		g.next() // a penalty is not judged
+		g.answer(p, me, n, "")
 	case act == "answer" && g.phase == "question" && g.mode == "blef" && g.stmts == nil:
 		// the bluffer sends three statements (one per line) and which one is the lie (key)
 		parts := strings.Split(value, "\n")
@@ -279,36 +242,30 @@ func (g *Game) do(id, act, key, value string) error {
 		if n := utf8.RuneCountInString(value); n < 1 || n > 30 {
 			return ErrBad
 		}
-		p.texts[me], p.answers[me] = value, 0
-		g.settle()
+		g.answer(p, me, 0, value)
+	case act == "change" && g.phase == "question" && slices.Contains([]string{"telepatia", "skala", "szacowanie"}, g.mode):
+		p.answers[me], g.closing = -1, time.Time{} // typing or moving the slider takes longer than the 3-2-1: the round waits for the new answer
 	case act == "answer" && g.phase == "question" && g.mode != "rozmowy":
 		n, err := strconv.Atoi(value)
-		if err != nil || n < 0 || n > g.maxAnswer() {
+		if err != nil || n < 0 || n > g.maxAnswer() || g.mode == "blef" && me == g.subj { // the lie is already chosen
 			return ErrBad
 		}
-		p.answers[me] = n
-		g.settle()
-	case act == "next" && g.phase == "reveal":
-		g.ready[id] = true // everyone here moves on together, once they all saw the result
-		g.carryOut()
-	case act == "next" && g.phase == "question" && g.mode == "rozmowy":
-		g.used() // talk cards have no answers; they count as asked once passed
-		g.next()
-	case (act == "skip" && g.phase == "question" && !g.noPass || act == "quit" && g.phase != "lobby" && g.phase != "end"):
+		g.answer(p, me, n, "")
+	case act == "next" && (g.phase == "reveal" || g.together()), act == "again" && g.phase == "end":
+		g.ready[id] = true // everyone here moves on together, once they all saw the result or read the card
+		return g.carryOut()
+	case act == "skip" && g.phase == "question" && (!g.noPass || p != g.pair || g.vote != nil && g.vote.kind == "skip"), // no pass binds the couple playing, not those who watch
+		act == "quit" && g.phase != "lobby" && g.phase != "end":
 		// skipping a round or ending the game is proposed by one and goes through when everyone here agrees
 		if g.vote == nil || g.vote.kind != act {
 			g.vote = &vote{act, id, map[string]bool{}}
 		}
 		g.vote.yes[id] = true
-		g.carryOut()
+		return g.carryOut()
 	case act == "ban" && (g.phase == "question" || g.phase == "reveal") && p == g.pairs[0]:
 		g.store.ban(g.cur.id(g.mode)) // "nie pokazuj więcej": the household's choice, not the guests'
 	case act == "no" && g.vote != nil:
 		g.vote = nil
-	case act == "again" && g.phase == "end": // the same game once more, with a fresh deck
-		if err := g.start(); err != nil {
-			return err
-		}
 	case act == "quit" && g.phase == "end":
 		g.phase = "lobby"
 		g.lead()
@@ -368,13 +325,18 @@ func (g *Game) penaltyPool(kind string) []question {
 	return out
 }
 
-// present lists the ids of the people taking part right now: bots never hold anyone up, and a dropped
-// phone only for voteHold (a reload or a screen that went dark must not lose them their say).
-func (g *Game) present() []string {
+// around reports whether a player takes part right now: a dropped phone counts for voteHold more
+// (a reload or a screen that went dark must not lose them their say).
+func (g *Game) around(pl *player) bool {
+	return g.here(pl) || clock().Sub(g.gone[pl.ID]) < voteHold
+}
+
+// present lists the ids of the people of these couples taking part right now: bots never hold anyone up.
+func (g *Game) present(pairs []*pair) []string {
 	var ids []string
-	for _, p := range g.playing {
+	for _, p := range pairs {
 		for _, pl := range p.players {
-			if !pl.Bot && (g.conns[pl.ID] > 0 || clock().Sub(g.gone[pl.ID]) < voteHold) {
+			if !pl.Bot && g.around(pl) {
 				ids = append(ids, pl.ID)
 			}
 		}
@@ -382,42 +344,58 @@ func (g *Game) present() []string {
 	return ids
 }
 
-// agreed reports whether someone said yes and nobody present is still missing.
+// agreed reports whether someone said yes and nobody present in these couples is still missing.
 // With nobody here nothing goes through: the round waits for the phones to come back.
-func (g *Game) agreed(set map[string]bool) bool {
-	here := g.present()
+func (g *Game) agreed(set map[string]bool, pairs []*pair) bool {
+	here := g.present(pairs)
 	return len(set) > 0 && len(here) > 0 && !slices.ContainsFunc(here, func(id string) bool { return !set[id] })
 }
 
 // dropped runs voteHold after a phone dropped out (or the server started): a phone not back by then
-// no longer holds up a vote or Dalej, without anyone tapping again.
+// no longer holds up the round, a vote or Dalej, without anyone tapping again.
 func (g *Game) dropped() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.phase == "reveal" || g.vote != nil {
-		g.carryOut()
-		g.botsThink()
-		g.save()
-		g.broadcast()
-	}
+	g.moved()
 }
 
-// carryOut does what everyone agreed on: the next round after a reveal, or a vote.
-// Also called when a phone drops out, as the one still missing may be the one who left.
-func (g *Game) carryOut() {
+// moved carries a game on after a phone came or went: the one everybody waited for may be the one who left,
+// and the first one back may be all it takes, as nothing goes through while nobody is here.
+func (g *Game) moved() {
+	if g.phase != "lobby" {
+		g.settle()
+		_ = g.carryOut() // a rematch that cannot start: the result of the last game stays up
+		g.botsThink()
+		g.save()
+	}
+	g.broadcast()
+}
+
+// together reports whether the card has nothing to answer, only Dalej for everyone it is for: a talk card, a penalty, the finale.
+func (g *Game) together() bool {
+	return g.phase == "question" && (g.mode == "rozmowy" || g.mode == "wyzwania" && (g.cur.Kind == "final" || g.kara != "" && g.kara != "wybor"))
+}
+
+// carryOut does what everyone agreed on: the next round after a reveal or a card without answers, a vote, or the
+// same game once more. Also called when a phone drops out, as the one still missing may be the one who left.
+func (g *Game) carryOut() error {
 	switch {
-	case g.vote != nil && g.agreed(g.vote.yes) && g.vote.kind == "skip":
+	case g.vote != nil && g.agreed(g.vote.yes, g.playing) && g.vote.kind == "skip":
 		if g.pending == nil { // nothing was shown yet while truth or dare is being picked
 			g.used()
 		}
 		g.next()
-	case g.vote != nil && g.agreed(g.vote.yes): // "quit"
+	case g.vote != nil && g.agreed(g.vote.yes, g.playing): // "quit"
 		g.vote, g.phase = nil, "lobby"
 		g.lead()
-	case g.phase == "reveal" && g.agreed(g.ready):
+	case g.phase == "reveal" && g.agreed(g.ready, g.playing), g.together() && g.agreed(g.ready, g.answering()):
 		g.used()
 		g.next()
+	case g.phase == "end" && g.agreed(g.ready, g.playing):
+		g.ready = map[string]bool{} // if it cannot start, "Jeszcze raz" is there to tap again
+		return g.start()
 	}
+	return nil
 }
 
 // endDrawing closes a "rysowanie" round: guessed in time, or the clock ran out.
@@ -441,28 +419,95 @@ func (g *Game) reveal() {
 	g.phase = "reveal"
 }
 
-// settle ends the round once every couple has both answers in. A couple whose phones are all gone
+// closeDelay is the 3-2-1 before a result. The answers are in, but until it ends everyone may still change theirs:
+// a slip of the finger used to be final. The pages count it down (clocks in common.js). A var so tests can skip it (0).
+var closeDelay = 3 * time.Second
+
+// answer takes an answer, also in place of an earlier one: whoever changes their mind starts the 3-2-1 anew.
+func (g *Game) answer(p *pair, me, n int, text string) {
+	if p.answers[me] == n && p.texts[me] == text {
+		return // the other half of a double tap
+	}
+	if g.mode != "tak" || p.answers[me] < 0 { // in "tak" the count jumping back would give away that a yes was taken back
+		g.closing = time.Time{}
+	}
+	p.answers[me], p.texts[me] = n, text
+	g.settle()
+}
+
+// decides reports whether seat me may choose option n (of two) in a dare now: the one in the spotlight picks truth
+// or dare, the partner judges it (0 = done, 1 = passed) or picks the dare that is the penalty.
+func (g *Game) decides(me, n int) bool {
+	switch {
+	case n < 0 || n > 1:
+		return false
+	case g.pending != nil:
+		return me == g.subj
+	}
+	return me != g.subj && !g.together() && (n == 0 || !g.noPass || g.kara == "wybor")
+}
+
+// settle starts the 3-2-1 once nobody is left to answer. A couple whose phones are gone
 // (guests who went home) does not hold up the others; it just scores nothing.
 func (g *Game) settle() {
-	pairs := g.playing
-	if turnModes[g.mode] {
-		pairs = []*pair{g.pair} // the others only watch this round
+	if g.phase != "question" || !g.closing.IsZero() || !g.decided() {
+		return
 	}
-	var answered []*pair
-	for _, p := range pairs {
-		switch {
-		case p.answers[0] >= 0 && p.answers[1] >= 0:
-			answered = append(answered, p)
-		case slices.ContainsFunc(p.players, g.here):
-			return // still answering
+	if closeDelay == 0 {
+		g.finish()
+		return
+	}
+	g.closing = time.Now().Add(closeDelay)
+	end := g.closing
+	time.AfterFunc(closeDelay, func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if g.phase == "question" && g.closing.Equal(end) { // nobody changed their mind, skipped the round or ended the game
+			g.finish()
+			g.botsThink()
+			g.save()
+			g.broadcast()
 		}
+	})
+}
+
+// answering is the couples that answer this round: when they take turns, the others only watch.
+func (g *Game) answering() []*pair {
+	if turnModes[g.mode] {
+		return []*pair{g.pair}
 	}
-	if len(answered) == 0 {
-		return // nobody answered: the round waits for the phones to come back
+	return g.playing
+}
+
+// decided reports whether the round can end: at least one couple answered and nobody who still may is missing.
+func (g *Game) decided() bool {
+	if g.mode == "wyzwania" { // one of the two decides
+		return g.answers != [2]int{-1, -1}
 	}
-	for _, p := range answered {
-		g.score(p)
-		g.note(p)
+	done := false
+	for _, p := range g.answering() {
+		for me, pl := range p.players {
+			if p.answers[me] < 0 && g.around(pl) {
+				return false
+			}
+		}
+		done = done || p.answers[0] >= 0 && p.answers[1] >= 0
+	}
+	return done // nobody answered: the round waits for the phones to come back
+}
+
+// finish ends the round with the answers as they stand.
+func (g *Game) finish() {
+	g.closing = time.Time{}
+	if g.mode == "wyzwania" {
+		g.dare()
+		return
+	}
+	for _, p := range g.answering() {
+		if p.answers[0] >= 0 && p.answers[1] >= 0 {
+			g.score(p)
+			g.note(p)
+		}
 	}
 	g.used()
 	if g.mode == "tak" {
@@ -470,4 +515,37 @@ func (g *Game) settle() {
 		return
 	}
 	g.reveal()
+}
+
+// dare carries out what one of the two decided in "wyzwania" (see decides).
+func (g *Game) dare() {
+	n := max(g.answers[0], g.answers[1])
+	g.answers = [2]int{-1, -1}
+	switch {
+	case g.pending != nil: // only the picked card is used up
+		if n == 1 {
+			g.cur = *g.pending.dare
+		}
+		g.pending = nil
+		return
+	case g.kara == "wybor":
+		g.cur, g.kara, g.choices, g.chosen, g.deadline = g.choices[n], "", nil, true, time.Time{} // a clock of the dare passed on is not this one's
+		return
+	}
+	told := ""
+	if g.cur.Secret { // the projector reveals it once judged
+		told = g.cur.gendered(g.forms(g.pair, -1)).Q
+	}
+	g.used()
+	if n == 0 {
+		g.points[g.subj]++
+		g.matches++
+		g.pair.score++
+	}
+	if n == 0 || g.chosen { // passing on the dare the partner picked brings no other penalty
+		g.next()
+	} else {
+		g.punish()
+	}
+	g.told = told
 }

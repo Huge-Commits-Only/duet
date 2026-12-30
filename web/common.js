@@ -57,6 +57,9 @@ const guesser = s => s.subject >= 0 ? s.players[1 - s.subject] : null;
 const cardMode = s => s.cfg.mode === 'tak' || s.cfg.mode === 'rozmowy'; // cards instead of rounds
 const roundText = s => `${cardMode(s) ? 'Karta' : 'Runda'} ${s.round} z ${s.rounds}`;
 
+// the step of the game without its last part (a clock started): when this changes, the page shows something else
+const stage = s => s.step.slice(0, s.step.lastIndexOf(':'));
+
 // whose turn it is in dares, bluffs and drawings: their name, big and in their color
 const spot = (label, p) => h('div', { className: 'spot', style: '--c:' + p.color }, h('small', {}, label), h('b', {}, p.name));
 // a question asked again: when it was before and, in the reveal, what each of the two said then
@@ -135,7 +138,8 @@ function summary(s, phone = false) {
   const together = s.cfg.mode === 'mix' || s.cfg.mode === 'rocznica';
   return [
     h('p', { className: 'dim' }, count || (together ? 'Wspólny wynik' : 'Wasza zgodność')),
-    h('div', { className: 'big' + (count ? ' half' : '') }, tak ? String(s.matches) : count ? `${s.matches} z ${s.rounds}` : percent(s) + '%'),
+    tak ? h('div', { className: 'big half' }, String(s.matches))
+      : ring(s.matches / (s.rounds || 1), 'gauge', h('div', { className: 'big' + (count ? ' half' : '') }, count ? `${s.matches} z ${s.rounds}` : percent(s) + '%')),
     !tak && s.found && h('p', { className: 'dim' }, 'Wasze wspólne TAK z tego wieczoru'),
     s.found && chips(s.found),
     s.scored && h('h2', {}, s.winner < 0 ? 'Remis!' : `Wygrywa ${s.players[s.winner].name}!`),
@@ -148,17 +152,46 @@ function summary(s, phone = false) {
   ];
 }
 
-// Countdown for the timed mode. The server sends the time left with each state;
-// between states the page counts down by itself.
-let endAt = 0, endOf = null;
-const secs = () => Math.max(0, Math.ceil((endAt - Date.now()) / 1000)) + ' s';
-// only a new state moves the clock: drawing the same one again must not set it back to what it said then
-const timeLeft = s => { if (s !== endOf) { endOf = s; endAt = Date.now() + (s.left || 0); } };
-function clock(s) {
-  timeLeft(s);
-  return h('p', { id: 'timer', className: 'timer' }, secs());
+// A ring of light around a number or a word: it runs out with a clock, or fills up to a result (v: 0-1).
+function ring(v, cls, ...kids) {
+  const el = h('div', { className: 'ring ' + cls, style: '--v:' + v });
+  el.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle cx="50" cy="50" r="45" pathLength="1"/></svg>';
+  el.append(...kids);
+  return el;
 }
-setInterval(() => { if ($('timer')) $('timer').textContent = secs(); }, 250);
+
+// What runs out on the page, as [when it ends, how long it is in all]: the clock of a round, and the 3-2-1 before
+// a result, while everyone may still change their answer (closeDelay in actions.go).
+// The server sends the time left with each state; between states the page counts down by itself.
+const clocks = { timer: [0, 1], closing: [0, 3000] };
+let clockOf = null;
+// only a new state moves the clocks: drawing the same one again must not set them back to what it said then
+function timeLeft(s) {
+  if (s === clockOf) return;
+  clockOf = s;
+  clocks.timer = [Date.now() + (s.left || 0), (s.secs || 1) * 1000];
+  clocks.closing[0] = Date.now() + (s.closing || 0);
+}
+const msLeft = id => Math.max(0, clocks[id][0] - Date.now());
+const part = id => Math.min(1, msLeft(id) / clocks[id][1]).toFixed(3), seconds = id => String(Math.ceil(msLeft(id) / 1000));
+const late = id => id === 'timer' && msLeft(id) < 5500; // the last seconds of a round
+function countdown(id) {
+  const el = ring(part(id), id + (late(id) ? ' late' : ''), h('b', {}, seconds(id)));
+  el.id = id;
+  return el;
+}
+const clock = s => { timeLeft(s); return countdown('timer'); };
+setInterval(() => {
+  for (const id in clocks) {
+    const el = $(id), n = seconds(id);
+    if (!el) continue;
+    el.style.setProperty('--v', part(id));
+    el.classList.toggle('late', late(id));
+    if (el.lastChild.textContent === n) continue;
+    el.lastChild.textContent = n;
+    if (id === 'closing' && n !== '0') play('tick');
+  }
+}, 100);
 
 // The ends of a scale: 0-100 with words ("skala"), or 0 to the question's own max ("szacowanie").
 // the number keeps to the next word (no-break spaces), so a wrapped label never leaves it alone on a line
@@ -235,16 +268,16 @@ const SFX = { // [frequency Hz, start s, length s, waveform]
   ring: [[988, 0, .25], [988, .35, .25], [988, .7, .5]],
   end: [[523, 0, .15], [659, .15, .15], [784, .3, .15], [1047, .45, .6]],
 };
-let audio, muted = false;
+let audio, muted = false, loud = 1; // loud: the phones are quieter than the projector
 try { audio = new AudioContext(); } catch {}
 const audible = () => audio && audio.state === 'running' && !muted;
-function play(name, delay = 0, volume = 1) {
+function play(name, delay = 0) {
   if (!audible()) return;
   for (const [freq, at, len, type = 'sine'] of SFX[name]) {
     const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime + delay + at;
     osc.type = type;
     osc.frequency.value = freq;
-    gain.gain.setValueAtTime((type === 'sine' ? .2 : .08) * volume, t);
+    gain.gain.setValueAtTime((type === 'sine' ? .2 : .08) * loud, t);
     gain.gain.exponentialRampToValueAtTime(.001, t + len);
     osc.connect(gain).connect(audio.destination);
     osc.start(t);
@@ -256,7 +289,10 @@ function play(name, delay = 0, volume = 1) {
 // works like a game pad: find the color, tap. In "Kto prędzej" the answers are the players: their colors.
 const SHAPES = ['▲', '◆', '●', '■'];
 const SHAPE_COLORS = ['#ff3d9a', '#3db8ff', '#b98cff', '#2ee6d6']; // the neon of the theme
-const optColor = (s, i) => s.mode === 'kto' && s.players[i] ? s.players[i].color : SHAPE_COLORS[i % SHAPE_COLORS.length];
+const TRUTH_DARE = [['💬', '#9b5cff'], ['🔥', '#ff3d9a']]; // "Prawda" and "Wyzwanie", while they are being picked
+const optColor = (s, i) => s.q?.kind === 'pick' ? TRUTH_DARE[i][1] : s.mode === 'kto' && s.players[i] ? s.players[i].color : SHAPE_COLORS[i % SHAPE_COLORS.length];
+
+const optShape = (s, i) => s.q?.kind === 'pick' ? TRUTH_DARE[i][0] : SHAPES[i];
 
 // A short burst of confetti for a match; purely decorative, and skipped when motion is reduced.
 function confetti() {

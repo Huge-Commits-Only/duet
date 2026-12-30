@@ -18,6 +18,7 @@ Duet to gra w pytania dla par: projektor albo telewizor pokazuje pytanie, a Wy o
 
 ## ✨ Funkcje
 - Telefon jest padem: kolorowe przyciski w kształtach odpowiedzi z ekranu. Skanujesz kod QR i grasz, bez instalowania aplikacji, kont i logowania; można dodać Duet do ekranu początkowego.
+- Przed wynikiem ekran odlicza 3-2-1 i w tym czasie każdy może jeszcze zmienić odpowiedź. Podwójne stuknięcie niczego nie przeskoczy.
 - Ponad 15 000 pytań w 14 trybach, od „Co wolisz” przez Blef po rysowanie palcem: lekko, romantycznie, pikantnie (18+), ostro (18+, tylko dla jednej pary, z gadżetami, karami i finałem na koniec), rozkręcanie od lekkich do ostrych albo wszystko naraz. Pytanie wraca dopiero, gdy wyczerpie się cała pula.
 - Do czterech par przy jednym ekranie, z rankingiem najbardziej zgranej pary i botami do testów w pojedynkę.
 - Profil pary: zgodność w ośmiu tematach, pytania do pogadania po grze i odznaki.

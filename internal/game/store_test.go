@@ -66,7 +66,10 @@ func TestBan(t *testing.T) {
 	for g.phase != "end" {
 		all(g, "skip")
 	}
-	if err := g.Act("b", "again", "", ""); err != nil || g.phase != "question" || g.round != 1 || g.cfg["mode"] != "kto" {
+	if err := g.Act("b", "again", "", ""); err != nil || g.phase != "end" {
+		t.Fatalf("one tap of Jeszcze raz took the result away from the other one: %v phase=%s", err, g.phase)
+	}
+	if err := g.Act("a", "again", "", ""); err != nil || g.phase != "question" || g.round != 1 || g.cfg["mode"] != "kto" {
 		t.Fatalf("Jeszcze raz starts the same game again: %v phase=%s", err, g.phase)
 	}
 	if !disk(g).banned[id] {

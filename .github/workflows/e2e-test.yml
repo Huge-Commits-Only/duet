@@ -24,7 +24,7 @@ jobs:
   e2e-ci-test:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30 # installing WebKit with its system packages alone has taken 10 min on a slow runner
+    timeout-minutes: 40 # a slow runner takes 10 min to install WebKit with its system packages, and the game in it about 20
     strategy:
       fail-fast: false
       matrix:

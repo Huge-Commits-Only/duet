@@ -86,8 +86,9 @@ type Game struct {
 	colors       []int    // "rysowanie": color of each stroke, an index into PALETTE in common.js
 	guesses      []string // "rysowanie": the latest wrong guesses
 	deadline     time.Time
-	epoch        int // bumped on every start, so a timer from an abandoned game does nothing
-	round        int // 1-based number of the current question
+	closing      time.Time // when the 3-2-1 ends the round with the answers as they stand; zero = someone still has to answer
+	epoch        int       // bumped on every start, so a timer from an abandoned game does nothing
+	round        int       // 1-based number of the current question
 	rounds       int
 	showList     bool              // lobby: the projector shows the saved list of mutual yeses
 	showStats    bool              // lobby: the projector shows the statistics
@@ -125,6 +126,7 @@ func New(dataDir string) *Game {
 			g.gone[pl.ID] = clock()
 		}
 	}
+	g.settle()                          // stopped during the 3-2-1: it starts again
 	time.AfterFunc(voteHold, g.dropped) // Dalej or a vote of a phone that does not come back after the restart
 	return g
 }
@@ -310,8 +312,11 @@ type snapshot struct {
 	At         int               `json:"at,omitempty"`
 	Colors     []int             `json:"colors,omitempty"`
 	Guesses    []string          `json:"guesses,omitempty"`
-	Left       int64             `json:"left,omitempty"`  // ms until the round times out
-	Timer      string            `json:"timer,omitempty"` // a dare with secs: "ready" until Start, "on" while it runs, "done"
+	Left       int64             `json:"left,omitempty"`    // ms until the round times out
+	Secs       int               `json:"secs,omitempty"`    // how long that clock runs in all
+	Closing    int64             `json:"closing,omitempty"` // ms until the round ends: everyone answered, and may still change it
+	Picked     *int              `json:"picked,omitempty"`  // "wyzwania": what was decided, while it may still be changed (no secret: they sit together)
+	Timer      string            `json:"timer,omitempty"`   // a dare with secs: "ready" until Start, "on" while it runs, "done"
 	Secret     bool              `json:"secret,omitempty"`
 	NoPass     bool              `json:"noPass,omitempty"`
 	Told       string            `json:"told,omitempty"` // the projector: the secret dare just judged
@@ -413,11 +418,11 @@ func (g *Game) voteView(id string) *viewVote {
 	if g.vote == nil {
 		return nil
 	}
-	vv := &viewVote{Kind: g.vote.kind, Agreed: g.vote.yes[id]}
+	vv := &viewVote{Kind: g.vote.kind, Agreed: g.vote.yes[id], Waiting: []string{}} // with nobody here null would break the pages
 	if bp, seat := g.find(g.vote.by); bp != nil {
 		vv.By = bp.players[seat].Name
 	}
-	for _, pid := range g.present() {
+	for _, pid := range g.present(g.playing) {
 		if wp, seat := g.find(pid); !g.vote.yes[pid] {
 			vv.Waiting = append(vv.Waiting, wp.players[seat].Name)
 		}
@@ -458,8 +463,17 @@ func (g *Game) phaseView(v *snapshot, p *pair, me int, own bool) {
 		if !g.deadline.IsZero() {
 			v.Left = max(0, time.Until(g.deadline).Milliseconds())
 		}
+		if g.mode == "rysowanie" {
+			v.Secs = int(drawTime.Seconds())
+		}
+		if !g.closing.IsZero() {
+			v.Closing = max(1, time.Until(g.closing).Milliseconds())
+			if g.mode == "wyzwania" {
+				v.Picked = new(max(g.answers[0], g.answers[1]))
+			}
+		}
 		if g.timed() {
-			v.Timer = "ready"
+			v.Timer, v.Secs = "ready", g.cur.Secs
 			if !g.deadline.IsZero() {
 				v.Timer = map[bool]string{true: "on", false: "done"}[v.Left > 0]
 			}
@@ -651,7 +665,11 @@ func (g *Game) Subscribe(id string) chan []byte {
 		g.conns[id]++
 		delete(g.gone, id)
 	}
-	g.broadcast()
+	if g.phase == "end" { // a rematch does not start with whoever woke their phone first
+		g.broadcast()
+	} else {
+		g.moved()
+	}
 	return ch
 }
 
@@ -672,13 +690,5 @@ func (g *Game) Unsubscribe(ch chan []byte) {
 	}
 	delete(g.subs, ch)
 	delete(g.sent, ch)
-	if g.phase == "question" || g.phase == "reveal" || g.vote != nil { // the one everybody waited for may be the one who left
-		if g.phase == "question" {
-			g.settle()
-		}
-		g.carryOut()
-		g.botsThink()
-		g.save()
-	}
-	g.broadcast()
+	g.moved()
 }

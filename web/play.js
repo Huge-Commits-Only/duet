@@ -1,8 +1,9 @@
-// Quiet sounds on the phone (half the projector's volume): a tap unlocks them, muting is remembered here.
+// Quiet sounds on the phone: a tap unlocks them, muting is remembered here.
+loud = .5;
 try { muted = localStorage.getItem('duet-mute') === '1'; } catch {}
 // iOS Safari may only honour resume() in touchend or click, not in pointerup
 for (const ev of ['pointerup', 'touchend']) addEventListener(ev, () => audio && audio.state !== 'running' && audio.resume().catch(() => {}));
-const beep = name => play(name, 0, .5);
+addEventListener('touchstart', () => {}, { passive: true }); // without a listener iOS Safari never shows a button pressed
 
 // Opened from the home screen the game has no browser bars; a one-time hint says how to get there.
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
@@ -22,9 +23,10 @@ if (!me.id) {
 if (!COLORS.includes(me.color)) me.color = COLORS[Math.floor(Math.random() * COLORS.length)]; // also a color from the old palette
 
 $('name').value = me.name || '';
+let worn = []; // the colors of the others at the table
 function drawColors() {
   $('colors').replaceChildren(...COLORS.map((c, i) => h('button', {
-    type: 'button', style: '--c:' + c, ariaLabel: 'Kolor: ' + COLOR_NAMES[i], ariaPressed: c === me.color,
+    type: 'button', style: '--c:' + c, ariaLabel: `Kolor: ${COLOR_NAMES[i]}${worn.includes(c) ? ' (zajęty)' : ''}`, ariaPressed: c === me.color, disabled: worn.includes(c),
     onclick: () => { me.color = c; drawColors(); },
   })));
 }
@@ -89,8 +91,10 @@ $('join').onsubmit = async e => {
 $('cancelEdit').onclick = () => { editing = false; $('name').value = me.name || ''; rerender(); };
 
 // The phone has nothing to do: one clear sign to look at the projector instead.
-const look = text => h('div', { className: 'look' }, h('div', { className: 'eye', ariaHidden: true }, '👀'), h('b', {}, 'Patrz na projektor'),
+const eye = icon => h('div', { className: 'eye', ariaHidden: true }, icon);
+const look = (text, head = 'Patrz na projektor', sign = eye('👀')) => h('div', { className: 'look' }, sign, h('b', {}, head),
   text && h('p', { className: 'dim', id: 'status' }, text));
+const dots = () => h('span', { className: 'dots', ariaHidden: true }, h('i'), h('i'), h('i'));
 const btn = (label, onclick, cls = '') => h('button', { className: 'btn ' + cls, type: 'button', onclick }, label);
 
 // One row of options from the menu (mode / tone / length); either phone may change it.
@@ -132,16 +136,24 @@ const homeHint = () => hint('duet-a2hs', navigator.standalone !== undefined ? '�
   : '📲 Pełny ekran: menu przeglądarki, potem „Dodaj do ekranu głównego”');
 // without https the browser gives no way to keep the screen on (Wake Lock)
 const wakeHint = () => hint('duet-wake', '💡 Ekran może gasnąć. Pod adresem https gra go nie wygasza');
-// a tap that cannot be taken back asks for a second one within 3 s, without a browser dialog over the game
-let armed = '', disarm = 0;
-const sure = (id, label, f, cls = '') => armed === id
-  ? btn('Na pewno? Stuknij jeszcze raz', () => { clearTimeout(disarm); armed = ''; f(); rerender(); }, cls + ' armed')
-  : btn(label, () => {
-      armed = id;
-      rerender();
-      clearTimeout(disarm); // the 3 s of an earlier tap must not cut this one short
-      disarm = setTimeout(() => { armed = ''; rerender(); }, 3000);
-    }, cls);
+// What cannot be taken back is asked about first, on a card over the game like a vote.
+let asked = null;
+const ask = (icon, text, yes, f) => { asked = { icon, text, yes, f }; rerender(); };
+const settled = f => () => { asked = null; rerender(); f?.(); };
+const askBox = a => h('div', { className: 'vote' }, h('div', { className: 'vote-icon' }, ico(a.icon)), h('p', {}, a.text),
+  h('div', { className: 'vote-buttons' }, btn(a.yes, settled(a.f)), btn('Anuluj', settled(), 'ghost')));
+
+// Whatever has just appeared ignores taps for a moment: the second half of a double tap, or a finger already
+// on its way to the screen before, must not answer this one.
+let guarded = '', unguard = 0;
+function guard(what) {
+  if (what === guarded) return;
+  guarded = what;
+  const main = document.querySelector('main');
+  main.classList.add('guard');
+  clearTimeout(unguard);
+  unguard = setTimeout(() => main.classList.remove('guard'), 600);
+}
 
 // The drawing pad of "rysowanie": one canvas per round, kept across re-renders.
 // Points are queued and sent in order, a batch at a time, so strokes arrive as drawn; "Cofnij" and
@@ -227,7 +239,7 @@ $('stake').onchange = saveStake;
 // A tap on any of its buttons (or next to the panel) closes it.
 let sheetOpen = false;
 // A plain div is no <dialog>: focus goes into the panel by hand and back to ⋯ when it closes (Escape closes it too, see below).
-const toggleSheet = open => { sheetOpen = open; rerender(); (open ? document.querySelector('.sheet button') : document.querySelector('button.more'))?.focus(); };
+const toggleSheet = open => { sheetOpen = open; rerender(); if (!asked) document.querySelector(open ? '.sheet button' : 'button.more')?.focus(); };
 const actions = (...bs) => [
   h('button', { className: 'more', type: 'button', ariaLabel: 'Więcej akcji', ariaExpanded: sheetOpen, onclick: () => toggleSheet(!sheetOpen) }, ico('more')),
   sheetOpen && h('div', { className: 'sheet-bg', onclick: e => { if (e.target === e.currentTarget || e.target.closest('button')) toggleSheet(false); } },
@@ -242,15 +254,22 @@ const ICONS = {
   quit: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/>',
   more: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  load: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
 };
 const ico = name => { const i = h('i', { className: 'ico', ariaHidden: true }); i.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return i; };
 const withIco = (name, label) => [ico(name), h('span', {}, label)];
-const quitBtn = () => h('button', { type: 'button', onclick: () => confirm('Zakończyć grę i wrócić do menu?') && act('quit') }, withIco('quit', 'Zakończ grę'));
-const skipBtn = () => h('button', { type: 'button', onclick: () => confirm('Pominąć tę rundę? Nikt nie dostanie punktów.') && act('skip') }, withIco('skip', 'Pomiń rundę'));
+const quitBtn = () => h('button', { type: 'button', onclick: () => ask('quit', 'Zakończyć grę i wrócić do menu?', 'Zakończ', () => act('quit')) }, withIco('quit', 'Zakończ grę'));
+const skipBtn = () => h('button', { type: 'button', onclick: () => ask('skip', 'Pominąć tę rundę? Nikt nie dostanie punktów.', 'Pomiń', () => act('skip')) }, withIco('skip', 'Pomiń rundę'));
 // a question you never want again: gone from every later game (the household decides, not guests)
 const banBtn = s => s.pair === 1 && h('button', { type: 'button', disabled: !!s.banned,
-  onclick: () => confirm('To pytanie już nigdy nie wróci. Na pewno?') && act('ban') }, s.banned ? '✓ Nie wróci' : withIco('ban', 'Nie pokazuj więcej'));
-const roundLine = s => h('p', { className: 'dim roundline' }, roundText(s));
+  onclick: () => ask('ban', 'To pytanie już nigdy nie wróci. Na pewno?', 'Nie pokazuj', () => act('ban')) }, s.banned ? '✓ Nie wróci' : withIco('ban', 'Nie pokazuj więcej'));
+const roundLine = s => h('p', { className: 'dim roundline', style: `--p:${100 * s.round / s.rounds}%` }, roundText(s));
+// everyone taps Dalej before the game goes on: who is still missing (when couples take turns, only the one playing counts)
+const missing = s => {
+  const names = (s.phase === 'question' && s.active ? [activePair(s)] : s.pairs).flatMap(x => x.players).filter(o => !o.bot && !o.ready).map(o => o.name);
+  return names.length > 2 ? 'Czekamy na pozostałych' : 'Czekamy na: ' + names.join(', ');
+};
 
 function lobbyScreen(s, { p, other, menu, home }) {
   return [
@@ -263,10 +282,10 @@ function lobbyScreen(s, { p, other, menu, home }) {
     menu
       ? [modeCards(s),
          picker(s, 'tone', 'Ton'), gearPicker(s), picker(s, 'length', 'Długość'),
-         btn('Start', async () => { await saveStake(); beep('next'); act('start'); }, 'after start')]
+         btn('Start', async () => { await saveStake(); play('next'); act('start'); }, 'after start')]
       : other
       ? h('p', { className: 'dim' }, `Czekamy, aż ${other.name} wróci…`)
-      : [h('p', { className: 'dim' }, 'Czekamy na drugą osobę…'),
+      : [h('div', { className: 'look' }, eye('📱'), h('b', {}, 'Czekamy na drugą osobę'), h('p', { className: 'dim' }, 'Niech zeskanuje kod QR z projektora'), dots()),
          btn('Zagraj z botem (test w pojedynkę)', () => act('bot'), 'ghost')],
     playersBox(s, other, menu),
     // everything not needed every evening, folded away; stays open across re-renders,
@@ -279,7 +298,7 @@ function lobbyScreen(s, { p, other, menu, home }) {
       s.list && h('div', { className: 'yes' }, s.list.map(it => h('div', { className: 'row' },
         h('span', { className: it.done ? 'done' : '' }, it.text),
         h('button', { type: 'button', ariaLabel: it.done ? 'Oznacz jako niezrobione' : 'Oznacz jako zrobione', ariaPressed: it.done, onclick: () => act('yesdone', '', it.text) }, '✓'),
-        h('button', { type: 'button', ariaLabel: 'Usuń z listy', onclick: () => confirm(`Usunąć „${it.text}” z listy?`) && act('yesdel', '', it.text) }, '✕')))),
+        h('button', { type: 'button', ariaLabel: 'Usuń z listy', onclick: () => ask('x', `Usunąć „${it.text}” z listy?`, 'Usuń', () => act('yesdel', '', it.text)) }, '✕')))),
       btn(muted ? '🔊 Włącz dźwięki na telefonie' : '🔇 Wycisz dźwięki na telefonie', () => {
         muted = !muted;
         try { localStorage.setItem('duet-mute', muted ? '1' : ''); } catch {}
@@ -289,17 +308,19 @@ function lobbyScreen(s, { p, other, menu, home }) {
       home && h('small', {}, 'Kopia zapasowa'),
       home && h('a', { className: 'btn ghost', href: '/api/backup?id=' + me.id, download: '' }, 'Pobierz kopię zapasową'),
       home && h('label', { className: 'btn ghost' }, 'Wczytaj kopię zapasową',
-        h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: async e => {
+        h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: e => {
           const file = e.target.files[0];
           e.target.value = ''; // the same file can be picked again
-          if (!file || !confirm('Wczytanie kopii zastąpi zapisane pytania, listę i statystyki. Kontynuować?')) return;
-          $('err').textContent = $('note').textContent = '';
-          if (file.size > 10 << 20) return $('err').textContent = 'To nie jest kopia Duet: plik jest za duży'; // maxBackup in server.go; cut off midway, the browser would only say there is no connection
-          const r = await fetch('/api/restore?id=' + me.id, { method: 'POST', body: file }).catch(() => null);
-          if (r && r.ok) $('note').textContent = '✓ Kopia wczytana. Poprzednie dane są w restore-prev.json na serwerze.';
-          else $('err').textContent = await failure(r);
+          if (file) ask('load', 'Wczytanie kopii zastąpi zapisane pytania, listę i statystyki. Kontynuować?', 'Wczytaj', () => restore(file));
         } }))),
   ];
+}
+async function restore(file) {
+  $('err').textContent = $('note').textContent = '';
+  if (file.size > 10 << 20) return $('err').textContent = 'To nie jest kopia Duet: plik jest za duży'; // maxBackup in server.go; cut off midway, the browser would only say there is no connection
+  const r = await fetch('/api/restore?id=' + me.id, { method: 'POST', body: file }).catch(() => null);
+  if (r && r.ok) $('note').textContent = '✓ Kopia wczytana. Poprzednie dane są w restore-prev.json na serwerze.';
+  else $('err').textContent = await failure(r);
 }
 
 // Everyone at the table as a card: color, initial, name and state. Your own card edits your name and color,
@@ -315,7 +336,7 @@ function playersBox(s, other, menu) {
         mine
           ? h('button', { type: 'button', ariaLabel: 'Zmień imię lub kolor', onclick: () => { editing = true; rerender(); } }, '✏️')
           : (s.pair === 1 || x.n === s.pair || o.bot) && h('button', { type: 'button', ariaLabel: `Usuń gracza ${o.name}`,
-              onclick: () => confirm(`Usunąć gracza ${o.name}? Zwolni się jego miejsce.`) && act('kick', String(x.n), String(seat)) }, '✕'));
+              onclick: () => ask('x', `Usunąć z gry: ${o.name}? Miejsce się zwolni.`, 'Usuń', () => act('kick', String(x.n), String(seat))) }, '✕'));
     })),
     // trying things out alone: the bot partner can go, and a couple of bots can join for the ranking
     menu && other.bot && h('div', { className: 'row' },
@@ -326,11 +347,12 @@ function playersBox(s, other, menu) {
 // What the phone asks you to do, per kind of question; q = c plus { about, mineQ, mine }.
 // Choices and scales (and any new kind) fall through to TASK.default.
 const TASK = {
+  pick: () => 'Szczera odpowiedź czy zadanie do zrobienia?',
   draw: (s, q) => `Co rysuje ${q.about.name}? Patrz na projektor i zgaduj`,
   text: () => 'Pierwsze skojarzenie, jedno słowo',
   yesno: () => 'Tajne: ekran pokaże tylko wspólne TAK',
-  dare: (s, q) => s.q.options[0] === 'Finał' ? 'Gdy skończycie, dotknijcie „Zrobione”' : s.q.options[0] === 'Kara' ? 'Kary się nie ocenia. Dalej, gdy po wszystkim'
-    : s.timer === 'ready' ? 'Dotknij Start, gdy zaczynacie' : s.timer === 'on' ? 'Czas leci' : s.timer === 'done' ? '⏰ Czas minął' + (q.mineQ ? '' : ', oceń')
+  dare: (s, q) => s.q.options[0] === 'Finał' ? 'Gdy skończycie, oboje dotknijcie „Zrobione”' : s.q.options[0] === 'Kara' ? 'Kary się nie ocenia. Po wszystkim oboje stuknijcie „Dalej”'
+    : s.timer === 'ready' ? 'Dotknij Start, gdy zaczynacie' : s.timer === 'done' ? '⏰ Czas minął, oceń'
     : q.mineQ ? '🤫 Sekretne, tylko Ty to widzisz' : 'Oceń, gdy skończy',
   choose: (s, q) => `Wybierz wyzwanie, które zrobi ${q.about.name}`,
   write: () => 'Dwie prawdy i jedno kłamstwo o sobie, zaznacz kłamstwo',
@@ -340,7 +362,7 @@ const TASK = {
 
 // The word form of "telepatia" and of guessing a drawing.
 const wordForm = (s, q) => q.mine != null
-  ? h('div', { className: 'badge' }, s.myText)
+  ? [h('div', { className: 'badge', style: '--c:' + q.p.color }, s.myText), btn('Zmień słowo', () => { draft = s.myText; act('change'); }, 'ghost')]
   : h('form', { className: 'stack', onsubmit: e => {
       e.preventDefault();
       const word = $('word').value;
@@ -348,22 +370,30 @@ const wordForm = (s, q) => q.mine != null
       act('answer', '', word);
     } },
       s.q.kind === 'draw' && clock(s),
-      h('input', { id: 'word', maxLength: 30, required: true, autocapitalize: 'off', autocomplete: 'off', enterKeyHint: 'send', ariaLabel: 'Twoje skojarzenie', placeholder: s.q.kind === 'draw' ? 'Co to jest?' : 'Twoje słowo' }),
+      h('input', { id: 'word', maxLength: 30, required: true, autocapitalize: 'off', autocomplete: 'off', enterKeyHint: 'send', ariaLabel: 'Twoje skojarzenie', placeholder: s.q.kind === 'draw' ? 'Co to jest?' : 'Twoje słowo', value: s.q.kind === 'draw' ? '' : draft }),
       h('button', { className: 'btn' }, 'Wyślij'));
 
-// How you answer, per kind of question. Choices (and yes/no) fall through to ANSWER.default.
+// The pad: a tile for each answer, in the shape and color the projector shows it, with its text so a tap is never a guess.
+const tiles = (q, list) => h('div', { className: 'padgrid n' + list.length }, list.map(([shape, color, text], i) => h('button', {
+  className: 'btn pick' + (text.length > 60 ? ' long' : ''), type: 'button', ariaPressed: q.mine === i, style: '--k:' + color,
+  onclick: () => { play('tick'); act('answer', '', String(i)); },
+}, h('i', { className: 'shape', ariaHidden: true }, shape), h('span', {}, text))));
+
+// Moving the slider takes longer than the 3-2-1 before the result: an answer already sent is taken back first,
+// and the new one waits for that, so it never gets there before it.
+let taking = null, sent = null; // on their way: taking the answer back, and the answer
+const takeBack = (step = last.step) => { if (last.myAnswer != null || sent) taking ||= Promise.resolve(sent).then(() => act('change', '', '', step)).finally(() => { taking = null; }); };
+
+// How you answer, per kind of question. Choices fall through to ANSWER.default. Until the 3-2-1 before
+// the result ends, everything stays in place and the answer may still be changed.
 const ANSWER = {
   talk: s => btn(s.round === s.rounds ? 'Zakończ rozmowę' : 'Dalej', () => act('next')),
-  pick: (s, q) => q.mineQ && h('div', { className: 'padgrid n2' }, s.q.options.map((text, i) => h('button', { className: 'btn pick', type: 'button',
-    style: '--k:' + ['#9b5cff', '#ff3d9a'][i], onclick: () => act('answer', '', String(i)) }, h('i', { className: 'shape', ariaHidden: true }, ['💬', '🔥'][i]), h('span', {}, text)))),
-  dare: (s, q) => s.q.options[0] === 'Finał' ? btn('Zrobione', () => act('answer', '', '0'))
+  dare: (s, q) => s.q.options[0] === 'Finał' ? btn('Zrobione', () => act('next'))
     : s.q.options[0] === 'Kara' ? btn('Dalej', () => act('next'))
-    : [s.timer === 'ready' ? btn('Start', () => act('timer')) : s.timer === 'on' && clock(s),
+    : [s.timer === 'ready' && btn('Start', () => act('timer')),
     // the partner may judge at any time: the one doing it can give up before the clock ends; "bez pasa" leaves only Zaliczone
-    !q.mineQ && h('div', { className: 'padgrid n2' }, [['✓', 'Zaliczone', '#3dffa8'], ['✕', 'Nie zaliczone', '#ff3d9a']].slice(0, s.noPass ? 1 : 2).map(([shape, label, k], i) =>
-    h('button', { className: 'btn pick', type: 'button', style: '--k:' + k, onclick: () => act('answer', '', String(i)) }, h('i', { className: 'shape', ariaHidden: true }, shape), h('span', {}, label))))],
-  // a penalty: the partner picks one of two dares for the one who passed
-  choose: (s, q) => !q.mineQ && h('div', { className: 'stack' }, s.q.options.map((text, i) => btn(text, () => act('answer', '', String(i)), 'ghost'))),
+    !q.mineQ && tiles(q, [['✓', '#3dffa8', 'Zaliczone'], ['✕', '#ff3d9a', 'Nie zaliczone']].slice(0, s.noPass ? 1 : 2)),
+    !q.mineQ && s.noPass && h('p', { className: 'dim' }, '🔒 Bez pasa: tym razem nie ma „Nie zaliczone”')],
   write: (s, q) => q.mineQ && h('form', { className: 'stack', onsubmit: e => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -375,21 +405,13 @@ const ANSWER = {
     h('button', { className: 'btn' }, 'Gotowe')),
   text: wordForm,
   draw: wordForm,
-  // the slider stays after answering: until the partner answers you can still move it and send again
   scale: (s, q) => [h('div', { className: 'stack' }, h('div', { className: 'big', id: 'val' }, String(draft)),
     h('input', { type: 'range', min: 0, max: s.q.max || 100, value: draft, ariaLabel: s.q.text,
-      oninput: e => { draft = +e.target.value; $('val').textContent = draft; } }),
+      oninput: e => { draft = +e.target.value; $('val').textContent = draft; takeBack(); } }),
     h('div', { className: 'ends' }, ends(s.q).map(t => h('span', {}, t)))),
-    btn(q.mine != null ? 'Zmień odpowiedź' : 'Zatwierdź', () => { beep('tick'); act('answer', '', String(draft)); }, q.mine != null ? 'ghost' : '')],
-  // the pad: the answer's shape and color as on the projector, and its text so a tap is never a guess
-  default: (s, q) => {
-    const yesno = s.q.kind === 'yesno';
-    return h('div', { className: 'padgrid n' + s.q.options.length }, s.q.options.map((text, i) => h('button', {
-      className: 'btn pick', type: 'button', ariaPressed: q.mine === i,
-      style: '--k:' + (yesno ? ['#3dffa8', '#ff3d9a'][i] : optColor(s, i)),
-      onclick: () => { beep('tick'); act('answer', '', String(i)); },
-    }, h('i', { className: 'shape', ariaHidden: true }, yesno ? ['✓', '✕'][i] : SHAPES[i]), h('span', {}, text))));
-  },
+    h('button', { className: 'btn', type: 'button', disabled: q.mine === draft, onclick: async () => { play('tick'); await taking; await (sent ||= act('answer', '', String(draft))); sent = null; } }, q.mine === draft ? '✓ Wysłane' : 'Zatwierdź')],
+  yesno: (s, q) => tiles(q, [['✓', '#3dffa8', s.q.options[0]], ['✕', '#ff3d9a', s.q.options[1]]]),
+  default: (s, q) => tiles(q, s.q.options.map((text, i) => [optShape(s, i), optColor(s, i), text])),
 };
 
 // drawing needs the whole phone screen: just the word, the clock and the pad
@@ -400,7 +422,7 @@ const drawerScreen = s => [
     type: 'button', ariaLabel: 'Kolor: ' + name, ariaPressed: penColor === i, style: '--c:' + color,
     onclick: e => { penColor = i; for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', b === e.currentTarget); },
   }))),
-  h('div', { className: 'row' }, btn('Cofnij kreskę', undoPad, 'ghost'), sure('clear', 'Wyczyść', clearPad, 'ghost')),
+  h('div', { className: 'row' }, btn('Cofnij kreskę', undoPad, 'ghost'), btn('Wyczyść', () => ask('x', 'Wyczyścić cały rysunek?', 'Wyczyść', clearPad), 'ghost')),
   actions(banBtn(s), quitBtn()),
 ];
 
@@ -409,85 +431,74 @@ const watchScreen = s => [
   roundLine(s),
   h('h2', {}, `Teraz gra: ${pairName(activePair(s))}`),
   h('p', { className: 'dim' }, 'Patrzcie na ekran. Wasza kolej zaraz przyjdzie.'),
-  actions(quitBtn()),
+  actions(skipBtn(), quitBtn()), // the couple whose turn it is may have gone home
 ];
+
+// What goes on, with a sign in front. As tall as the line with the task, so the answers under it stay where they are.
+const bar = (sign, head, text) => h('div', { className: 'waiting' }, sign, h('div', {}, h('b', { id: 'status' }, head), h('small', {}, text)));
 
 function questionScreen(s, c) {
   if (s.active && s.active !== s.pair) return watchScreen(s);
   const k = s.q.kind, q = { ...c, about: subj(s), mineQ: s.me === s.subject, mine: s.myAnswer };
-  const penalty = k === 'choose' || k === 'dare' && s.q.options[0] === 'Kara'; // not judged, skipped or banned: Dalej ends it
-  if (draftRound !== s.round) { draft = Math.round((s.q.max || 100) / 2); draftRound = s.round; }
+  const dare = k === 'dare' && s.q.options[0]; // Prawda, Wyzwanie, Kara or Finał
+  const penalty = k === 'choose' || dare === 'Kara'; // not judged, skipped or banned: Dalej ends it
+  const doing = q.mineQ && (dare === 'Prawda' || dare === 'Wyzwanie');
+  if (draftOf !== stage(s)) { draft = k === 'text' ? '' : s.myAnswer ?? Math.round((s.q.max || 100) / 2); draftOf = stage(s); }
   if (k === 'draw' && q.mineQ) return drawerScreen(s);
+  const more = actions(k !== 'draw' && !s.noPass && !penalty && skipBtn(), !penalty && banBtn(s), quitBtn());
   // a question about one of you: what to do is underlined in the partner's color for the guesser
   const quiz = q.about && (k === 'choice' || k === 'scale') && s.mode !== 'blef';
   // the question itself is read on the projector; the phone is the pad
   const top = [roundLine(s), againLine(s)];
-  // answered, partner still thinking: the pad stays, so you can change your mind until then
-  if (q.mine != null && (k === 'choice' || k === 'yesno' || k === 'scale') && s.mode !== 'blef') return [
-    top,
-    h('div', { className: 'waiting' }, h('span', { className: 'dots', ariaHidden: true }, h('i'), h('i'), h('i')),
-      h('b', { id: 'status' }, c.waiting || '✓ Wysłane'), h('small', {}, 'możesz zmienić zdanie')),
-    (ANSWER[k] || ANSWER.default)(s, q),
-    actions(skipBtn(), banBtn(s), quitBtn()),
-  ];
+  // (not over your own statements: writing them is the whole screen)
+  const turn = q.about && (k === 'pick' || k === 'dare' || k === 'choose' || s.mode === 'blef') && !(k === 'write' && q.mineQ) && spot(
+    k === 'dare' || k === 'choose' ? `${k === 'choose' ? 'Kara' : dare} dla${q.mineQ ? ' Ciebie' : ''}` : s.mode === 'blef' ? (q.mineQ ? 'Blefujesz' : 'Blefuje') : q.mineQ ? 'Twoja kolej' : 'Wybiera', q.about);
   // nothing to do on the phone: say so, and point at the projector
-  const idle = q.mine != null && k !== 'draw' ? c.waiting || '✓ Wysłane'
+  const idle = c.p.ready ? missing(s)
+    : s.mode === 'blef' && q.mineQ && q.mine != null ? c.waiting
     : !q.mineQ && k === 'pick' ? 'Zaraz zobaczysz zadanie'
-    : q.mineQ && k === 'dare' && !penalty && s.q.options[0] !== 'Finał' && !s.timer && !s.secret ? (s.q.options[0] === 'Prawda' ? 'Odpowiedz szczerze, na głos' : 'Zrób to teraz')
+    : doing && s.picked != null ? ['✓ Zaliczone!', '✕ Nie zaliczone'][s.picked]
+    : doing && !s.timer && !s.secret ? (dare === 'Prawda' ? 'Odpowiedz szczerze, na głos' : 'Zrób to teraz')
     : q.mineQ && k === 'choose' ? `${c.other.name} wybiera dla Ciebie wyzwanie`
     : !q.mineQ && k === 'write' ? `${q.about.name} pisze dwie prawdy i jedno kłamstwo, potem zgadujesz`
     : null;
-  // (not over your own statements: writing them is the whole screen)
-  const turn = q.about && (k === 'pick' || k === 'dare' || k === 'choose' || s.mode === 'blef') && !(k === 'write' && q.mineQ) && spot(
-    k === 'dare' || k === 'choose' ? `${k === 'choose' ? 'Kara' : s.q.options[0]} dla${q.mineQ ? ' Ciebie' : ''}` : s.mode === 'blef' ? (q.mineQ ? 'Blefujesz' : 'Blefuje') : q.mineQ ? 'Twoja kolej' : 'Wybiera', q.about);
-  if (idle) return [top, turn, look(idle), actions(!s.noPass && !penalty && skipBtn(), !penalty && banBtn(s), quitBtn())];
+  if (idle) return [top, turn, look(idle), more];
+  const secret = doing && s.secret && h('h2', {}, s.q.text);
+  if (doing && s.timer === 'on') return [top, turn, secret, look('', 'Czas leci', clock(s)), more];
+  if (doing && s.timer === 'done') return [top, turn, secret, look(`${c.other.name} ocenia`, 'Czas minął', eye('⏰')), more];
   // a talk card: read it on the projector, talk, then Dalej here
-  if (k === 'talk') return [top, look(`${s.q.options[0]} · porozmawiajcie`), ANSWER.talk(s), actions(skipBtn(), banBtn(s), quitBtn())];
+  if (k === 'talk') return [top, look(`${s.q.options[0]} · porozmawiajcie`), ANSWER.talk(s), more];
   return [
     top,
     turn,
-    !(k === 'pick' && q.mineQ) && h('p', { className: 'do', id: 'status', style: '--c:' + (quiz && !q.mineQ ? q.about.color : c.p.color) }, (TASK[k] || TASK.default)(s, q)),
-    k === 'dare' && q.mineQ && s.secret && h('h2', {}, s.q.text),
+    // answered: who is still missing, then the 3-2-1 before the result
+    q.mine != null ? bar(s.closing ? countdown('closing') : dots(), c.waiting, k === 'scale' ? 'przesuń suwak, żeby zmienić' : 'możesz zmienić zdanie')
+      : s.timer === 'on' ? bar(clock(s), 'Czas leci', 'możesz ocenić wcześniej')
+      : h('p', { className: 'do', id: 'status', style: '--c:' + (quiz && !q.mineQ ? q.about.color : c.p.color) }, (TASK[k] || TASK.default)(s, q)),
+    secret,
     (ANSWER[k] || ANSWER.default)(s, q),
-    k === 'draw' ? btn('Poddaję się, pokaż hasło', () => act('giveup'), 'ghost') : null,
-    actions(k !== 'draw' && !s.noPass && !penalty && skipBtn(), !penalty && banBtn(s), quitBtn()),
+    k === 'draw' && btn('Poddaję się, pokaż hasło', () => ask('skip', 'Pokazać hasło? Nikt nie dostanie punktów.', 'Poddaję się', () => act('giveup')), 'ghost'),
+    more,
   ];
 }
 
-// The result belongs to the projector: the phone does not spoil it. It counts 3-2-1 with the projector
-// (700 ms a number, as in screen.html), then says to look up. Everyone taps Dalej to go on.
-// Dalej then stays locked for WAIT more, so nobody skips the result before it was read
+// The result belongs to the projector: the phone does not spoil it, it says to look up. Everyone taps Dalej to
+// go on, but Dalej stays locked for WAIT, so nobody skips the result before it was read
 // (the browser test shortens it in localStorage, or it would wait minutes in total).
-const COUNT = 2100;
 let WAIT = 5000, revealAt = {};
 try { const w = localStorage.getItem('duet-wait'); if (w && +w >= 0) WAIT = +w; } catch {}
-const since = s => Date.now() - (revealAt[s.round] ||= Date.now());
-const countLeft = s => s.mode === 'rysowanie' ? 0 : COUNT - since(s);
-const lockLeft = s => (s.mode === 'rysowanie' ? 0 : COUNT) + WAIT - since(s);
-// there from the start, so the layout does not jump; it fades in when the count ends and unlocks after WAIT
-const nextBtn = s => h('button', { className: 'btn later', type: 'button', disabled: lockLeft(s) > 0, style: `animation-delay:${Math.max(0, countLeft(s))}ms`,
-  onclick: () => act('next') }, s.round === s.rounds ? 'Zobacz wynik' : 'Dalej');
-function revealScreen(s, { p }) {
-  const notYet = s.pairs.flatMap(x => x.players).filter(o => !o.bot && !o.ready).map(o => o.name);
-  if (p.ready) return [look('Czekamy na: ' + (s.multi ? 'pozostałych' : notYet.join(', '))), actions(banBtn(s), quitBtn())];
-  const left = countLeft(s);
-  return [
-    left > 0 ? h('div', { className: 'count', id: 'count', ariaLive: 'polite' }, String(Math.ceil(left / 700)))
-      : h('div', { className: 'look up' }, h('div', { className: 'eye', ariaHidden: true }, '👀'), h('b', {}, 'Podnieś wzrok'), h('p', { className: 'dim' }, 'Wynik jest na projektorze')),
-    nextBtn(s),
-    actions(banBtn(s), quitBtn()),
-  ];
-}
-setInterval(() => {
-  if (last.phase !== 'reveal') return;
-  const el = $('count');
-  if (!el) { // the count is over: unlock Dalej once the result had its time
-    const b = document.querySelector('.btn.later:disabled');
-    if (b && lockLeft(last) <= 0) { rerender(); } else if (b) b.style.setProperty('--p', Math.min(1, 1 - lockLeft(last) / WAIT).toFixed(3));
-    return;
-  }
-  const left = countLeft(last), n = String(Math.ceil(left / 700));
-  if (left <= 0) { rerender(); beep('join'); } else if (el.textContent !== n) { el.textContent = n; beep('tick'); }
+const unlocked = s => Math.min(1, (Date.now() - (revealAt[s.round] ||= Date.now())) / WAIT); // 0-1; with no WAIT at all NaN or Infinity, both unlocked
+const nextBtn = s => h('button', { className: 'btn later', type: 'button', disabled: unlocked(s) < 1, style: '--p:' + unlocked(s), onclick: () => act('next') },
+  s.round === s.rounds ? 'Zobacz wynik' : 'Dalej');
+const revealScreen = (s, { p }) => [
+  roundLine(s),
+  p.ready ? look(missing(s)) : h('div', { className: 'look up' }, eye('👀'), h('b', {}, 'Podnieś wzrok'), h('p', { className: 'dim' }, 'Wynik jest na projektorze')),
+  !p.ready && nextBtn(s),
+  actions(banBtn(s), quitBtn()),
+];
+setInterval(() => { // Dalej fills up while the result is read, then unlocks
+  const b = last.phase === 'reveal' && document.querySelector('.btn.later:disabled');
+  if (b && unlocked(last) < 1) b.style.setProperty('--p', unlocked(last)); else if (b) rerender();
 }, 100);
 
 // a letter for a year from now: only its writer sees it before then
@@ -506,7 +517,10 @@ const capsuleOnce = s => { // at the end of the first game of the day; after tha
   }
   return capsuleDay === here && capsule(s);
 };
-const endScreen = s => [h('div', { className: 'endcard' }, summary(s, true)), btn('Jeszcze raz', () => act('again')), sure('menu', 'Menu', () => act('quit'), 'ghost'), capsuleOnce(s)];
+// a rematch takes both: the other one may still be reading the result or writing the letter
+const endScreen = (s, { p }) => [h('div', { className: 'endcard' }, summary(s, true)),
+  h('button', { className: 'btn', type: 'button', disabled: !!p.ready, onclick: () => act('again') }, p.ready ? missing(s) : 'Jeszcze raz'),
+  btn('Menu', () => ask('menu', 'Wrócić do menu? Wynik zniknie z ekranu.', 'Wróć do menu', () => act('quit')), 'ghost'), capsuleOnce(s)];
 
 const SCREENS = { lobby: lobbyScreen, question: questionScreen, reveal: revealScreen, end: endScreen };
 
@@ -523,7 +537,7 @@ function voteBox(v) {
            h('button', { className: 'btn ghost', type: 'button', onclick: () => act('no') }, iconed('✕', 'Nie')))]);
 }
 
-let draft = 50, draftRound = 0; // slider position in "skala", kept across re-renders
+let draft = 50, draftOf = ''; // the slider's position, or the word being changed, kept across re-renders of the same question
 let last = { phase: 'lobby', players: [], me: -1 }, lastKey = '', shown = {};
 function show(s) {
   last = s;
@@ -539,8 +553,9 @@ function show(s) {
     !!inGame && s.phase === 'question' && s.q.kind === 'draw' && s.me === s.subject);
   const taken = s.pairs.flatMap(x => x.players).filter(o => !(p && o.name === p.name && o.color === p.color)).map(o => o.color);
   const free = COLORS.find(c => !taken.includes(c)); // none at a full table: keep the color, the game says why there is no seat
-  if (!inGame && taken.includes(me.color) && free) { // the projector tells you apart by color
-    me.color = free;
+  if (!inGame && (taken.includes(me.color) && free || taken.join() !== worn.join())) { // the projector tells you apart by color
+    if (taken.includes(me.color) && free) me.color = free;
+    worn = taken;
     drawColors();
   }
   $('stakeBox').hidden = !(menu && s.scored); // a reward needs a winner, so only in games with points
@@ -551,26 +566,32 @@ function show(s) {
   // Who has answered changes while you are still choosing: update that line only,
   // so a re-render never interrupts dragging the slider.
   const waiting = s.phase !== 'question' || s.myAnswer == null ? ''
-    : !s.answered[1 - s.me] ? `${other.name} jeszcze myśli…` : s.multi ? 'Czekamy na pozostałe pary…' : '';
+    : s.closing ? (s.mode === 'wyzwania' || s.mode === 'tak' && s.round < s.rounds ? 'Zaraz gramy dalej' : 'Zaraz wynik')
+    : !s.answered[1 - s.me] ? `${other.name} jeszcze myśli…` : s.multi ? 'Czekamy na pozostałe pary…' : '✓ Wysłane';
   // ...and a partner's phone locking must not wipe what you are typing.
   timeLeft(s);
   // (Fields are removed rather than overwritten: a field that appears later would change the key order.)
-  const { answered, left, guesses, ...rest } = s;
-  const key = JSON.stringify({ ...rest, players: s.players.map(o => o.name + o.color + !!o.ready), menu });
+  const { answered, left, guesses, closing, ...rest } = s;
+  const key = JSON.stringify({ ...rest, closing: !!closing, players: s.players.map(o => o.name + o.color + !!o.ready), menu });
   if (key === lastKey) {
-    if ($('status') && s.myAnswer != null) $('status').textContent = waiting || '✓ Wysłane';
+    if ($('status') && s.myAnswer != null) $('status').textContent = waiting;
     return;
   }
   lastKey = key;
   // a new screen slides in; small updates of the same one do not
-  const main = document.querySelector('main'), fresh = s.phase !== shown.phase || s.round !== shown.round || shown.editing !== editing;
+  const main = document.querySelector('main'), fresh = stage(s) !== shown.stage || shown.editing !== editing;
   if (fresh) {
     main.classList.remove('fresh');
     void main.offsetWidth; // restart the animation
     main.classList.add('fresh');
+    sheetOpen = false, asked = null; // a new screen asks anew
+    $('err').textContent = ''; // about the screen before
+    if (s.phase !== 'lobby') $('note').textContent = ''; // in the menu "Kopia wczytana" comes with a new screen
   }
-  if (fresh) sheetOpen = false, armed = ''; // a new screen asks anew
-  shown = { phase: s.phase, round: s.round, editing };
+  if (s.vote) asked = null; // the vote needs its answer first
+  shown = { stage: stage(s), editing };
+  // (a question over the pad does not count: a line lost right after "Wyczyść" is worse than a stray dot)
+  guard([s.step, editing, s.vote?.kind, s.vote?.by, main.classList.contains('drawing') || asked?.text].join('|'));
 
   // a couple that sat down while a game was on waits for the next one
   if (s.phase !== 'lobby' && !s.pairs.some(x => x.n === s.pair)) {
@@ -580,7 +601,7 @@ function show(s) {
 
   // one function per screen; a vote to skip or end shows above whatever screen it is
   const kids = (SCREENS[s.phase] || endScreen)(s, { p, other, menu, home, waiting });
-  if (s.vote && s.phase !== 'lobby') kids.push(h('div', { className: 'overlay', role: 'alertdialog', ariaModal: true, ariaLabel: 'Głosowanie' }, voteBox(s.vote)));
+  if (s.vote || asked) kids.push(h('div', { className: 'overlay', role: 'alertdialog', ariaModal: true, ariaLabel: asked ? asked.text : 'Głosowanie' }, asked ? askBox(asked) : voteBox(s.vote)));
   // a new screen is built anew; on the same one only what changed is updated
   if (fresh) $('app').replaceChildren(...kids.flat(3).filter(Boolean)); else morph($('app'), kids);
   // the vote is a plain div too: focus goes into it when it appears and back to where it was (or to ⋯) when it goes
@@ -592,7 +613,7 @@ let voteFrom = null;
 // Escape closes what is open: a vote means "Nie" (or takes back one's own proposal), the sheet just closes
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if ($('app').querySelector('.overlay')) act('no'); else if (sheetOpen) toggleSheet(false);
+  if (asked) settled()(); else if ($('app').querySelector('.overlay')) act('no'); else if (sheetOpen) toggleSheet(false);
 });
 
 let first = true;
