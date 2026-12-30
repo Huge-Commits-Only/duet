@@ -132,7 +132,7 @@ func TestAPI(t *testing.T) {
 	}
 	buf := make([]byte, 4096)
 	n, _ := resp.Body.Read(buf)
-	resp.Body.Close()
+	defer resp.Body.Close() // open to the end: the backup is only for a phone that is connected
 	if resp.Header.Get("Content-Type") != "text/event-stream" || resp.Header.Get("X-Accel-Buffering") != "no" ||
 		!strings.HasPrefix(string(buf[:n]), "data: {") || !strings.Contains(string(buf[:n]), `"romantycznie"`) {
 		t.Errorf("event stream: %q", buf[:n])
