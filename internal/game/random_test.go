@@ -18,8 +18,9 @@ import (
 func TestRandomEvenings(t *testing.T) {
 	evenings, _ := strconv.Atoi(os.Getenv("EVENINGS"))
 	was := clock
-	t.Cleanup(func() { clock = was })
-	for i := range max(evenings, maxPairs) {
+	t.Cleanup(func() { clock, closeDelay = was, 0 })
+	for i := range max(evenings, 2*maxPairs) {
+		closeDelay = time.Duration(i/maxPairs%2) * time.Hour // every other table: the 3-2-1 ends when the test says so (see move)
 		e := &evening{T: t, g: New(t.TempDir()), subs: map[string]chan []byte{}, now: march}
 		clock = func() time.Time { return e.now }
 		couples := i%maxPairs + 1
@@ -144,6 +145,12 @@ func (e *evening) restart() {
 	// what may get lost: the taps on Dalej, a vote, the drawing on its result and the note about the last secret dare
 	old.ready, old.vote, old.strokes, old.colors, old.told = r.ready, r.vote, r.strokes, r.colors, r.told
 	old.epoch, old.deadline = r.epoch, r.deadline
+	closing := r.closing
+	if closing.IsZero() != old.closing.IsZero() {
+		e.fail("the 3-2-1 before the restart: %v, after: %v", old.closing, closing)
+	}
+	old.closing, r.closing = time.Time{}, time.Time{} // the milliseconds left differ
+	defer func() { r.closing = closing }()
 	for _, id := range append(e.ids, "") {
 		before, after := string(old.view(id)), string(r.view(id))
 		for i := range min(len(before), len(after)) {
@@ -158,6 +165,14 @@ func (e *evening) restart() {
 
 // move makes one sensible tap of a random phone that has one, as play.js would offer it.
 func (e *evening) move() bool {
+	if !e.g.closing.IsZero() && rand.IntN(3) > 0 { // the 3-2-1 is over; until then the answers below may still change
+		e.trail = append(e.trail, "3-2-1")
+		e.g.mu.Lock()
+		defer e.g.mu.Unlock()
+		e.g.finish()
+		e.g.save()
+		return true
+	}
 	for _, i := range rand.Perm(len(e.ids)) {
 		id := e.ids[i]
 		if e.subs[id] == nil {
@@ -181,7 +196,7 @@ func (e *evening) move() bool {
 		case !v.NoPass && v.Vote == nil && rand.IntN(30) == 0:
 			return try("skip", "", "")
 		}
-		done := v.MyAnswer != nil
+		done := v.MyAnswer != nil && v.Closing == 0
 		switch v.Q.Kind {
 		case "choice", "yesno":
 			if !done && (v.Mode != "blef" || !mine) {
@@ -189,11 +204,11 @@ func (e *evening) move() bool {
 			}
 		case "scale":
 			if !done {
-				return try("answer", "", strconv.Itoa(rand.IntN(cmp.Or(v.Q.Max, 100)+1)))
+				return try([]string{"answer", "change"}[rand.IntN(5)/4], "", strconv.Itoa(rand.IntN(cmp.Or(v.Q.Max, 100)+1)))
 			}
 		case "text":
 			if !done {
-				return try("answer", "", []string{"kot", "kota", "deszcz"}[rand.IntN(3)])
+				return try([]string{"answer", "change"}[rand.IntN(5)/4], "", []string{"kot", "kota", "deszcz"}[rand.IntN(3)])
 			}
 		case "write":
 			if mine {
@@ -207,7 +222,9 @@ func (e *evening) move() bool {
 			}
 			return try("answer", "", []string{"nie to", e.g.cur.Q}[rand.IntN(2)])
 		case "talk":
-			return try("next", "", "")
+			if !v.Players[v.Me].Ready {
+				return try("next", "", "")
+			}
 		case "pick":
 			if mine {
 				return try("answer", "", strconv.Itoa(rand.IntN(2)))
@@ -217,11 +234,11 @@ func (e *evening) move() bool {
 				return try("answer", "", strconv.Itoa(rand.IntN(len(v.Q.Options))))
 			}
 		case "dare":
-			switch v.Q.Options[0] {
-			case "Finał":
-				return try("answer", "", "0")
-			case "Kara":
-				return try("next", "", "")
+			if k := v.Q.Options[0]; k == "Finał" || k == "Kara" {
+				if !v.Players[v.Me].Ready {
+					return try("next", "", "")
+				}
+				continue
 			}
 			if v.Timer == "ready" && rand.IntN(2) == 0 {
 				return try("timer", "", "")

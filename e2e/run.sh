@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
-trap 'kill $pid 2>/dev/null || true; rm -rf "$tmp"' EXIT
+trap 'kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true; rm -rf "$tmp"' EXIT # the server saves on its way out: rm waits for it
 port=${PORT:-18080} # another port lets several runs go side by side
 # a real-length address under the QR code, as on a home server (the projector menu must still fit)
 DATA_DIR="$tmp" PORT=$port PUBLIC_URL=https://duet.twoja-domena.pl ./bin/duet >"$tmp/duet.log" 2>&1 &

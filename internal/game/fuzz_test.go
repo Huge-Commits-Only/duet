@@ -39,7 +39,7 @@ func FuzzAct(f *testing.F) {
 	for _, s := range [][3]string{
 		{"answer", "", "0"}, {"answer", "", "1"}, {"next", "", ""}, {"skip", "", ""}, {"no", "", ""},
 		{"draw", "", "1,2,3,4"}, {"clear", "", ""}, {"undo", "", ""}, {"stake", "", "5"}, {"giveup", "", ""},
-		{"quit", "", ""}, {"again", "", ""}, {"config", "tone", "pikantnie"}, {"bot", "", ""}, {"kick", "", "b"},
+		{"quit", "", ""}, {"again", "", ""}, {"change", "", ""}, {"config", "tone", "pikantnie"}, {"bot", "", ""}, {"kick", "", "b"},
 	} {
 		f.Add(uint8(0), s[0], s[1], s[2], true)
 	}

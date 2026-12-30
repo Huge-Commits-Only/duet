@@ -401,7 +401,7 @@ func TestKickAndBackup(t *testing.T) {
 // wait for all of them. With nobody connected, player "a" acts alone.
 func all(g *Game, act string) error {
 	g.mu.Lock()
-	ids := g.present()
+	ids := g.present(g.playing)
 	g.mu.Unlock()
 	if len(ids) == 0 {
 		ids = []string{"a"}
@@ -558,7 +558,11 @@ func TestCoupleThatLeftHoldsNobodyUp(t *testing.T) {
 		t.Fatal("a couple with one phone still here is waited for")
 	}
 	g.Unsubscribe(subs["d"]) // the second couple went home mid-round
-	if g.phase != "reveal" || g.pairs[0].score != 3 || g.pairs[1].score != 0 {
+	if g.phase != "question" {
+		t.Fatal("two phones that went dark for a moment lost their answers")
+	}
+	at(t, time.Now().Add(voteHold))
+	if g.dropped(); g.phase != "reveal" || g.pairs[0].score != 3 || g.pairs[1].score != 0 {
 		t.Fatalf("the round goes on without them: phase=%s", g.phase)
 	}
 	all(g, "next")

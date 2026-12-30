@@ -114,7 +114,6 @@ async function open(name, path, { hint = false, ctx = {} } = {}) {
   page.errs = [];
   page.on('pageerror', e => page.errs.push('wyjątek: ' + e.message));
   page.on('console', m => m.type() === 'error' && page.errs.push(m.text()));
-  page.on('dialog', d => d.accept());
   await page.goto(base + path);
   w.p[name] = page;
   return page;
@@ -167,7 +166,7 @@ const offline = async (name, on) => {
 function move(s, S, n, pol) {
   if (!s || s.me < 0) return null;
   if (s.phase === 'reveal') return s.players[s.me] && !s.players[s.me].ready ? ['next'] : null;
-  if (s.phase !== 'question' || s.vote || (s.active && s.active !== s.pair)) return null;
+  if (s.phase !== 'question' || s.vote || s.closing || s.players[s.me].ready || (s.active && s.active !== s.pair)) return null;
   const q = s.q, mine = s.me === s.subject, agree = typeof pol.agree === 'function' ? pol.agree(n, s) : pol.agree ?? true;
   const own = pol.answer?.(s, n);
   if (own !== undefined) return own;
@@ -188,8 +187,7 @@ function move(s, S, n, pol) {
     case 'pick': return mine ? ['answer', '', pol.truth ? '0' : '1'] : null;
     case 'choose': return mine ? null : ['answer', '', '0'];
     case 'dare':
-      if (q.options[0] === 'Finał') return ['answer', '', '0'];
-      if (q.options[0] === 'Kara') return ['next'];
+      if (q.options[0] === 'Finał' || q.options[0] === 'Kara') return ['next'];
       return mine ? null : ['answer', '', pol.pass && !s.noPass ? '1' : '0'];
   }
   return null;
@@ -207,6 +205,10 @@ async function auto(names, stop, pol = {}, max = 600) {
   throw new Error('the game got stuck: ' + JSON.stringify(await st(names[0])).slice(0, 400));
 }
 const phase = (name, p) => until(name, s => s.phase === p, p);
+const again = async (names = ALL) => { // everybody wants a rematch
+  for (const n of names) await act(n, 'again');
+  await phase(names[0], 'question');
+};
 // Configures and starts a game from the phone `by`, then waits for the first question.
 async function game(mode, { tone = 'lekko', length = 'krotka', by = 'a' } = {}) {
   for (const [k, v] of [['mode', mode], ['tone', tone], ['length', length]]) if ((await st(by)).cfg[k] !== v) await act(by, 'config', k, v);
@@ -271,7 +273,7 @@ const measure = ({ phone, vw, vh, factor }) => {
   const scrolls = document.documentElement.scrollHeight > vh + 1;
   const stuck = el => scrolls && posUp(el, 'sticky');
   // an open dialog covers the rest on purpose: only what is in it counts
-  const modal = [...document.querySelectorAll('[aria-modal="true"]')].filter(shown).pop();
+  const modal = [...document.querySelectorAll('[aria-modal="true"], #over:not(:empty)')].filter(shown).pop(); // #over: the 3-2-1 over the dimmed question
   const scope = modal || document.body;
   const all = [...scope.querySelectorAll('*')].filter(shown);
   const texts = all.filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !['SCRIPT', 'STYLE', 'OPTION'].includes(el.tagName));
@@ -378,8 +380,8 @@ const measure = ({ phone, vw, vh, factor }) => {
 const violations = [], unreached = [];
 let shots = 0, pictures = 0;
 const SIZE = /^(\d+)x(\d+)$/;
-// waits for the entrance animations (endless ones, like the waiting dots, never end)
-const settle = page => page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 4000, polling: 100 }).catch(() => {});
+// waits for the entrance animations (endless ones, like the waiting dots, never end) and for the moment a new screen ignores taps
+const settle = page => page.waitForFunction(() => !document.querySelector('.guard') && document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 4000, polling: 100 }).catch(() => {});
 async function frame(page) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); }
 // A second page that shows the same as `name` (the same phone id, or another projector) in another context.
 async function mirror(name, ctx, route) {
@@ -638,8 +640,7 @@ flow('pary', () => world(),
     await w.p.screen.getByText('Remis na szczycie').waitFor({ timeout: 5000 }).catch(() => {});
   }, [['screen', SCREENS], ['a', PHONE], ['h', ONE]]),
   step('koniec', 'ranking-same-zera', async () => {
-    await act('a', 'again');
-    await phase('a', 'question');
+    await again(EIGHT);
     await auto(EIGHT, S => S.a.phase === 'end', { agree: false });
   }, [['screen', SCREEN]]),
   step('rysowanie', 'kolejka-par', async () => {
@@ -674,13 +675,13 @@ const roundSteps = mode => [
     await act(n, ...move(S[n], S, n, {}));
     w.answered = n;
   }, async () => [[w.answered, PHONE], [other(w.answered), ONE], ['screen', SCREEN]]),
-  step(mode, 'odliczanie', async () => {
-    await auto(ALL, S => S.a.phase !== 'question' || S.a.round > 1);
-    if ((await st('a')).phase !== 'reveal') return 'tryb bez odsłaniania wyniku';
+  step(mode, 'odliczanie', async () => { // everybody answered: 3 s to change your mind
+    await auto(ALL, S => S.a.closing || S.a.phase !== 'question' || S.a.round > 1);
+    if (!(await st('a')).closing) return 'tryb bez odliczania';
   }, [['a', ONE, { now: true }], ['screen', WIDE, { now: true }]]),
   step(mode, 'wynik-trafiony', async () => {
-    if ((await st('a')).phase !== 'reveal') return 'tryb bez odsłaniania wyniku';
-    await w.p.screen.locator('.count').waitFor({ state: 'detached' });
+    await auto(ALL, S => S.a.phase === 'reveal');
+    await phase('screen', 'reveal');
   }, [['screen', SCREENS], ['a', PHONE]]),
   step(mode, 'ostatnia-runda', async () => {
     await auto(ALL, S => S.a.phase === 'question' && S.a.round === S.a.rounds || S.a.phase === 'end');
@@ -690,10 +691,10 @@ const roundSteps = mode => [
     if ((await st('a')).phase === 'end') return 'gra już się skończyła';
     await auto(ALL, S => S.a.phase !== 'question', { agree: false });
     if ((await st('a')).phase !== 'reveal') return 'tryb bez odsłaniania wyniku';
-    await w.p.screen.locator('.count').waitFor({ state: 'detached' });
+    await phase('screen', 'reveal');
   }, [['screen', SCREEN], ['b', ONE]]),
   step(mode, 'koniec', () => auto(ALL, S => S.a.phase === 'end'), [['screen', SCREENS], ['a', PHONE], ['b', ONE]]),
-].filter(s => (SEPARATE.includes(mode) || s.kase !== 'odpowiedz-oddana') && (!NO_REVEAL.includes(mode) || !/odliczanie|wynik/.test(s.kase)));
+].filter(s => (SEPARATE.includes(mode) || s.kase !== 'odpowiedz-oddana') && (!NO_REVEAL.includes(mode) || !/wynik/.test(s.kase)) && (!['rozmowy', 'rysowanie'].includes(mode) || s.kase !== 'odliczanie'));
 // a finished game shows up in the statistics and the profile
 // what the projector shows from the menu (statistics, profile, list, letters): toggled as the phone's button does
 // (a projector that fails to draw it is shot as it is: the exception is reported with the step)
@@ -762,7 +763,7 @@ flow('tryby', () => world({ edge: true }),
     await act('a', 'answer', '', long);
     await act('b', 'answer', '', long.toUpperCase());
     await phase('a', 'reveal');
-    await w.p.screen.locator('.count').waitFor({ state: 'detached' });
+    await phase('screen', 'reveal');
   }, [['screen', SCREENS], ['b', ONE]], { refused: true }),
   step('blef', 'pisanie', async () => {
     await toMenu('a');
@@ -782,7 +783,7 @@ flow('tryby', () => world({ edge: true }),
   step('blef', 'wynik', async () => {
     await act(other(w.writer), 'answer', '', '2');
     await phase('a', 'reveal');
-    await w.p.screen.locator('.count').waitFor({ state: 'detached' });
+    await phase('screen', 'reveal');
   }, [['screen', SCREEN]]),
   step('rysowanie', 'pusty-rysunek', async () => {
     await toMenu();
@@ -790,6 +791,11 @@ flow('tryby', () => world({ edge: true }),
     w.drawer = await lead();
   }, async () => [[w.drawer, PHONES], [other(w.drawer), [...PHONE, 'kb'], { focus: '#word' }], ['screen', SCREENS]]),
   step('rysowanie', 'gesty-rysunek', async () => {
+    if ((await st('a')).phase !== 'question') { // the clock ran out while the shots before were taken
+      await toMenu();
+      await game('rysowanie');
+      w.drawer = await lead();
+    }
     const p = w.p[w.drawer], box = await p.locator('canvas.pad').boundingBox();
     for (let i = 0; i < 12; i++) { // strokes on the phone's own pad...
       await p.mouse.move(box.x + box.width * Math.random(), box.y + box.height * Math.random());
@@ -820,8 +826,8 @@ flow('tryby', () => world({ edge: true }),
     await game('wyzwania', { tone: 'ostro', length: 'srednia' });
     w.doer = await lead();
   }, async () => [[w.doer, [...PHONES, 'dpr3']], [other(w.doer), PHONE], ['screen', SCREENS]]),
+  step('wyzwania', 'wybrane', async () => { await act(w.doer, 'answer', '', '0'); }, async () => [[w.doer, ONE, { now: true }], ['screen', WIDE, { now: true }]]),
   step('wyzwania', 'prawda', async () => {
-    await act(w.doer, 'answer', '', '0');
     await until(w.doer, s => s.q.kind === 'dare', 'the truth');
   }, async () => [[w.doer, PHONE], [other(w.doer), PHONE], ['screen', SCREENS]]),
   ...dareSteps(),
@@ -857,16 +863,15 @@ function dareSteps() {
         return;
       }
       if (want === 'koniec') return;
-      await act('a', 'again');
-      await phase('a', 'question');
+      await again();
     }
     return 'nie wypadło w trzech grach';
   };
   const shots = (doer = PHONE, partner = ONE, screen = SCREEN) => async () => [[w.doer, doer], [other(w.doer), partner], ['screen', screen]];
   return [
     step('wyzwania', 'sekretne', reach('sekretne'), shots(PHONE, PHONE, SCREENS)),
+    step('wyzwania', 'ocena', async () => { await act(other(w.doer), 'answer', '', '0'); }, async () => [[other(w.doer), ONE, { now: true }], [w.doer, ONE, { now: true }], ['screen', WIDE, { now: true }]]),
     step('wyzwania', 'sekretne-ocenione', async () => {
-      await act(other(w.doer), 'answer', '', '0');
       await w.p.screen.getByText('Sekretne wyzwanie:').waitFor();
     }, [['screen', SCREEN]]),
     step('wyzwania', 'stoper-gotowy', reach('stoper-gotowy'), shots()),
@@ -874,7 +879,7 @@ function dareSteps() {
       await act(w.doer, 'timer');
       w.timerAt = Date.now();
       await until(w.doer, s => s.timer === 'on', 'clock on');
-    }, shots(PHONE, ONE, SCREENS)),
+    }, async () => [['screen', SCREEN], [w.doer, ONE], [other(w.doer), ONE]]), // the 10 s must last for all of them
     step('wyzwania', 'stoper-ostatnie-3-s', async () => {
       // the 10 s clock started at timerAt; the shots of the step before took some of it
       const left = w.timerAt + 7500 - Date.now();
@@ -897,7 +902,7 @@ function dareSteps() {
     }, [['screen', SCREENS], ['a', ONE]]),
     step('rocznica', 'wynik-z-przeszloscia', async () => {
       await auto(ALL, S => S.a.phase === 'reveal');
-      await w.p.screen.locator('.count').waitFor({ state: 'detached' });
+      await phase('screen', 'reveal');
     }, [['screen', SCREEN]]),
     step('rocznica', 'koniec', () => auto(ALL, S => S.a.phase === 'end'), [['screen', SCREENS], ['a', ONE]]),
   ];
@@ -942,12 +947,14 @@ flow('dane', () => world({ backup: 'typowa', pack: true }),
     writeFileSync(`${DUET_TMP}/za-dluga.json`, JSON.stringify(bad));
     await w.p.a.locator('details').evaluate(d => { d.open = true; });
     await w.p.a.locator('details input[type=file]').setInputFiles(`${DUET_TMP}/za-dluga.json`);
+    await w.p.a.getByRole('button', { name: 'Wczytaj', exact: true }).click();
     await w.p.a.locator('#err:not(:empty)').waitFor();
     console.log('  ✔ serwer odrzucił kopię z pozycją listy z 201 znaków');
   }, [['a', ONE]], { refused: true }),
   step('kopia', 'wczytana-ogromna', async () => {
     writeFileSync(`${DUET_TMP}/ogromna.json`, JSON.stringify(huge()));
     await w.p.a.locator('details input[type=file]').setInputFiles(`${DUET_TMP}/ogromna.json`);
+    await w.p.a.getByRole('button', { name: 'Wczytaj', exact: true }).click();
     await w.p.a.getByText('Kopia wczytana.').waitFor();
   }, [['a', PHONE]]),
   step('kapsula', 'wiele-listow', async () => {
@@ -993,8 +1000,11 @@ flow('otoczenie', () => world(),
     await w.p.a.getByRole('button', { name: 'Więcej akcji' }).click();
     await w.p.a.locator('.sheet').waitFor();
   }, [['a', [...PHONE, '280x653']]]),
-  step('glosowanie', 'pominac', async () => {
+  step('pytanie', 'potwierdzenie', async () => {
     await w.p.a.getByRole('button', { name: 'Pomiń rundę' }).click();
+  }, [['a', [...PHONE, '280x653']]]),
+  step('glosowanie', 'pominac', async () => {
+    await w.p.a.getByRole('button', { name: 'Pomiń', exact: true }).click();
     await until('b', s => s.vote, 'the vote');
   }, [['b', [...PHONE, 'zoom200']], ['a', ONE], ['screen', SCREEN]]),
   step('glosowanie', 'zakonczyc', async () => {
@@ -1011,7 +1021,7 @@ flow('otoczenie', () => world(),
     await until('a', s => s.players.every(p => p.online), 'b back');
     if ((await st('a')).vote) await act('a', 'no');
     await auto(ALL, S => S.a.phase === 'reveal');
-    await w.p.screen.locator('.count').waitFor({ state: 'detached' });
+    await phase('screen', 'reveal');
   }, [['screen', WIDE, { env: ENV }], ['a', EXTRA, { env: ENV }]], { net: true }),
   step('wynik', 'bez-polaczenia', () => offline('a', true), [['a', ONE], ['screen', WIDE]], { net: true }),
   step('wynik', 'polaczenie-wraca', () => offline('a', false), [['a', ONE]], { net: true }),
@@ -1046,6 +1056,7 @@ flow('otoczenie', () => world(),
     await w.p.b.context().unroute('**/api/**');
     await auto(ALL, S => S.a.phase === 'end');
   }, [['screen', WIDE, { env: ENV }], ['a', ['390x844'], { env: ENV }]]),
+  step('koniec', 'czeka-na-rewanz', () => act('a', 'again'), [['a', ONE], ['screen', SCREEN]]),
   step('koniec', 'bez-polaczenia', () => offline('a', true), [['a', ONE]], { net: true }),
   step('koniec', 'polaczenie-wraca', () => offline('a', false), [['a', ONE]], { net: true }),
   step('lobby', 'otoczenie', () => toMenu(), [['screen', WIDE, { env: ENV }], ['a', [], { env: ENV }]]),

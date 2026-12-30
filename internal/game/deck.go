@@ -309,6 +309,7 @@ func (g *Game) next() {
 	}
 	g.stmts, g.subj, g.pending = nil, -1, nil
 	g.kara, g.choices, g.chosen, g.noPass, g.told, g.deadline = "", nil, false, false, "", time.Time{}
+	g.closing = time.Time{}
 	g.strokes, g.colors, g.ink, g.guesses = nil, nil, 0, nil
 	clear(g.sent)
 	// Whose round it is. When couples take turns they go round the table, and the spotlight

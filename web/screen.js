@@ -1,5 +1,5 @@
-function slot(p, i, sub) {
-  return h('div', { className: 'slot ' + (p ? (p.online ? 'on' : 'off') : 'empty'), style: p ? '--c:' + p.color : '' },
+function slot(p, i, sub, done) {
+  return h('div', { className: 'slot ' + (p ? (p.online ? 'on' : 'off') : 'empty') + (done ? ' done' : ''), style: p ? '--c:' + p.color : '' },
     h('i', { className: 'ini', ariaHidden: true }, p ? [...p.name][0].toUpperCase() : i + 1),
     h('b', {}, p ? p.name : 'Gracz ' + (i + 1)),
     h('small', {}, !p ? 'czeka na telefon' : p.bot ? '🤖 bot' : !p.online ? '📵 brak połączenia' : sub ?? 'w grze'));
@@ -12,15 +12,14 @@ function choice(s, i) {
   const who = s.answers ? s.players.filter((p, seat) => s.answers[seat] === i && !(blef && seat === s.subject)) : [];
   // the shape and color the phones show on the same answer
   return h('div', { className: 'choice' + (lie ? ' lie' : who.length === 2 ? ' both' : '') + (who.length || lie ? ' picked' : ''), style: '--k:' + optColor(s, i) },
-    h('i', { className: 'shape', ariaHidden: true }, SHAPES[i]),
+    h('i', { className: 'shape', ariaHidden: true }, optShape(s, i)),
     s.q.options[i],
     h('div', { className: 'who' }, lie && h('span', { className: 'lie-tag' }, 'KŁAMSTWO'),
       who.map(p => h('span', { style: '--c:' + p.color }, short(p.name)))));
 }
 
 // The server sends only what the drawing gained: strokes from stroke `from` on, the first `at` numbers of it
-// already here. A fresh stream, or one that missed an update, gets it all (from 0). Applied to every state as
-// it comes, even one the countdown never shows.
+// already here. A fresh stream, or one that missed an update, gets it all (from 0).
 let sketch = [], inks = [];
 function whole(s) {
   const k = s.from || 0, [tail, ...more] = s.strokes || [];
@@ -88,7 +87,7 @@ function statsPanel(st) {
 function profilePanel(pr) {
   const t = pr.topics, best = t[0], worst = t[t.length - 1];
   const bars = t.length > 0
-    ? h('div', { className: 'bars' }, t.map(l => [h('span', {}, l.name), h('i', { style: `--v:${l.value}%` }), h('b', {}, l.value + '%'),
+    ? h('div', { className: 'bars' }, t.map(l => [h('span', {}, l.name.replace(' ', '\u00a0')), h('i', { style: `--v:${l.value}%` }), h('b', {}, l.value + '%'),
         h('small', { className: (l.note || '').startsWith('▲') ? 'up' : 'down' }, l.note || '')]))
     : h('p', { className: 'dim' }, `Temat pojawi się po 3 pytaniach z niego. Na razie: ${pr.rounds} ${plural(pr.rounds, 'pytanie', 'pytania', 'pytań')}.`);
   return [
@@ -122,6 +121,7 @@ function monthPanel(m) {
   ];
 }
 
+const DARES = { Prawda: '💬', Wyzwanie: '🔥', Kara: '⚖️', Finał: '🏁' };
 // The question itself: who it is about, the text, and the answer cards or the 0-100 scale.
 function question(s) {
   const about = subj(s), k = s.q.kind;
@@ -130,16 +130,16 @@ function question(s) {
         h('div', { className: 'track' }, s.answers && s.players.map((p, i) =>
           h('span', { className: 'mark ' + (i ? 'down' : 'up'), style: `--c:${p.color};--p:${100 * s.answers[i] / (s.q.max || 100)}` }, `${p.name} ${s.answers[i]}`))),
         h('div', { className: 'ends' }, ends(s.q).map(t => h('span', {}, t))))
-    : k === 'choice'
+    : k === 'choice' || k === 'pick'
     ? h('div', { className: 'choices' + (s.answers ? ' revealed' : '') }, (s.q.options || []).map((_, i) =>
         [i > 0 && s.mode === 'wolisz' && h('span', { className: 'or' }, 'czy'), choice(s, i)]))
     : k === 'draw' ? drawing(s)
     : s.texts && h('div', { className: 'who words' }, s.players.map((p, i) => h('span', { style: '--c:' + p.color }, h('small', {}, p.name), s.texts[i])));
   return [
-    (s.cfg.mode === 'mix' || s.cfg.mode === 'rocznica') && h('p', { className: 'tag' }, modeName(s)),
+    h('div', { className: 'about-it' }, (s.cfg.mode === 'mix' || s.cfg.mode === 'rocznica') && h('p', { className: 'tag' }, modeName(s)),
     about && !ranked(s) && (k === 'pick' || k === 'dare' || k === 'choose' || k === 'write' || k === 'draw' || s.mode === 'blef'
-      ? s.phase === 'question' && spot(k === 'pick' ? 'Wybiera' : k === 'dare' ? s.q.options[0] + ' dla' : k === 'choose' ? 'Kara dla' : s.mode === 'blef' ? 'Blefuje' : 'Rysuje', about)
-      : h('p', { className: 'about', style: '--c:' + about.color }, 'Pytanie o ', h('b', {}, accusative(about.name)))),
+      ? s.phase === 'question' && spot(k === 'pick' ? 'Wybiera' : k === 'dare' ? `${DARES[s.q.options[0]]} ${s.q.options[0]} dla` : k === 'choose' ? '⚖️ Kara dla' : s.mode === 'blef' ? '🃏 Blefuje' : '🎨 Rysuje', about)
+      : h('p', { className: 'about', style: '--c:' + about.color }, 'Pytanie o ', h('b', {}, accusative(about.name))))),
     k === 'write' && h('p', { className: 'dim' }, 'Dwie prawdy i jedno kłamstwo na temat:'),
     k === 'text' && !s.texts && h('p', { className: 'dim' }, 'Wpiszcie pierwsze skojarzenie ze słowem'),
     k === 'yesno' && h('p', { className: 'dim' }, 'Chcielibyście? Ekran pokaże tylko wspólne TAK'),
@@ -171,7 +171,7 @@ if (audio) audio.onstatechange = soundButton;
 soundButton();
 
 // a secret dare, once judged: what it was
-const told = s => s.told && h('p', { className: 'again' }, `🤫 Sekretne wyzwanie: ${s.told}`);
+const told = s => s.told && h('p', { className: 'rule' }, `🤫 To było sekretne wyzwanie: ${s.told}`);
 
 // What changed since the previous state decides which sound to play.
 let prev = null;
@@ -180,7 +180,7 @@ function sounds(s) {
   const online = x => x.players.filter(p => p.online).length, done = x => (x.answered || []).filter(Boolean).length;
   const newRound = s.round !== prev.round || s.phase !== prev.phase;
   if (s.phase === 'end' && prev.phase !== 'end') play('end');
-  else if (s.phase === 'reveal' && prev.phase !== 'reveal') play((ranked(s) ? s.pairs.some(p => p.hit) : verdict(s).hit) ? 'hit' : 'miss', .5); // after the answers pop in
+  else if (s.phase === 'reveal' && prev.phase !== 'reveal') play((ranked(s) ? s.pairs.some(p => p.hit) : verdict(s).hit) ? 'hit' : 'miss', s.q.kind === 'scale' && !ranked(s) ? 1.2 : .5); // with the verdict (style.css)
   else if (s.phase === 'question' && newRound) {
     // modes without a reveal: the result of the previous card is known only now
     const scored = (s.found || []).length > (prev.found || []).length || s.points[0] + s.points[1] > prev.points[0] + prev.points[1];
@@ -191,21 +191,63 @@ function sounds(s) {
   else if (online(s) > online(prev)) play('join');
 }
 setInterval(() => { // last seconds of a timed round
-  const left = endAt - Date.now();
+  const left = msLeft('timer');
   if (prev && prev.phase === 'question' && (prev.mode === 'rysowanie' || prev.timer === 'on') && left > 0 && left < 5500) play('clock');
 }, 1000);
 
+// The bottom line: what to do now, or who everybody still waits for.
+function foot(s) {
+  if (s.phase === 'lobby') return [];
+  const gone = s.pairs.flatMap(p => p.players).filter(p => !p.online).map(p => p.name).join(', ');
+  const lost = gone && h('p', { className: 'phones lost' }, `📵 Brak połączenia: ${gone}`);
+  if (s.vote) return [h('p', { className: 'rule' }, `${s.vote.by} chce ${s.vote.kind === 'skip' ? 'pominąć rundę' : 'zakończyć grę'}${s.vote.waiting.length ? ` · czekamy na: ${s.vote.waiting.join(', ')}` : ''}`), lost];
+  const k = s.q?.kind, what = k === 'dare' && s.q.options[0], who = guesser(s), line = text => h('p', { className: 'phones' }, text);
+  const ready = p => p.bot || p.ready;
+  // a card for everyone at once: each couple; otherwise the two who play
+  const people = (yes, no, done = ready) => s.multi && !(s.active && s.phase === 'question')
+    ? h('div', { className: 'list' }, s.pairs.map(p => { const ok = done === ready ? p.players.every(ready) : p.done; return h('span', { className: ok ? '' : 'wait' }, (ok ? '✓ ' : '⏳ ') + pairName(p)); }))
+    : h('div', { className: 'slots mini' }, s.players.map((p, i) => slot(p, i, done(p, i) ? '✓ ' + yes : no, done(p, i))));
+  // cards without an answer: what to do, and once somebody is done, who is still missing
+  const both = (yes, no, text) => s.pairs.some(p => p.players.some(x => x.ready)) ? people(yes, no) : text && line(text);
+  const now = s.phase === 'end' ? both('jeszcze raz', 'ogląda wynik')
+    : s.phase === 'reveal' ? people('dalej', 'ogląda wynik')
+    : k === 'talk' ? both('dalej', 'jeszcze rozmawia', '💬 Porozmawiajcie, a potem oboje stuknijcie „Dalej”')
+    : what === 'Finał' ? both('gotowe', 'jeszcze chwila', '📱 Gdy skończycie, oboje dotknijcie „Zrobione”')
+    : what === 'Kara' ? both('dalej', 'jeszcze chwila', '📱 Kary się nie ocenia. Po wszystkim oboje stuknijcie „Dalej”')
+    : k === 'write' ? line(`✍️ ${subj(s).name} pisze na telefonie…`)
+    : k === 'draw' ? line(s.guesses ? `${who.name}: ${s.guesses.join(' · ')}` : `📱 ${who.name} zgaduje na telefonie`)
+    : k === 'pick' || k === 'choose' ? line(`📱 ${(k === 'pick' ? subj(s) : who).name} wybiera na telefonie`)
+    : what ? line((s.noPass ? '🔒 Bez pasa · ' : '') + (s.timer === 'ready' ? '📱 Dotknijcie Start na telefonie' : `${s.timer === 'done' ? '⏰ Czas minął ·' : '📱'} ${who.name} ocenia na telefonie`))
+    : people('gotowe', 'myśli…', (p, i) => s.answered[i]);
+  return [now, now && !now.matches('.slots') && lost]; // the two who play have it on their cards
+}
+
+// The answers glide from the question to their places in the result, instead of jumping there.
+const parts = () => [...$('app').querySelectorAll('.tag, .about, .choice, .track, h2:not(.verdict)')];
+function glide(was) {
+  const zoom = +$('app').style.zoom, now = parts();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || was.length !== now.length) return;
+  now.forEach((el, i) => {
+    const a = was[i], b = el.getBoundingClientRect();
+    el.animate([{ transform: `translate(${(a.x + a.width / 2 - b.x - b.width / 2) / zoom}px, ${(a.y + a.height / 2 - b.y - b.height / 2) / zoom}px) scale(${a.width / b.width})` }, {}],
+      { duration: 500, easing: 'cubic-bezier(.2, .9, .3, 1)' });
+  });
+}
+
 // What a state looks like without the drawing and the clock: when only that differs from the last one rendered, the screen stays as it is.
 const shape = s => { const { strokes, colors, from, at, left, ...rest } = s; return JSON.stringify(rest); };
-let shown = '';
+let shown = '', points = '', won = ''; // the score on show; the step that opened with a match on the card before it
 function render(s) {
   shown = shape(s);
+  timeLeft(s);
   sounds(s);
   // a burst of confetti for a match and for the end of a game
   if (prev && s.phase !== prev.phase && (s.phase === 'end' || s.phase === 'reveal' && !ranked(s) && verdict(s).hit)) confetti();
+  if (prev && !s.multi && (s.found || []).length > (prev.found || []).length && s.phase === 'question') { won = s.step; confetti(); }
   // entrance animations only when a new screen appears, not on every small update
-  const fresh = !prev || s.phase !== prev.phase || s.round !== prev.round || !!s.list !== !!prev.list || !!s.stats !== !!prev.stats || !!s.profile !== !!prev.profile || !!s.month !== !!prev.month || !!s.letters !== !!prev.letters;
-  $('app').classList.toggle('fresh', fresh);
+  const fresh = !prev || stage(s) !== stage(prev) || !!s.list !== !!prev.list || !!s.stats !== !!prev.stats || !!s.profile !== !!prev.profile || !!s.month !== !!prev.month || !!s.letters !== !!prev.letters;
+  const was = fresh && prev && prev.phase === 'question' && s.phase === 'reveal' ? parts().map(el => el.getBoundingClientRect()) : [];
+  $('app').classList.remove('fresh');
   $('unsaved').hidden = !s.unsaved;
   prev = s;
   // ready: at least one couple, and nobody still waiting for a partner or offline
@@ -218,13 +260,15 @@ function render(s) {
   joinCode(s.key);
   $('url').textContent = link && link.endsWith('k=' + s.key) ? link : `${location.host}/play?k=${s.key}`; // for a phone that cannot scan the code
   const m = s.mode;
-  // the round on the left, the score on the right, out of the way of the question
+  // the round on the left (its background fills up as the game goes), the score on the right, out of the way of the question
   const round = () => {
-    const info = s.active ? `teraz: ${pairName(activePair(s))}` : m === 'rozmowy' || s.multi ? '' : m === 'tak' ? `wspólne TAK: ${(s.found || []).length}`
+    const info = s.active ? `teraz: ${activePair(s).players.map(p => short(p.name)).join(' i ')}` : m === 'rozmowy' || s.multi ? '' : m === 'tak' ? `wspólne TAK: ${(s.found || []).length}`
       : s.scored ? `${short(s.players[0].name)} ${s.points[0]} : ${s.points[1]} ${short(s.players[1].name)}` : s.round - (s.phase === 'question') > 0 ? `zgodność ${s.matches}/${s.round - (s.phase === 'question')}` : '';
-    return h('div', { className: 'topbar' }, h('span', { className: 'pill' }, roundText(s)), info && h('span', { className: 'pill' }, info));
+    const news = info !== points && (points || s.phase === 'reveal');
+    points = info;
+    return h('div', { className: 'topbar' }, h('span', { className: 'pill round', style: `--p:${100 * s.round / s.rounds}%` }, roundText(s)), info && h('span', { className: 'pill' + (news ? ' news' : '') }, info));
   };
-  $('top').replaceChildren(...(s.phase === 'question' || s.phase === 'reveal' ? [round()] : []));
+  morph($('top'), s.phase === 'question' || s.phase === 'reveal' ? [round()] : []);
   let kids;
   if (s.phase === 'lobby') {
     kids = [
@@ -260,25 +304,9 @@ function render(s) {
     kids = [
       againLine(s),
       told(s),
+      won === s.step && h('p', { className: 'again hit' }, `💞 Wspólne TAK: ${s.found[s.found.length - 1]}`),
       question(s),
-      m === 'rozmowy'
-        ? h('p', { className: 'phones' }, '💬 Porozmawiajcie')
-        : s.q.kind === 'write'
-        ? h('p', { className: 'phones' }, `✍️ ${subj(s).name} pisze na telefonie…`)
-        : m === 'rysowanie'
-        ? [clock(s), h('p', { className: 'dim' }, s.guesses ? `${guesser(s).name}: ${s.guesses.join(' · ')}` : `${guesser(s).name} zgaduje na telefonie`)]
-        : m === 'wyzwania'
-        ? [s.noPass && h('p', { className: 'phones' }, '🔒 Bez pasa'),
-           s.timer === 'on' && clock(s),
-           s.q.kind === 'choose' ? h('p', { className: 'phones' }, `📱 ${guesser(s).name} wybiera na telefonie`)
-           : s.q.kind === 'dare' && h('p', { className: 'phones' }, s.q.options[0] === 'Finał' ? '📱 Gdy skończycie, dotknijcie „Zrobione”'
-             : s.q.options[0] === 'Kara' ? '📱 Kary się nie ocenia. Naciśnijcie Dalej na telefonie'
-             : s.timer === 'ready' ? '📱 Dotknijcie Start na telefonie'
-             : (s.timer === 'done' ? '⏰ Czas minął · ' : '📱 ') + `${guesser(s).name} ocenia na telefonie`)]
-        // who already answered, small at the bottom: the phones are the pad, nobody needs to be told
-        : ranked(s)
-          ? h('div', { className: 'list' }, s.pairs.map(p => h('span', { className: p.done ? '' : 'wait' }, (p.done ? '✓ ' : '… ') + pairName(p))))
-          : h('div', { className: 'slots mini' }, s.players.map((p, i) => slot(p, i, s.answered[i] ? '✓ gotowe' : 'myśli…'))),
+      (m === 'rysowanie' || s.timer === 'on') && clock(s),
     ];
   } else if (s.phase === 'reveal' && ranked(s)) {
     kids = [
@@ -297,11 +325,16 @@ function render(s) {
   } else {
     kids = [summary(s), told(s)];
   }
-  const v = s.phase !== 'lobby' && s.vote;
-  if (v) kids.unshift(h('p', { className: 'rule' }, `${v.by} chce ${v.kind === 'skip' ? 'pominąć rundę' : 'zakończyć grę'} · czekamy na: ${v.waiting.join(', ')}`));
   // a new screen is built anew, with its entrance; on the same one only what changed is updated
   if (fresh) $('app').replaceChildren(...kids.flat(3).filter(Boolean)); else morph($('app'), kids);
+  morph($('foot'), foot(s));
+  // everyone answered: 3-2-1 over the question, and in a dare what was decided
+  const k = s.q?.kind, said = s.picked == null ? '' : k === 'pick' ? optShape(s, s.picked) + ' ' + s.q.options[s.picked] : k === 'choose' ? '⚖️ Wybrane' : ['✓ Zaliczone!', '✕ Nie zaliczone'][s.picked];
+  document.querySelector('main').classList.toggle('closing', !!s.closing);
+  morph($('over'), s.closing ? [countdown('closing'), said && h('b', { className: k === 'dare' && s.picked ? 'miss' : 'hit' }, said)] : []);
   fit();
+  glide(was);
+  $('app').classList.toggle('fresh', fresh); // only now: fit() must not measure an answer that has yet to slide in
 }
 
 // Whatever the projector's resolution, the screen never scrolls and nothing is cut off:
@@ -365,23 +398,10 @@ function joinCode(key) {
   if (!first) $('qr').src = '/qr.png?k=' + key; // a new address, so the browser fetches the new image
   fetch('/link').then(r => r.ok && r.text()).then(t => { if (t) $('url').textContent = link = t; }).catch(() => {});
 }
-// A short 3-2-1 before a result, so everyone knows to look up from the phones.
-// States arriving meanwhile are kept, and the newest one is shown when it ends.
-let counting = null;
 function show(s) {
   whole(s);
-  if (counting) { counting = s; return; }
   // new strokes only: paint them on the canvas already there, no rebuild and no fit() (a stroke comes every 120 ms)
   if (prev && s.q?.kind === 'draw' && s.strokes.length >= done.length && shape(s) === shown) { timeLeft(s); prev = s; return drawing(s); }
-  if (s.phase !== 'reveal' || !prev || prev.phase !== 'question' || prev.round !== s.round || s.mode === 'rysowanie') return render(s);
-  counting = s;
-  let n = 3;
-  const tick = () => {
-    if (!n) { const latest = counting; counting = null; return render(latest); }
-    $('app').replaceChildren(h('div', { className: 'count' }, String(n--)));
-    play('tick');
-    setTimeout(tick, 700);
-  };
-  tick();
+  render(s);
 }
 live('/events', show);

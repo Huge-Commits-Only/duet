@@ -418,7 +418,7 @@ func TestFinal(t *testing.T) {
 		}
 	}
 
-	// the finale looks like a dare, with nothing to pick, and either one ends the game with "Zrobione"
+	// the finale looks like a dare, with nothing to pick, and "Zrobione" of both ends the game
 	g := game("ostro", "a", "b")
 	for g.cur.Kind != "final" {
 		g.next()
@@ -426,7 +426,10 @@ func TestFinal(t *testing.T) {
 	if v := g.viewQ(g.pair, 0); g.pending != nil || v.Kind != "dare" || !slices.Equal(v.Options, []string{"Finał"}) {
 		t.Fatalf("the finale is shown as %+v", v)
 	}
-	if err := g.Act([]string{"a", "b"}[g.subj], "answer", "", "0"); err != nil || g.phase != "end" {
-		t.Fatalf("Zrobione ends the game: %v, %s", err, g.phase)
+	if err := g.Act("a", "next", "", ""); err != nil || g.phase != "question" {
+		t.Fatalf("one tap must not end the evening: %v, %s", err, g.phase)
+	}
+	if err := g.Act("b", "next", "", ""); err != nil || g.phase != "end" {
+		t.Fatalf("Zrobione of both ends the game: %v, %s", err, g.phase)
 	}
 }
