@@ -569,6 +569,23 @@ func TestStakeAfterStart(t *testing.T) {
 	}
 }
 
+// An idea for a stake speaks to the one who loses: a woman asking a man reads "kiedy wiedziałeś".
+func TestStakeIdeasSpeakToTheLoser(t *testing.T) {
+	g := started(t, "znasz")
+	g.cfg["tone"], g.subj = "romantycznie", -1
+	g.players[0].Form, g.players[1].Form = "f", "m"
+	for range 2000 { // three of some fifty at a time
+		for _, idea := range g.stakeIdeas(0) {
+			if strings.Contains(idea, "wiedziałaś") {
+				t.Fatalf("the form of the winner in %q", idea)
+			} else if strings.Contains(idea, "wiedziałeś") {
+				return
+			}
+		}
+	}
+	t.Fatal("no idea with a gender form came up")
+}
+
 // A phone opens its stream a moment after joining: until then its seat waits as for a phone that
 // went away, and a phone that lost its seat is not waited for any more.
 func TestJoinedSeatWaits(t *testing.T) {

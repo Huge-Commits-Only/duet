@@ -67,18 +67,23 @@ var (
 	reMarkOK = regexp.MustCompile(`^(\p{L}*(ł|sam)\(a\)(by\p{L}*)?|\p{L}*(łeś/aś|łem/am|y/a|ym/ą)|mógłbyś/mogłabyś|powinieneś/powinnaś|nastolatek/ka|powinienem/powinnam)$`)
 	// a question that does not fit "wcale … bardzo" under the scale
 	reScaleEnds = regexp.MustCompile(`^(Jak często|Jak szybko|Jak długo|Jak wcześnie|Jak późno|Ile|Czy|Kiedy)\b`)
+	reTime      = regexp.MustCompile(`(?i)sekund|minut`)
 	reWord      = regexp.MustCompile(`\p{L}+`)
 	unmark      = strings.NewReplacer("/aś", "", "(a)", "", "y/a", "y", "ym/ą", "ym", "/mogłabyś", "", "/powinnaś", "", "/powinnam", "", "/ka", "")
 	// "partner" is turned into "partnerka" for a woman; a pronoun about him would stay masculine
 	partnerPronoun = map[string]bool{"go": true, "mu": true, "niego": true, "niemu": true, "nim": true, "jego": true, "jemu": true, "on": true}
-	// the partner as the subject: a past form ("żeby partner słuchał") or "który" stays masculine for a partnerka
-	rePartnerMasculine = regexp.MustCompile(`[Pp]artner(?: [^,.?!;:]*?(\p{L}+ł)(?:$|[^\p{L}(])|, któr| sam\b)`)
+	// what stays masculine for a partnerka: a past form ("żeby partner słuchał"), "który", an adjective before the word
+	// ("związanemu partnerowi", "twój partner"; "nagiego" is turned) or after it ("partner masujący", "partnera całego"),
+	// and "powinien", "jest smutny", "być głośny" anywhere in a text about them
+	rePartnerMasculine = regexp.MustCompile(`(?i)partner(?: [^,.?!;:]*?(\p{L}+ł)(?:$|[^\p{L}(])|, któr| sam(?:$|[^\p{L}])| \p{L}+[ao]ny\b|\p{L}* (?:całego|\p{L}+(?:ący|(?:ąc|[ao]n)(?:ego|emu)))\b)|(?:nagim|(?:mo|two|swo)im|(?:mó|twó|swó)j|\p{L}+(?:n|ł|ąc|oj)(?:ego|emu|ym)) partner`)
+	reMasculine        = regexp.MustCompile(`powinien(?:$|[^\p{L}])|(?:jest|być) (\p{L}+y)(?:$|[^\p{L}/])`)
 	notVerb            = map[string]bool{"pół": true, "dół": true, "tytuł": true, "materiał": true, "finał": true, "stół": true}
+	notAdjective       = map[string]bool{"przy": true, "trzy": true, "czy": true, "gdy": true}
 	// words before an accusative "partnera" ("pocałuj partnera"); a word missing here and in genitiveBefore
 	// (forms.go) would give a partnerka the wrong case
 	accusativeBefore = map[string]bool{"": true,
 		"prosisz": true, "zakneblujesz": true, "zobaczysz": true, "zdominować": true, "poprosisz": true, "doprowadzać": true, "zostawisz": true, "zabierzesz": true, "ukarzesz": true, "zaskoczysz": true, "pokazuje": true, "nagrasz": true,
-		"doprowadzaj": true, "dosiądź": true, "drażnij": true, "klep": true, "o": true, "obudź": true, "prowadź": true, "przykuj": true, "przytrzymaj": true, "skuj": true, "ucisz": true, "ujeżdżaj": true, "weź": true, "zaskocz": true, "zatrzymuj": true, "gryź": true, "doprowadzisz": true, "ujeżdżać": true, "aś": true, "byś": true, "zabrać": true, "wylizać": true, "używać": true, "ukąsić": true, "przytrzymywać": true, "przypiąć": true, "prowokować": true, "mieć": true, "związać": true, "zastać": true, "zaskoczyć": true, "zamknąć": true, "wyzywać": true, "wyśmiać": true, "rzucić": true, "przytrzymać": true, "przyłapać": true, "przyjąć": true, "przygnieść": true, "nakryć": true, "golić": true, "dosiadać": true, "brać": true, "pytaj": true, "zwiąż": true, "przyduś": true, "głaszcz": true, "posadź": true, "uwieść": true, "przyciągnij": true,
+		"doprowadzaj": true, "dosiądź": true, "drażnij": true, "klep": true, "o": true, "obudź": true, "prowadź": true, "przykuj": true, "przytrzymaj": true, "skuj": true, "ucisz": true, "ujeżdżaj": true, "ujeżdżasz": true, "weź": true, "zaskocz": true, "zatrzymuj": true, "gryź": true, "doprowadzisz": true, "ujeżdżać": true, "aś": true, "byś": true, "zabrać": true, "wylizać": true, "używać": true, "ukąsić": true, "przytrzymywać": true, "przypiąć": true, "prowokować": true, "mieć": true, "związać": true, "zastać": true, "zaskoczyć": true, "zamknąć": true, "wyzywać": true, "wyśmiać": true, "rzucić": true, "przytrzymać": true, "przyłapać": true, "przyjąć": true, "przygnieść": true, "nakryć": true, "golić": true, "dosiadać": true, "brać": true, "pytaj": true, "zwiąż": true, "przyduś": true, "głaszcz": true, "posadź": true, "uwieść": true, "przyciągnij": true,
 		"na": true, "przez": true, "po": true, "w": true, "licząc": true, "trzymając": true,
 		"pocałuj": true, "pocałować": true, "całuj": true, "ucałuj": true, "przytul": true, "obejmij": true, "otul": true, "pieść": true, "pogłaszcz": true, "poklep": true, "ugryź": true, "złap": true, "chwyć": true, "poderwij": true, "poliż": true, "liż": true, "lizać": true,
 		"rozbierz": true, "rozbierać": true, "rozbierasz": true, "nakarm": true, "narysuj": true, "naśladuj": true, "opisz": true, "poucz": true, "poproś": true, "spytaj": true, "zaproś": true, "rozśmiesz": true, "przyciśnij": true, "dociśnij": true,
@@ -128,6 +133,9 @@ func TestBuiltinPacks(t *testing.T) {
 			if q.Secs != 0 && (q.Secs < 10 || q.Secs > 900 || q.Kind != "wyzwanie") || q.Secret && q.Kind != "wyzwanie" ||
 				slices.ContainsFunc(q.Need, gear) || !slices.Contains(kinds, q.Kind) {
 				bad(q, "secs %d: 10-900 on a dare; secret only on a dare; need %v: from menu[\"gear\"]; kind %q: one of %q", q.Secs, q.Need, q.Kind, kinds)
+			}
+			if q.Kind == "wyzwanie" && reTime.MatchString(q.Q) != (q.Secs > 0) {
+				bad(q, "secs %d: a dare has a clock when its text gives a time, and only then", q.Secs)
 			}
 			if q.Guests && (q.Tone != "pikantnie" || mode == "rozmowy" || q.Who+q.To != "" || q.Need != nil) {
 				bad(q, "guests marks a pikantnie card fit for friends: none in other tones, for a gender or with gear")
@@ -205,6 +213,12 @@ func TestBuiltinPacks(t *testing.T) {
 				}
 				if g := rePartnerMasculine.FindStringSubmatch(s); q.To != "m" && g != nil && !notVerb[g[1]] {
 					bad(q, "%q stays masculine for a partnerka: use the present tense or rephrase", g[0])
+				}
+				if m := reMasculine.FindStringSubmatch(s); q.To != "m" && strings.Contains(lower, "partner") && m != nil && !notAdjective[m[1]] {
+					bad(q, "%q about the partner stays masculine when she is a woman: rephrase", m[0])
+				}
+				if q.To != "f" && (strings.Contains(lower, "partnerk") || strings.Contains(lower, "partnerc")) {
+					bad(q, "„partnerka” needs \"to\": \"f\"; for either write „partner”")
 				}
 				for _, g := range rePartner.FindAllStringSubmatch(s, -1) {
 					if w := strings.ToLower(g[1]); g[4] == "a" && g[2] == "" && !genitiveBefore[w] && !accusativeBefore[w] {
@@ -298,6 +312,15 @@ func TestBuiltinPacks(t *testing.T) {
 				if n := utf8.RuneCountInString(a); n > 16 || sameWord(a, q.Q) {
 					bad(q, "alt %q is too long or the same word as the answer", a)
 				}
+			}
+		}
+
+		for _, q := range qs { // an old id leads to one card, or what the couple did with that card moves to another
+			for _, old := range q.Prev {
+				if ids[old] {
+					bad(q, "prev %s is also another card", old)
+				}
+				ids[old] = true
 			}
 		}
 

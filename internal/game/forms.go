@@ -10,14 +10,13 @@ import (
 // addressed to, other the form of their partner; "" leaves that person's words as written.
 //
 // Almost everything addresses "you". The partner only shows up as the one asking,
-// in first person: "żebym robił(a)", "powinienem/powinnam".
+// in first person: "żebym robił(a)", "gdybym leżał(a) związany/a", "powinienem/powinnam".
+// (A "Gdybym" that opens a sentence in "blef" is said by the one answering.)
 var (
-	reAskerClause = regexp.MustCompile(`(żebym [^,.?!]*?ł)\(a\)`)
-	reParen       = regexp.MustCompile(`(ł|sam)\(a\)`)
-	reAdjective   = regexp.MustCompile(`y/a($|[^\p{L}])`)
+	reAsker     = regexp.MustCompile(`(żebym|gdybym) [^,.?!]*|powinienem/powinnam`)
+	reParen     = regexp.MustCompile(`(ł|sam)\(a\)`)
+	reAdjective = regexp.MustCompile(`y/a($|[^\p{L}])`)
 )
-
-const askerVerb, askerShould = "\x00", "\x01" // placeholders, so the rules for "you" leave the asker's words alone
 
 // "partner" in the packs is the other one of the couple. When she is addressed as "f",
 // it becomes "partnerka" in the right case. "partnera" is either accusative ("pocałuj partnera")
@@ -40,7 +39,7 @@ var (
 		"koszula": true, "koszulkę": true, "bielizna": true, "zdjęcie": true, "zdjęć": true, "piosenkę": true, "inicjały": true, "danie": true, "słodycze": true, "torbie": true, "ramieniu": true,
 		"rodziną": true, "rodziny": true, "rodziców": true, "znajomych": true, "dzieciństwa": true, "dzieciństwie": true, "stronach": true, "powrotu": true, "powrocie": true, "wyjeździe": true, "wejścia": true, "spóźnienia": true,
 		"miłość": true, "miłości": true, "uczuć": true, "wady": true, "stracie": true, "intuicji": true, "nastroju": true, "bałagan": true, "planów": true, "marzeniami": true, "prośby": true, "zmartwień": true, "kompleksach": true, "fantazję": true,
-		"dotykiem": true, "uległość": true, "wykonaniu": true, "wiara": true, "pomoc": true, "kariery": true, "rozkaz": true, "drobiazg": true, "obecność": true, "zazdrość": true, "obietnicę": true, "niespodzianka": true, "uwadze": true, "pamięć": true, "podziękowania": true, "czułość": true, "pytania": true,
+		"dotykiem": true, "uległość": true, "wykonaniu": true, "wiara": true, "pomoc": true, "kariery": true, "rozkaz": true, "drobiazg": true, "obecność": true, "zazdrość": true, "obietnicę": true, "wyznanie": true, "niespodzianka": true, "uwadze": true, "pamięć": true, "podziękowania": true, "czułość": true, "pytania": true,
 		"wyglądzie": true, "udzie": true, "całowania": true,
 	}
 )
@@ -73,39 +72,38 @@ func gender(s, you, other string) string {
 	if !strings.ContainsAny(s, "/(") {
 		return s
 	}
-	for prev := ""; prev != s; { // one clause can hold several verbs
-		prev, s = s, reAskerClause.ReplaceAllString(s, "${1}"+askerVerb)
+	out, at := "", 0
+	for _, m := range reAsker.FindAllStringIndex(s, -1) {
+		out, at = out+spell(s[at:m[0]], you)+spell(s[m[0]:m[1]], other), m[1]
 	}
-	s = strings.ReplaceAll(s, "powinienem/powinnam", askerShould)
+	return out + spell(s[at:], you)
+}
 
-	if you != "" {
-		f := you == "f"
-		pick := func(m, fem string) string {
-			if f {
-				return fem
-			}
-			return m
-		}
-		s = strings.NewReplacer(
-			"mógłbyś/mogłabyś", pick("mógłbyś", "mogłabyś"),
-			"powinieneś/powinnaś", pick("powinieneś", "powinnaś"),
-			"nastolatek/ka", pick("nastolatek", "nastolatka"),
-			"łeś/aś", pick("łeś", "łaś"),
-			"łem/am", pick("łem", "łam"), // "blef": the sentence of the one bluffing
-			"ym/ą", pick("ym", "ą"),
-		).Replace(s)
-		s = reParen.ReplaceAllString(s, "${1}"+pick("", "a"))
-		s = reAdjective.ReplaceAllString(s, pick("y", "a")+"${1}")
+// spell picks the spelling for one person by their form.
+func spell(s, form string) string {
+	if form == "" {
+		return s
 	}
-
-	verb, should := "(a)", "powinienem/powinnam"
-	if other != "" {
-		verb, should = "", "powinienem"
-		if other == "f" {
-			verb, should = "a", "powinnam"
+	pick := func(m, fem string) string {
+		if form == "f" {
+			return fem
 		}
+		return m
 	}
-	return strings.NewReplacer(askerVerb, verb, askerShould, should).Replace(s)
+	s = strings.NewReplacer(
+		"mógłbyś/mogłabyś", pick("mógłbyś", "mogłabyś"),
+		"powinieneś/powinnaś", pick("powinieneś", "powinnaś"),
+		"powinienem/powinnam", pick("powinienem", "powinnam"),
+		"nastolatek/ka", pick("nastolatek", "nastolatka"),
+		// the stem changes too: "zacząłeś" but "zaczęłaś", "doszedłeś" but "doszłaś"
+		"ąłeś/aś", pick("ąłeś", "ęłaś"), "ąłem/am", pick("ąłem", "ęłam"), "ął(a)", pick("ął", "ęła"),
+		"szedłeś/aś", pick("szedłeś", "szłaś"), "szedłem/am", pick("szedłem", "szłam"), "szedł(a)", pick("szedł", "szła"),
+		"łeś/aś", pick("łeś", "łaś"),
+		"łem/am", pick("łem", "łam"), // "blef": the sentence of the one bluffing
+		"ym/ą", pick("ym", "ą"),
+	).Replace(s)
+	s = reParen.ReplaceAllString(s, "${1}"+pick("", "a"))
+	return reAdjective.ReplaceAllString(s, pick("y", "a")+"${1}")
 }
 
 // gendered returns the question with its texts spelled for the given forms.

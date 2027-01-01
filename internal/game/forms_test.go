@@ -20,6 +20,14 @@ func TestGender(t *testing.T) {
 		{"Rozdał(a)bym bliskim", "f", "m", "Rozdałabym bliskim"},
 		{"Jaki film mógłbyś/mogłabyś oglądać bez końca?", "f", "", "Jaki film mogłabyś oglądać bez końca?"},
 		{"O tym, jak wyobrażałeś/aś sobie partnera jako nastolatek/ka", "f", "", "O tym, jak wyobrażałaś sobie partnera jako nastolatka"},
+		// in first person the card speaks for the partner, unless it starts a sentence of the one answering ("blef")
+		{"Co zrobił(a)byś, gdybym leżał(a) przed tobą związany/a?", "f", "m", "Co zrobiłabyś, gdybym leżał przed tobą związany?"},
+		{"Gdybym rządził(a) światem, zakazał(a)bym…", "f", "m", "Gdybym rządziła światem, zakazałabym…"},
+		// the stem changes with the gender too
+		{"Kiedy ostatnio zasnąłeś/aś?", "f", "", "Kiedy ostatnio zasnęłaś?"},
+		{"Kiedy ostatnio doszedłeś/aś?", "m", "", "Kiedy ostatnio doszedłeś?"},
+		{"Kiedyś zacząłem/am…", "f", "", "Kiedyś zaczęłam…"},
+		{"Jak daleko poszedł(a)byś, gdybym zaczął(a)?", "f", "f", "Jak daleko poszłabyś, gdybym zaczęła?"},
 		// a person whose form is unknown keeps the neutral spelling
 		{"Co chciał(a)byś, żebym robił(a) częściej?", "", "f", "Co chciał(a)byś, żebym robiła częściej?"},
 		{"Co chciał(a)byś, żebym robił(a) częściej?", "m", "", "Co chciałbyś, żebym robił(a) częściej?"},
@@ -30,8 +38,8 @@ func TestGender(t *testing.T) {
 		}
 	}
 
-	// with both forms known, nothing in the built-in packs may keep a double spelling
-	left := regexp.MustCompile(`\p{L}/\p{L}|\(a\)`)
+	// with both forms known, nothing in the built-in packs may keep a double spelling or come out as "zacząła"
+	left := regexp.MustCompile(`\p{L}/\p{L}|\([aą]\)|(ą|ed|ó[gsz])ła|ó[dtk]ła(ś|m|by)`)
 	for mode, qs := range loadQuestions(t.TempDir()) {
 		for _, q := range qs {
 			for _, forms := range [][2]string{{"m", "f"}, {"f", "m"}} {

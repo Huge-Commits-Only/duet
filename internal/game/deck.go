@@ -371,7 +371,7 @@ func (g *Game) stakeIdeas(seat int) []string {
 	rand.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
 	var out []string
 	for _, q := range pool[:min(3, len(pool))] {
-		out = append(out, q.gendered(g.forms(g.playing[0], seat)).Q)
+		out = append(out, q.gendered(g.forms(g.playing[0], 1-seat)).Q) // "you" in a stake is the one who loses ("na twój koszt")
 	}
 	return out
 }
