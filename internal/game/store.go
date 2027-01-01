@@ -1,11 +1,13 @@
 package game
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -23,6 +25,7 @@ type store struct {
 	banned  map[string]bool  // ids of questions the couple never wants to see again (banned.json)
 	rounds  []roundRec       // answered rounds of the household, oldest first, for the profile (rounds.json)
 	letters []letter         // the time capsule (letters.json)
+	prizes  []prize          // won and not yet claimed, oldest first (prizes.json)
 	meta    meta             // small flags (meta.json)
 	errs    map[string]error // files whose last save failed
 	waiting map[string]any   // files to write and what goes into them, see write
@@ -47,6 +50,7 @@ func openStore(dir string) *store {
 	s.read("history.json", &s.history)
 	s.read("rounds.json", &s.rounds)
 	s.read("letters.json", &s.letters)
+	s.read("prizes.json", &s.prizes)
 	// values the menu cannot show (a hand-edited file) would make it panic: checked as a restored backup is
 	if err := (backup{History: s.history}).check(); err != nil {
 		s.history = nil
@@ -59,6 +63,10 @@ func openStore(dir string) *store {
 	if err := (backup{Letters: s.letters}).check(); err != nil {
 		s.letters = nil
 		s.reject("letters.json", err)
+	}
+	if err := (backup{Prizes: s.prizes}).check(); err != nil {
+		s.prizes = nil
+		s.reject("prizes.json", err)
 	}
 	s.read("meta.json", &s.meta)
 	var ids []string
@@ -138,10 +146,63 @@ func (s *store) removeYes(text string) bool {
 	return i >= 0
 }
 
+// prize is what one of the two won in a game and has not got yet; it stays in the menu until they tick it off.
+type prize struct {
+	ID   string `json:"id"`
+	For  string `json:"for"`
+	From string `json:"from"`
+	Text string `json:"text"`
+}
+
+// keepPrizes puts what the game that just ended was played for, and the wish coupons, among the prizes to claim.
+// A try-out with a bot and an evening with friends leave none; friends who only watch do not matter.
+func (g *Game) keepPrizes() {
+	if len(g.playing) != 1 || g.playing[0] != g.pairs[0] || g.hasBots() {
+		return
+	}
+	p, had := g.playing[0], len(g.store.prizes)
+	won := func(seat int, text string) {
+		g.store.prizes = append(g.store.prizes, prize{rand.Text()[:12], p.players[seat].Name, p.players[1-seat].Name, text})
+	}
+	for seat := range 2 {
+		if _, st := rewards(p); g.scored() && st[seat] != "" {
+			won(seat, st[seat])
+		}
+		for range p.coupons[seat] {
+			won(seat, "Jedno życzenie")
+		}
+	}
+	if len(g.store.prizes) > had {
+		g.store.write("prizes.json", g.store.prizes)
+	}
+}
+
+// claim takes a prize off the list, once it was given; it reports whether it was there.
+func (s *store) claim(id string) bool {
+	i := slices.IndexFunc(s.prizes, func(p prize) bool { return p.ID == id })
+	if i >= 0 {
+		s.prizes = slices.Delete(s.prizes, i, i+1)
+		s.write("prizes.json", s.prizes)
+	}
+	return i >= 0
+}
+
 // meta holds what does not fit elsewhere.
 type meta struct {
-	MonthShown string   `json:"monthShown,omitempty"` // the month whose summary was already seen
-	Gear       []string `json:"gear,omitempty"`       // gear the couple has, ticked in the lobby (see menu)
+	MonthShown string         `json:"monthShown,omitempty"` // the month whose summary was already seen
+	Gear       []string       `json:"gear,omitempty"`       // gear the couple has, ticked in the lobby (see menu)
+	Mix        map[string]int `json:"mix,omitempty"`        // rounds per mode in "Wieczór mix" (see mixRounds)
+}
+
+// setMix changes the rounds of the modes in mix; the others keep theirs.
+func (s *store) setMix(mix map[string]int) {
+	now := maps.Clone(s.meta.Mix) // not in place: the one before may be waiting to be written
+	if now == nil {
+		now = map[string]int{}
+	}
+	maps.Copy(now, mix)
+	s.meta.Mix = now
+	s.write("meta.json", s.meta)
 }
 
 // toggleGear ticks a piece of gear on or off.

@@ -14,56 +14,62 @@
   <img src="assets/demo.gif" alt="Natalia dołącza telefonem, wybiera tryb Co wolisz, oboje odpowiadają, a projektor pokazuje wynik" width="100%">
 </p>
 
-Duet to gra w pytania dla par: projektor albo telewizor pokazuje pytanie, a Wy odpowiadacie na telefonach i sprawdzacie, jak dobrze się znacie. Telefony są pilotami: dołączacie, skanując kod QR. Gracie we dwoje albo z gośćmi, do czterech par przy jednym ekranie. Całość działa lokalnie w homelabie, bez kont i bez chmury.
+Duet to gra w pytania dla par. Projektor albo telewizor pokazuje pytanie, a Wy odpowiadacie na telefonach i sprawdzacie, jak dobrze się znacie. Gracie we dwoje albo z gośćmi, do czterech par przy jednym ekranie. Gra działa w domowej sieci: bez kont, bez chmury i bez instalowania aplikacji.
 
-## ✨ Funkcje
-- Telefon jest padem: kolorowe przyciski w kształtach odpowiedzi z ekranu. Skanujesz kod QR i grasz, bez instalowania aplikacji, kont i logowania; można dodać Duet do ekranu początkowego.
-- Przed wynikiem ekran odlicza 3-2-1 i w tym czasie każdy może jeszcze zmienić odpowiedź. Podwójne stuknięcie niczego nie przeskoczy.
-- Ponad 15 000 pytań w 14 trybach, od „Co wolisz” przez Blef po rysowanie palcem: lekko, romantycznie, pikantnie (18+), ostro (18+, tylko dla jednej pary, z gadżetami, karami i finałem na koniec), rozkręcanie od lekkich do ostrych albo wszystko naraz. Pytanie wraca dopiero, gdy wyczerpie się cała pula.
-- Do czterech par przy jednym ekranie, z rankingiem najbardziej zgranej pary i botami do testów w pojedynkę.
-- Profil pary: zgodność w ośmiu tematach, pytania do pogadania po grze i odznaki.
-- Pamięć pary: pytania wracają po miesiącach, żeby sprawdzić, kto zmienił zdanie, a listy z kapsuły czasu otwieracie po roku.
-- Statystyki wieczorów, lista wspólnych TAK i tajne stawki dla przegranych.
-- Jeden plik binarny w Go, obraz `scratch`, około 25 MB RAM na Raspberry Pi.
-- Testy w prawdziwej przeglądarce, fuzzing, CodeQL oraz podpisane obrazy i binarki.
+## 🚀 Uruchomienie w trzech krokach
+Potrzebujesz Dockera z Compose na Raspberry Pi albo innym komputerze w domu.
 
-## 🚀 Szybki start
-Potrzebujesz Dockera z Compose na Raspberry Pi albo innym komputerze w sieci domowej. Pobierz [`docker-compose.yml`](../docker-compose.yml) do katalogu `duet` i uruchom:
-```bash
-docker compose pull && docker compose up -d
-```
-Otwórz `http://<adres-ip>:8080/screen` na projektorze i zeskanujcie kod QR telefonami. Bez Dockera: podpisana binarka z [Releases](https://github.com/Huge-Commits-Only/duet/releases). Domena, HTTPS, wersje i kopie zapasowe: [docs/instalacja.md](../docs/instalacja.md).
+1. Pobierz [`docker-compose.yml`](../docker-compose.yml) do katalogu `duet` i uruchom w nim:
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+2. Otwórz na projektorze `http://<adres-ip>:8080/screen`.
+3. Zeskanujcie kod QR telefonami i wybierzcie grę.
 
 > [!WARNING]
 > Gra nie ma logowania, więc trzymaj ją wyłącznie w sieci domowej. Kod w adresie z QR nie jest hasłem.
 
 ## 🎮 Tryby
-| Tryb | O co chodzi |
-|---|---|
-| 🤔 Co wolisz | Oboje wybieracie jedną z dwóch opcji; liczy się zgodność |
-| 👉 Kto prędzej… | Oboje wskazujecie, kogo z Was dotyczy pytanie |
-| 🙊 Nigdy przenigdy | Oboje w tajemnicy: zdarzyło mi się albo nigdy. Ekran odsłania obie odpowiedzi |
-| 💭 Jak dobrze mnie znasz | Jedno odpowiada o sobie, drugie zgaduje |
-| 🎚️ Skala | Jedno ustawia suwak 0–100, drugie zgaduje jak najbliżej |
-| 🔢 Szacowanie | Jedno podaje liczbę o sobie (np. ile razy w tygodniu…), drugie zgaduje jak najbliżej |
-| 🔮 Telepatia | Oboje wpisujecie skojarzenie, punkt za to samo słowo |
-| ✅ Wspólne TAK | Tak albo nie dla pomysłów; ekran pokazuje tylko to, na co oboje się zgodziliście, i zapisuje listę |
-| 🕯️ Głębokie rozmowy | Karty do rozmowy na trzech poziomach głębi, bez punktów |
-| 🎯 Wyzwania | Prawda albo zadanie dla jednej osoby, druga ocenia wykonanie |
-| 🃏 Blef | Dwie prawdy i jedno kłamstwo; druga osoba szuka kłamstwa |
-| 🎨 Rysowanie | Jedno rysuje palcem na telefonie, drugie zgaduje hasło w 60 sekund |
-| 🎲 Wieczór mix | Gra sama przeplata tryby i liczy wspólny wynik |
-| 🎂 Wieczór rocznicowy | Pytania z Waszej historii, z odpowiedziami sprzed miesięcy i listami z kapsuły czasu |
+Ponad 12 800 pytań w czterech tonach, od lekkich po ostre (18+). Punkty, kary i stawkę opisują [zasady gry](../docs/zasady.md).
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="assets/tryby/wolisz.webp" alt="Dwie karty z opcjami"><br><b>🤔 Co wolisz</b><br>Oboje wybieracie jedną z dwóch opcji. Liczy się zgodność.</td>
+<td width="33%" valign="top"><img src="assets/tryby/kto.webp" alt="Pytanie i dwie karty z imionami"><br><b>👉 Kto prędzej…</b><br>Oboje wskazujecie, kogo z Was dotyczy pytanie.</td>
+<td width="33%" valign="top"><img src="assets/tryby/nigdy.webp" alt="Dwie odpowiedzi: zdarzyło się i nigdy"><br><b>🙊 Nigdy przenigdy</b><br>Zdarzyło się czy nigdy? Ekran odsłania obie odpowiedzi naraz.</td>
+</tr>
+<tr>
+<td valign="top"><img src="assets/tryby/znasz.webp" alt="Pytanie z czterema odpowiedziami"><br><b>🧩 Jak dobrze mnie znasz</b><br>Jedno odpowiada o sobie, drugie zgaduje.</td>
+<td valign="top"><img src="assets/tryby/skala.webp" alt="Skala od 0 do 100 z dwoma znacznikami"><br><b>🎚️ Skala</b><br>Jedno ustawia suwak od 0 do 100, drugie celuje jak najbliżej.</td>
+<td valign="top"><img src="assets/tryby/szacowanie.webp" alt="Dwie liczby na skali"><br><b>🔢 Szacowanie</b><br>Jedno podaje liczbę o sobie, drugie ją zgaduje.</td>
+</tr>
+<tr>
+<td valign="top"><img src="assets/tryby/telepatia.webp" alt="Dwa takie same skojarzenia"><br><b>🔮 Telepatia</b><br>Oboje wpisujecie skojarzenie i liczycie na to samo słowo.</td>
+<td valign="top"><img src="assets/tryby/tak.webp" alt="Pomysł na ekranie"><br><b>✅ Wspólne TAK</b><br>Ekran pokaże tylko te pomysły, na które oboje powiecie tak.</td>
+<td valign="top"><img src="assets/tryby/rozmowy.webp" alt="Karta z pytaniem do rozmowy"><br><b>🕯️ Głębokie rozmowy</b><br>Karty do rozmowy na trzech poziomach, bez punktów.</td>
+</tr>
+<tr>
+<td valign="top"><img src="assets/tryby/wyzwania.webp" alt="Zadanie dla jednej osoby"><br><b>🎯 Wyzwania</b><br>Prawda albo zadanie dla jednej osoby. Druga ocenia.</td>
+<td valign="top"><img src="assets/tryby/blef.webp" alt="Trzy odpowiedzi, jedna prawdziwa"><br><b>🃏 Blef</b><br>Jedno miesza prawdę ze zmyśleniem, drugie szuka prawdy.</td>
+<td valign="top"><img src="assets/tryby/rysowanie.webp" alt="Rysunek żaglówki"><br><b>🎨 Rysowanie</b><br>Jedno rysuje palcem na telefonie, drugie ma 60 sekund, żeby zgadnąć.</td>
+</tr>
+<tr>
+<td valign="top"><img src="assets/tryby/pojedynek.webp" alt="Tor z dwoma pionkami i pytanie quizu"><br><b>⚔️ Pojedynek</b><br>Quiz, refleks i szybkie zadania: wyścig do 15 punktów.</td>
+<td valign="top"><img src="assets/tryby/mix.webp" alt="Lista trybów z liczbą rund"><br><b>🎲 Wieczór mix</b><br>Gra przeplata tryby. Ustalacie, które i po ile rund.</td>
+<td valign="top"><img src="assets/tryby/rocznica.webp" alt="Pytanie z odpowiedziami sprzed miesięcy"><br><b>🎂 Wieczór rocznicowy</b><br>Pytania z Waszej historii i to, co odpowiedzieliście wtedy.</td>
+</tr>
+</table>
 
 Masz pomysł na pytanie? [Zaproponuj je przez formularz](https://github.com/Huge-Commits-Only/duet/issues/new?template=pytanie.yml).
 
 ## 📚 Dokumentacja
 | | |
 |---|---|
-| [Gra](../docs/gra.md) | Zrzuty, kilka par, boty, statystyki, stawka, wyłączanie pytań |
-| [Instalacja i utrzymanie](../docs/instalacja.md) | Docker, binarki, przeglądarki, wersje, weryfikacja, kopie, Nginx Proxy Manager |
-| [Własne pytania](../docs/pytania.md) | Format JSON i pola dla każdego trybu |
-| [Rozwój](../docs/rozwoj.md) | Architektura, praca lokalna, CI/CD |
+| [Zasady gry](../docs/zasady.md) | Jak zacząć, tryby, punkty, kary, stawka, kilka par |
+| [Gra od kuchni](../docs/gra.md) | Ustawienia, boty, statystyki, profil pary, kapsuła czasu |
+| [Instalacja i utrzymanie](../docs/instalacja.md) | Docker, binarka bez Dockera, domena i HTTPS, aktualizacje, kopie |
+| [Własne pytania](../docs/pytania.md) | Jak dodać swoje karty |
+| [Rozwój](../docs/rozwoj.md) | Architektura, praca lokalna, testy i CI/CD |
 
 ---
 

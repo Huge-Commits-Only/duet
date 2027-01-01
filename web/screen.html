@@ -15,10 +15,12 @@
   <!-- round and score: pinned to the top, outside #app, so they never move with the question -->
   <div id="top"></div>
   <p id="unsaved" class="unsaved" role="alert" hidden>⚠️ Gra się nie zapisuje: zwolnij miejsce na karcie Raspberry Pi</p>
+  <!-- a duel: the track with the pawns; outside #app, so they walk on while the tasks change -->
+  <div id="race"></div>
   <!-- the stage takes whatever height is left; fit() shrinks #app when it would not fit -->
   <div class="stage">
     <aside id="joinbox">
-      <img id="qr" src="/qr.png" alt="Kod QR do dołączenia">
+      <img id="qr" src="/qr.svg" alt="Kod QR do dołączenia">
       <p id="url" class="dim"></p>
     </aside>
     <div id="app" class="stack"></div>

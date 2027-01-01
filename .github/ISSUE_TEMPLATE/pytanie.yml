@@ -25,6 +25,7 @@ body:
         - Wyzwania (wyzwania)
         - Blef (blef)
         - Rysowanie (rysowanie)
+        - Pojedynek (pojedynek)
     validations:
       required: true
   - type: dropdown
@@ -43,7 +44,8 @@ body:
     attributes:
       label: Pytanie
       description: |
-        Co wolisz: dwie możliwości w dwóch liniach. Rysowanie: jedno słowo do narysowania.
+        Co wolisz: dwie możliwości w dwóch liniach. Nigdy przenigdy: „Zdarzyło ci się…?”. Rysowanie: jedno słowo do narysowania.
+        Blef: pytanie o sobie na 1–3 słowa albo początek zdania. Pojedynek: pytanie do quizu albo „rzeczy, które…” do „Wymień 3”.
         Formy zależne od płci zapisuj jak w paczkach: „zrobiłeś/aś”, „chciał(a)byś”.
       placeholder: Gdybyś mógł/mogła zjeść jedną potrawę do końca życia, co by to było?
     validations:
@@ -54,7 +56,7 @@ body:
       label: Dodatkowe pola (jeśli tryb ich wymaga)
       description: |
         Jak dobrze mnie znasz: 2–4 odpowiedzi · Szacowanie: maksimum skali (1–1000) · Skala: opisy końców (opcjonalnie)
-        Głębokie rozmowy: poziom 1–3 · Wyzwania: prawda, wyzwanie albo finał (duże wyzwanie dla obojga na koniec gry na Ostro) · Rysowanie: inne słowa uznawane za trafienie
+        Głębokie rozmowy: poziom 1–3 · Wyzwania: prawda, wyzwanie, kara, stawka albo finał (duże wyzwanie dla obojga na koniec gry na Ostro) · Rysowanie: inne słowa uznawane za trafienie · Pojedynek: cztery odpowiedzi, poprawna pierwsza
       placeholder: "Maksimum: 12"
   - type: checkboxes
     id: checks

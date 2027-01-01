@@ -12,15 +12,10 @@ func TestHistoryAndStats(t *testing.T) {
 	if len(g.store.history) != 0 {
 		t.Fatal("an abandoned game is not recorded")
 	}
-	for range 2 { // two finished games: b guesses seat 0's number exactly in round 1, the rest is skipped
+	for range 2 { // two finished games: b guesses seat 0's number exactly in round 1, and the rest is as far off as can be
 		all(g, "quit") // back to the menu after the previous game
-		g.Act("a", "start", "", "")
-		g.Act("a", "answer", "", "40")
-		g.Act("b", "answer", "", "40")
-		all(g, "next")
-		for g.phase == "question" {
-			all(g, "skip")
-		}
+		begin(g, "a")
+		playThrough(g, func(round int) (string, string) { return "0", map[bool]string{true: "0", false: "100"}[round == 1] })
 	}
 	st := disk(g).stats() // what the next evening will see
 	if st.Games != 2 || st.Evenings != 1 || len(st.Series) != 2 || st.Series[0] != 12 || st.Compat != 12 ||

@@ -1,13 +1,14 @@
 // Screenshots of every screen from PLAN.md "Ekrany i przypadki" in every size where it makes sense, for a UI review.
 // Each shot is measured in the browser; only violations are printed (with a selector), then a summary.
-// Run through shots.sh: SHOTS=<dir> (required), ONLY=<regex> (optional, matched against "<screen>-<case>").
+// Run through shots.sh: SHOTS=<dir> (required), ONLY=<regex> (optional, matched against "<screen>-<case>"),
+// FLOW=<regex> (optional, the name of a flow: each has a server of its own, so several can run side by side).
 // Rare states come from the packs in fixtures/questions and the backups in fixtures/, never from a test mode in the game.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { chromium, webkit } from 'playwright';
 
-const { SHOTS, ONLY, DUET_BIN, DUET_TMP, PORT } = process.env;
+const { SHOTS, ONLY, FLOW, DUET_BIN, DUET_TMP, PORT } = process.env;
 const only = ONLY ? new RegExp(ONLY) : null;
 const base = `http://127.0.0.1:${PORT}`;
 const fixtures = new URL('fixtures/', import.meta.url).pathname;
@@ -85,8 +86,8 @@ async function world({ backup = 'pusta', pack = false, edge = false } = {}) {
   await startServer(dir);
   w = { dir, p: {}, partner: {} };
   await open('screen', '/screen');
-  await w.p.screen.locator('#url').filter({ hasText: '/play?k=' }).waitFor();
-  w.link = '/play?k=' + (await w.p.screen.locator('#url').textContent()).split('k=')[1];
+  await w.p.screen.locator('#url').filter({ hasText: 'duet.twoja-domena.pl/j/' }).waitFor();
+  w.link = '/j/' + (await w.p.screen.locator('#url').textContent()).split('/j/')[1];
   return w;
 }
 async function closeWorld() {
@@ -103,8 +104,9 @@ const phones = process.env.BROWSER === 'webkit' ? await webkit.launch() : browse
 const isPhone = name => !name.startsWith('screen');
 const phoneCtx = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'dark' };
 const screenCtx = { viewport: { width: 1280, height: 720 }, colorScheme: 'dark' };
-async function open(name, path, { hint = false, ctx = {} } = {}) {
+async function open(name, path, { hint = false, ctx = {}, cut = false } = {}) {
   const context = await (isPhone(name) ? phones : browser).newContext({ ...(isPhone(name) ? phoneCtx : screenCtx), ...ctx });
+  if (cut) await context.route('**/events*', () => {}); // never answered: the page waits for a state for good
   // Dalej stays locked 5 s after a result; the one-time "Pełny ekran" hint only where a step shoots it
   await context.addInitScript(hint => {
     localStorage.setItem('duet-wait', '300');
@@ -161,11 +163,19 @@ const offline = async (name, on) => {
   if (isPhone(name)) await w.p[name].locator(on ? 'body.offline' : 'body:not(.offline)').waitFor({ state: 'attached' });
 };
 
+const EIGHT = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+// the right answers of every quiz card: the game sends them only with the result
+const RIGHT = new Set(['questions/', fixtures + 'questions/'].flatMap(d => JSON.parse(readFileSync(d + 'pojedynek.json', 'utf8')).items.filter(q => q.kind === 'quiz').map(q => q.options[0])));
+
 // ---- playing: what each phone would tap next ----
 // pol.agree: the two answer alike (a hit, a match) or not; may be a function of the page name.
 function move(s, S, n, pol) {
-  if (!s || s.me < 0) return null;
-  if (s.phase === 'reveal') return s.players[s.me] && !s.players[s.me].ready ? ['next'] : null;
+  if (!s || !(s.me >= 0)) return null;
+  const ready = s.players[s.me]?.ready;
+  if (s.phase === 'reveal') return ready ? null : ['next'];
+  if (s.phase === 'stake') return ready ? null : ['stake', '', pol.stake ?? ''];
+  if (s.phase === 'end') return s.end === 'koniec' ? null : s.sealed ? (s.winner < 0 || s.winner === s.me ? ['open'] : null) : ready ? null : ['next'];
+  if (s.duel) return duelMove(s, pol);
   if (s.phase !== 'question' || s.vote || s.closing || s.players[s.me].ready || (s.active && s.active !== s.pair)) return null;
   const q = s.q, mine = s.me === s.subject, agree = typeof pol.agree === 'function' ? pol.agree(n, s) : pol.agree ?? true;
   const own = pol.answer?.(s, n);
@@ -176,7 +186,8 @@ function move(s, S, n, pol) {
       return ['answer', '', String(agree ? 0 : s.me % 2)];
     case 'scale': return s.myAnswer == null ? ['answer', '', String(agree ? Math.round((q.max || 100) / 2) : s.me ? q.max || 100 : 0)] : null;
     case 'text': return s.myAnswer == null ? ['answer', '', agree || s.me === 0 ? 'słońce' : 'deszcz'] : null;
-    case 'write': return mine ? ['answer', '1', 'Byłem w Japonii\nMam trzy koty\nBoję się gęsi'] : null;
+    case 'write': return mine ? ['answer', '', 'Pierogi\nSushi\nŻurek w chlebie'] : null;
+    case 'finish': return mine ? ['answer', agree ? '0' : '1', 'psem sąsiadki'] : null;
     case 'draw': {
       if (mine) return null;
       if (!agree) return ['giveup'];
@@ -192,12 +203,21 @@ function move(s, S, n, pol) {
   }
   return null;
 }
+// A duel: the first side is always right, the others every other time. pol.late: who judges waits until the time is up.
+function duelMove(s, pol) {
+  const d = s.duel, well = d.mine === 0 || d.sides[0].points % 2 === 0;
+  if (d.stage === 'pause') return d.idle ? ['next'] : null;
+  if (d.kind === 'wymien') return d.judge === d.mine && (d.stage === 'judge' || d.stage === 'play' && !pol.late) ? ['answer', '', '1:3000'] : null;
+  if (d.stage !== 'play' || d.tap || d.sides[d.mine].done) return null;
+  return ['answer', '', d.kind === 'szybko' ? '0:0' : d.kind === 'quiz' ? `${well ? s.q.options.findIndex(o => RIGHT.has(o)) : 0}:2000` : `${well ? 0 : -1}:2000`];
+}
 const states = async names => Object.fromEntries(await Promise.all(names.map(async n => [n, await st(n)])));
 // Plays on until stop(states) holds; names: the phones that play.
-async function auto(names, stop, pol = {}, max = 600) {
-  for (let i = 0; i < max; i++) {
+async function auto(names, stop, pol = {}) {
+  for (let step, since; since === undefined || Date.now() - since < 30000;) { // a game that stands still for that long is stuck
     const S = await states(names);
     if (stop(S)) return S;
+    if (step !== S[names[0]].step) { step = S[names[0]].step; since = Date.now(); }
     const n = names.find(n => move(S[n], S, n, pol));
     if (n) await act(n, ...move(S[n], S, n, pol));
     else await sleep(80);
@@ -205,22 +225,53 @@ async function auto(names, stop, pol = {}, max = 600) {
   throw new Error('the game got stuck: ' + JSON.stringify(await st(names[0])).slice(0, 400));
 }
 const phase = (name, p) => until(name, s => s.phase === p, p);
+const seated = () => EIGHT.filter(n => w.p[n]);
+// the last screen of a game: everything before it opened and passed with Dalej
+const over = S => S.a.phase === 'end' && S.a.end === 'koniec';
+// before a game with points everybody says what for: here nothing
+async function begin(by = 'a') {
+  await until(by, s => ['stake', 'question'].includes(s.phase), 'start');
+  if ((await st(by)).phase === 'stake') await auto(seated(), S => S[by].phase === 'question');
+}
 const again = async (names = ALL) => { // everybody wants a rematch
+  await auto(names, over);
   for (const n of names) await act(n, 'again');
-  await phase(names[0], 'question');
+  await begin(names[0]);
 };
 // Configures and starts a game from the phone `by`, then waits for the first question.
 async function game(mode, { tone = 'lekko', length = 'krotka', by = 'a' } = {}) {
   for (const [k, v] of [['mode', mode], ['tone', tone], ['length', length]]) if ((await st(by)).cfg[k] !== v) await act(by, 'config', k, v);
   if (!(await act(by, 'start'))) return false;
-  await phase(by, 'question');
-  await w.p.screen.locator('.topbar').waitFor();
+  await begin(by);
+  await w.p.screen.locator('.topbar .pill, #race .race').first().waitFor();
 }
+// the menu of a phone: which game (0), its tone (1), its length and Start (2), or what is behind the gear
+const menu = (name, page, settings = false) => w.p[name].evaluate(([page, settings]) => go(page, settings), [page, settings]);
+
 const toMenu = async (by = 'a', names = ALL) => {
   if (!['lobby', 'end'].includes((await st(by)).phase)) await auto(names, S => S[by].phase === 'end');
   if ((await st(by)).phase === 'end') await act(by, 'quit');
   await phase(by, 'lobby');
 };
+// A screen that lasts only seconds is shot from a state caught on the way: a page of its own, cut off from the game, draws it at every size.
+async function still(name, state) {
+  const page = w.p[name + '-stop'] || await open(name + '-stop', isPhone(name) ? w.link : '/screen', { cut: true });
+  await page.evaluate(s => show(s), state);
+}
+const stills = async (key, names = ['screen', ...ALL]) => {
+  if (!w.caught[key]) return 'nie wypadło w tym wyścigu';
+  for (const n of names) await still(n, w.caught[key][n]);
+};
+// Plays a duel to its end (or until all of `keys` are caught): the states of every page by "<task>-<stage>".
+async function race(names, keys) {
+  const caught = {};
+  await auto(['screen', ...names], S => {
+    const d = S.screen.duel, key = d && (S.screen.phase === 'reveal' ? 'koniec' : `${d.game || d.kind}-${d.stage}`);
+    if (d && !caught[key] && names.every(n => S[n].step === S.screen.step)) caught[key] = S;
+    return keys ? keys.every(k => caught[k]) : caught.koniec || S.a.phase === 'end';
+  }, { late: !keys });
+  return caught;
+}
 // the page whose player the round is about (draws, writes, does the dare), else the first one
 const lead = async (names = ['a', 'b']) => {
   for (const n of names) {
@@ -234,8 +285,9 @@ const other = n => w.partner[n];
 // ---- measuring ----
 // Runs in the page. Returns violations as { kind, sel, detail }; vw/vh are the viewport as set (a mobile
 // browser widens innerWidth to the content); factor: the page zoom, the targets and texts are that much larger.
-const measure = ({ phone, vw, vh, factor }) => {
+const measure = ({ phone, vw, vh, factor, at }) => {
   const out = [], notes = { gradient: 0, picture: 0 };
+  if ((phone ? last : prev)?.step !== at) return { out, notes }; // the game went on since the picture: this is the next screen, still coming in
   if (!phone) fit(); // the projector scales #app to the stage; what counts is the layout after that
   const sel = el => {
     const parts = [];
@@ -275,7 +327,7 @@ const measure = ({ phone, vw, vh, factor }) => {
   // an open dialog covers the rest on purpose: only what is in it counts
   const modal = [...document.querySelectorAll('[aria-modal="true"], #over:not(:empty)')].filter(shown).pop(); // #over: the 3-2-1 over the dimmed question
   const scope = modal || document.body;
-  const all = [...scope.querySelectorAll('*')].filter(shown);
+  const all = [...scope.querySelectorAll('*'), ...(modal?.id === 'over' ? document.querySelectorAll('#foot *') : [])].filter(shown); // the line at the bottom stays above #over
   const texts = all.filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !['SCRIPT', 'STYLE', 'OPTION'].includes(el.tagName));
   const textBoxes = el => { // the text itself, line by line: a name wrapped onto the next line is no box spanning both lines
     const r = document.createRange(), out = [];
@@ -300,12 +352,21 @@ const measure = ({ phone, vw, vh, factor }) => {
   }
   // a chart's label past the edge: what sticks out of an <svg> does not count to the page's width
   for (const el of all) if (el instanceof SVGTextElement && el.getBoundingClientRect().right > vw + 1) add('poza-ekranem', el, `x do ${Math.round(el.getBoundingClientRect().right)} przy szerokości ${vw}`);
+  const rgba = c => { const m = c.match(/-?[\d.]+(e-?\d+)?/g)?.map(Number) || [0, 0, 0, 0], k = c.startsWith('color(') ? 255 : 1; return [m[0] * k, m[1] * k, m[2] * k, m[3] ?? 1]; }; // color-mix() is reported as color(srgb 0–1)
   // text cut off: a clipping box whose content is larger, an ellipsis, a line clamp
   for (const el of all) {
     const cs = getComputedStyle(el);
     const clips = /hidden|clip/.test(cs.overflowX + cs.overflowY) || cs.textOverflow === 'ellipsis' || cs.webkitLineClamp !== 'none';
-    if (!clips || cs.textOverflow === 'ellipsis' || el.tagName === 'CANVAS' || !el.innerText?.trim()) continue; // an ellipsis is a chosen way to shorten
+    if (cs.textOverflow === 'ellipsis' || el.tagName === 'CANVAS' || !el.innerText?.trim()) continue; // an ellipsis is a chosen way to shorten
     const exceeds = (a, b) => a > b + Math.max(2, b * .02); // rounding of line heights is not a cut
+    // a tile, a button, a panel: nothing in it sticks out of its background (what is pinned to a corner may)
+    if (!/auto|scroll|hidden|clip/.test(cs.overflowX + cs.overflowY) && cs.display !== 'inline' && rgba(cs.backgroundColor)[3] > 0) {
+      const r = el.getBoundingClientRect(), d = Math.max(2, r.height * .02);
+      const b = [...[...el.children].filter(c => shown(c) && !/absolute|fixed/.test(getComputedStyle(c).position)).map(c => c.getBoundingClientRect()), ...textBoxes(el)]
+        .find(b => b.width !== 0 && (b.left < r.left - d || b.right > r.right + d || b.top < r.top - d || b.bottom > r.bottom + d));
+      if (b) add('wystaje', el, `treść ${[b.left, b.top, b.right, b.bottom].map(Math.round)} w ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+    }
+    if (!clips) continue;
     if (exceeds(el.scrollWidth, el.clientWidth) || exceeds(el.scrollHeight, el.clientHeight)) add('przyciety-tekst', el, `treść ${el.scrollWidth}x${el.scrollHeight} w ${el.clientWidth}x${el.clientHeight}`);
   }
   // overlapping: controls, texts and the QR code; never an element with its own descendant
@@ -335,14 +396,13 @@ const measure = ({ phone, vw, vh, factor }) => {
     const ok = hit && (hit === el || el.contains(hit) || el.tagName === 'LABEL' && el.control === hit || hit.closest('label') === el || stuck(hit));
     if (!ok) add('zasloniety', el, `w środku jest ${hit ? sel(hit) : 'nic'}`);
   }
-  // touch targets on a phone
+  // touch targets on a phone (16 colors in two rows are smaller on a narrow one)
   if (phone) for (const el of controls) {
     if (el.closest(':disabled') || el.matches(':disabled')) continue;
     const r = el.getBoundingClientRect();
-    if (Math.min(r.width, r.height) * factor < 43.5) add('cel-dotyku', el, `${Math.round(r.width)}x${Math.round(r.height)} px`);
+    if (Math.min(r.width, r.height) * factor < (el.closest('.swatches') ? 30 : 43.5)) add('cel-dotyku', el, `${Math.round(r.width)}x${Math.round(r.height)} px`);
   }
   // text size and contrast
-  const rgba = c => { const m = c.match(/[\d.]+/g)?.map(Number) || [0, 0, 0, 0]; return [m[0], m[1], m[2], m[3] ?? 1]; };
   const over = (top, bottom) => [0, 1, 2].map(i => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1);
   const lum = c => { const [r, g, b] = c.slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
   // the projector's picture is 16:9 and fits the screen: a tall screen is as wide as the picture; whoever chose a smaller text with "-" got it
@@ -359,7 +419,7 @@ const measure = ({ phone, vw, vh, factor }) => {
     for (let e = el; e; e = e.parentElement) {
       const bs = getComputedStyle(e), c = rgba(bs.backgroundColor);
       if (/url\(/.test(bs.backgroundImage)) { picture = true; break; }
-      const stops = bs.backgroundImage === 'none' ? null : bs.backgroundImage.match(/rgba?\([^)]*\)/g)?.map(rgba);
+      const stops = bs.backgroundImage === 'none' ? null : bs.backgroundImage.match(/(rgba?|color)\([^)]*\)/g)?.map(rgba);
       if (c[3] > 0 || stops) layers.push({ c, stops });
       if (c[3] >= 1) break;
     }
@@ -381,7 +441,8 @@ const violations = [], unreached = [];
 let shots = 0, pictures = 0;
 const SIZE = /^(\d+)x(\d+)$/;
 // waits for the entrance animations (endless ones, like the waiting dots, never end) and for the moment a new screen ignores taps
-const settle = page => page.waitForFunction(() => !document.querySelector('.guard') && document.getAnimations().every(a => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 4000, polling: 100 }).catch(() => {});
+// (the ring of a clock that is on never stops)
+const settle = page => page.waitForFunction(() => !document.querySelector('.guard, #curtain') && document.getAnimations().every(a => a.playState !== 'running' || a.transitionProperty === 'stroke-dashoffset' || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 7000, polling: 100 }).catch(() => {});
 async function frame(page) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); }
 // A second page that shows the same as `name` (the same phone id, or another projector) in another context.
 async function mirror(name, ctx, route) {
@@ -431,9 +492,10 @@ async function snap(st_, name, size, o = {}) {
   if (!o.now) await settle(page);
   const vp = page.viewportSize();
   const file = `${st_.nr}-${st_.screen}-${st_.kase}${env ? '-' + env : ''}-${phone ? 'telefon-' + name : name.replace('screen', 'projektor')}-${label}.png`;
+  const at = await page.evaluate(phone => (phone ? last : prev)?.step, phone).catch(() => {});
   await page.screenshot({ path: `${SHOTS}/${file}` });
   shots++;
-  const { out, notes } = await page.evaluate(measure, { phone, vw: vp.width, vh: vp.height, factor }).catch(e => ({ out: [{ kind: 'bez-pomiaru', sel: 'html', detail: e.message.split('\n')[0] }], notes: { picture: 0 } }));
+  const { out, notes } = await page.evaluate(measure, { phone, vw: vp.width, vh: vp.height, factor, at }).catch(e => ({ out: [{ kind: 'bez-pomiaru', sel: 'html', detail: e.message.split('\n')[0] }], notes: { picture: 0 } }));
   pictures += notes.picture;
   // the same problem on every row of a list is one finding: grouped by kind and selector without positions and texts
   const groups = new Map();
@@ -494,7 +556,7 @@ flow('wejscie', () => world(),
     await join('y', 'Obcy');
   }, [['y', PHONE]], { refused: true }),
   step('dolacz', 'zly-kod', async () => {
-    await open('z', '/play?k=zlykod');
+    await open('z', '/j/zlykod');
     await join('z', 'Obcy');
   }, [['z', ONE]], { refused: true }),
   step('dolacz', 'imie-za-dlugie', async () => {
@@ -516,7 +578,7 @@ flow('wejscie', () => world(),
     await join('b', NAMES.rtl, { form: 'f' });
     await until('a', s => s.players.length === 2 && s.players.every(p => p.online), 'both players');
   }, [['a', [...PHONES, ...EXTRA], { env: ENV }], ['b', PHONE], ['screen', [...SCREENS, ...ZOOM, 'dpr3'], { env: ENV }]]),
-  step('lobby', 'wiecej-opcji', async () => { await w.p.a.locator('details summary').click(); }, [['a', PHONE]]),
+  step('lobby', 'ustawienia', () => w.p.a.getByRole('button', { name: 'Ustawienia' }).click(), [['a', [...PHONES, ...EXTRA]]]),
   step('lobby', 'arkusz-gracza', async () => {
     await w.p.a.getByRole('button', { name: 'Zmień imię lub kolor' }).click();
     await w.p.a.locator('#join:visible').waitFor();
@@ -544,28 +606,51 @@ flow('wejscie', () => world(),
     await until('a', s => s.players[1 - s.me] && !s.players[1 - s.me].online, 'partner offline');
     await w.p.screen.locator('.slot.off').waitFor();
   }, [['a', PHONE], ['b', ONE], ['screen', SCREEN]], { net: true }),
-  step('lobby', 'karuzela-poczatek', async () => {
+  step('lobby', 'menu-ton', async () => {
     await offline('b', false);
     await until('a', s => s.players.every(p => p.online), 'partner back');
-    await act('a', 'config', 'mode', 'wolisz');
-  }, [['a', PHONE]], { net: true }),
-  step('lobby', 'karuzela-koniec', () => act('a', 'config', 'mode', 'mix'), [['a', PHONE], ['screen', WIDE]]),
-  step('lobby', 'ton-ostro', () => act('a', 'config', 'tone', 'ostro'), [['a', ONE], ['screen', WIDE]]),
-  step('lobby', 'gadzety-wszystkie', async () => {
+    await w.p.a.locator('.menu .mix').click();
+    await w.p.a.locator('.menu.tones').waitFor();
+  }, [['a', [...PHONES, ...EXTRA]]], { net: true }),
+  step('lobby', 'menu-mix', async () => {
+    await w.p.a.locator('.menu.tones button').first().click();
+    await w.p.a.locator('.mixlist').waitFor();
+  }, [['a', [...PHONES, ...EXTRA]], ['screen', WIDE]]),
+  step('lobby', 'mix-wylaczony', async () => { // every mode at zero: nothing to start
+    for (const m in (await st('a')).mix) await act('a', 'config', 'mix', m + ':0');
+    await until('a', s => Object.values(s.mix).every(n => n === 0), 'an empty mix');
+    if (await w.p.a.locator('.btn.start').isEnabled()) throw new Error('Start with no rounds at all');
+  }, [['a', ONE], ['screen', WIDE]]),
+  step('lobby', 'menu-dlugosc', async () => {
+    for (const [m, n] of Object.entries((await st('b')).mix)) if (!n) await act('a', 'config', 'mix', m + (m === 'pojedynek' ? ':1' : ':2'));
     await act('a', 'config', 'mode', 'wyzwania');
+    await act('a', 'config', 'tone', 'ostro');
+    await menu('a', 2);
+  }, [['a', [...PHONES, ...EXTRA]], ['screen', WIDE]]),
+  ['krotka', 'srednia', 'dluga'].map(l => step('lobby', 'dlugosc-' + l, () => act('a', 'config', 'length', l), [['a', ONE], ['screen', WIDE]])),
+  step('lobby', 'menu-pojedynek', () => act('a', 'config', 'mode', 'pojedynek'), [['a', PHONE], ['screen', SCREEN]]),
+  step('lobby', 'gadzety-wszystkie', async () => {
     for (const g of ['wiazanie', 'opaska', 'zabawki', 'wosk']) await act('a', 'config', 'gear', g);
     await until('a', s => s.gear?.length === 4, 'all gear');
-  }, [['a', PHONE], ['screen', WIDE]]),
-  ['krotka', 'srednia', 'dluga'].map(l => step('lobby', 'dlugosc-' + l, () => act('a', 'config', 'length', l), [['a', ONE], ['screen', WIDE]])),
-  step('lobby', 'stawka-najdluzsza', async () => {
+    await menu('a', 0, true);
+  }, [['a', PHONE]]),
+  step('stawka', 'wybor', async () => {
     await act('a', 'config', 'mode', 'skala');
-    await w.p.a.locator('#stake').fill(word(80));
-    await w.p.a.locator('#stake').blur();
-    await w.p.screen.getByText('✓ stawka wpisana').waitFor();
-    const status = await post('a', '/api/act', { act: 'stake', value: 'x'.repeat(81) });
+    await act('a', 'config', 'tone', 'lekko');
+    await act('a', 'start');
+    await phase('a', 'stake');
+  }, [['a', [...PHONES, ...EXTRA], { env: ['font200'] }], ['screen', SCREENS]]),
+  step('stawka', 'najdluzsza', async () => {
+    await w.p.a.locator('[name=stake]').fill(word(80));
+    const status = await post('a', '/api/act', { act: 'stake', value: 'x'.repeat(81), step: (await st('a')).step });
     if (status < 400) throw new Error('the game took an 81-character stake');
     console.log('  ✔ serwer odrzucił stawkę z 81 znaków');
-  }, [['a', [...PHONE, 'kb'], { focus: '#stake' }], ['screen', SCREEN]], { refused: true }),
+  }, [['a', [...PHONE, 'kb'], { focus: '[name=stake]' }]], { refused: true }),
+  step('stawka', 'ustalona', async () => {
+    await w.p.a.getByRole('button', { name: 'Dodaj' }).click();
+    await until('a', s => s.players[s.me].ready, 'the stake taken');
+  }, [['a', PHONE], ['screen', SCREEN]]),
+  step('lobby', 'po-stawce', async () => { await act('a', 'quit'); await act('b', 'quit'); await phase('a', 'lobby'); }, [['a', ONE]]),
   step('lobby', 'trzy-projektory', async () => {
     await open('screen2', '/screen');
     await open('screen3', '/screen');
@@ -594,13 +679,12 @@ flow('boty', () => world(),
     await game('wolisz', { by: 'a' });
   }, [['screen', SCREEN], ['a', ONE]]),
   step('koniec', 'boty-4-pary', async () => {
-    await auto(['a', 'c', 'e'], S => S.a.phase === 'end');
+    await auto(['a', 'c', 'e'], over);
   }, [['screen', SCREEN], ['a', ONE]]),
 );
 
 // 3. Several couples: names at the edges, rankings tied on top and all zero, taking turns, dropped phones.
 const EDGE_NAMES = [['Ł', NAMES.long.toUpperCase()], ['😀😎🔥', '👨‍👩‍👧‍👦🇵🇱🏳️‍🌈'], ['Z̷a̶l̸g̵o̴ Żółć', '王小明'], [NAMES.rtl, '<b>&amp;</b>']];
-const EIGHT = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 flow('pary', () => world(),
   step('lobby', '2-pary', async () => {
     for (let i = 0; i < 4; i++) {
@@ -618,8 +702,11 @@ flow('pary', () => world(),
     for (const s of [0, 1]) await join(EIGHT[6 + s], EDGE_NAMES[3][s], { pair: 3 });
     await until('screen', s => s.pairs.length === 4 && s.pairs.every(p => p.players.length === 2), 'four couples');
   }, [['screen', [...SCREENS, ...ZOOM]], ['a', [...PHONE, ...EXTRA], { env: ['font200'] }], ['h', ONE]]),
-  step('lobby', 'ton-bez-ostro', async () => { await w.p.a.locator('.picker.tone').scrollIntoViewIfNeeded(); }, [['a', ONE]]),
-  step('lobby', 'gracze-w-wielu-parach', async () => { await w.p.a.locator('details summary').click(); await w.p.a.locator('.players').scrollIntoViewIfNeeded(); }, [['a', PHONE]]),
+  step('lobby', 'ton-bez-ostro', async () => {
+    await menu('a', 1);
+    if (await w.p.a.getByRole('button', { name: /^Ostro/ }).count()) throw new Error('Ostro offered with guests at the table');
+  }, [['a', PHONE]]),
+  step('lobby', 'gracze-w-wielu-parach', () => menu('a', 0, true), [['a', PHONE]]),
   step('lobby', 'to-samo-imie-w-dwoch-parach', async () => {
     // a rename keeps the seat: only a new phone is checked against the names in its couple
     await w.p.f.evaluate(() => { me.name = 'Ł'; return join(); });
@@ -640,11 +727,22 @@ flow('pary', () => world(),
     await w.p.screen.getByText('Remis na szczycie').waitFor({ timeout: 5000 }).catch(() => {});
   }, [['screen', SCREENS], ['a', PHONE], ['h', ONE]]),
   step('koniec', 'ranking-same-zera', async () => {
+    await auto(EIGHT, over);
     await again(EIGHT);
-    await auto(EIGHT, S => S.a.phase === 'end', { agree: false });
-  }, [['screen', SCREEN]]),
+    await auto(EIGHT, over, { agree: false });
+  }, [['screen', SCREEN], ['a', ONE]]),
+  // eight phones and four pawns on the track
+  step('pojedynek', '4-pary', async () => {
+    await toMenu('a', EIGHT);
+    await game('pojedynek');
+    w.caught = await race(EIGHT, ['quiz-play', 'quiz-result']);
+  }),
+  step('pojedynek', '4-pary-quiz', () => stills('quiz-play', ['screen', 'a']), [['screen-stop', SCREENS], ['a-stop', PHONE]]),
+  step('pojedynek', '4-pary-wynik', () => stills('quiz-result', ['screen', 'a']), [['screen-stop', SCREENS], ['a-stop', PHONE]]),
   step('rysowanie', 'kolejka-par', async () => {
-    await toMenu();
+    await act('a', 'quit');
+    for (const n of EIGHT.slice(1)) if ((await st('a')).phase !== 'lobby') await act(n, 'quit');
+    await phase('a', 'lobby');
     await game('rysowanie');
     const S = await states(EIGHT);
     if (!EIGHT.some(n => S[n].active && S[n].active !== S[n].pair)) return 'no couple waiting for its turn';
@@ -662,7 +760,6 @@ flow('pary', () => world(),
 );
 
 // 4. Every mode at its edges: the fixture packs only (the built-in questions are banned), the longest names.
-const MODES = ['wolisz', 'kto', 'nigdy', 'znasz', 'skala', 'szacowanie', 'telepatia', 'tak', 'rozmowy', 'blef', 'rysowanie'];
 // the usual round of a mode where both answer: question, one answered, the 3-2-1, a hit, a miss, the last round, the end
 // the modes where each phone answers on its own (the rest: one writes, draws or reads aloud), and those with a result screen
 const SEPARATE = ['wolisz', 'kto', 'nigdy', 'znasz', 'skala', 'szacowanie', 'telepatia', 'tak'];
@@ -693,12 +790,13 @@ const roundSteps = mode => [
     if ((await st('a')).phase !== 'reveal') return 'tryb bez odsłaniania wyniku';
     await phase('screen', 'reveal');
   }, [['screen', SCREEN], ['b', ONE]]),
-  step(mode, 'koniec', () => auto(ALL, S => S.a.phase === 'end'), [['screen', SCREENS], ['a', PHONE], ['b', ONE]]),
+  step(mode, 'koniec', () => auto(ALL, over), [['screen', SCREENS], ['a', PHONE], ['b', ONE]]),
 ].filter(s => (SEPARATE.includes(mode) || s.kase !== 'odpowiedz-oddana') && (!NO_REVEAL.includes(mode) || !/wynik/.test(s.kase)) && (!['rozmowy', 'rysowanie'].includes(mode) || s.kase !== 'odliczanie'));
 // a finished game shows up in the statistics and the profile
 // what the projector shows from the menu (statistics, profile, list, letters): toggled as the phone's button does
 // (a projector that fails to draw it is shot as it is: the exception is reported with the step)
 const show = async (what, title) => {
+  await menu('a', 0);
   await act('a', what);
   await w.p.screen.getByText(title).first().waitFor({ timeout: 5000 }).catch(() => {});
 };
@@ -706,16 +804,19 @@ const hide = (what, title) => async () => {
   await act('a', what);
   await w.p.screen.getByText(title).first().waitFor({ state: 'detached' });
 };
-flow('tryby', () => world({ edge: true }),
-  step('lobby', 'imiona-najdluzsze', async () => {
-    w.partner = { a: 'b', b: 'a' };
-    await join('a', NAMES.long, { form: 'm' });
-    await join('b', NAMES.rtl, { form: 'f' });
-    await until('a', s => s.players.length === 2 && s.players.every(p => p.online), 'both players');
-  }, [['screen', SCREEN], ['a', ONE]]),
+// a couple with the longest names there can be
+const duo = (name, ...steps) => flow(name, async () => {
+  await world({ edge: true });
+  w.partner = { a: 'b', b: 'a' };
+  await join('a', NAMES.long, { form: 'm' });
+  await join('b', NAMES.rtl, { form: 'f' });
+  await until('a', s => s.players.length === 2 && s.players.every(p => p.online), 'both players');
+}, ...steps);
+duo('tryby',
+  step('lobby', 'imiona-najdluzsze', () => {}, [['screen', SCREEN], ['a', ONE]]),
   step('statystyki', '0-gier', async () => {
-    await w.p.a.locator('details summary').click();
-    if (await w.p.a.getByRole('button', { name: 'Pokaż statystyki na ekranie' }).count()) throw new Error('stats offered with no game played');
+    await menu('a', 0, true);
+    if (await w.p.a.getByRole('button', { name: 'Statystyki' }).count()) throw new Error('stats offered with no game played');
     return 'bez żadnej gry przycisk statystyk jest ukryty (hasStats); sprawdzone, że go nie ma';
   }),
   step('lista-tak', 'pusta', async () => 'pusta lista nie ma przycisku pokazania (listLen 0)'),
@@ -740,14 +841,26 @@ flow('tryby', () => world({ edge: true }),
   step('koniec', 'zgodnosc-100', async () => {
     await toMenu();
     await game('wolisz');
-    await auto(ALL, S => S.a.phase === 'end');
+    await auto(ALL, S => S.a.end === 'zgodnosc');
   }, [['screen', SCREEN]]),
   step('koniec', 'zgodnosc-0', async () => {
     await toMenu();
     await game('wolisz');
-    await auto(ALL, S => S.a.phase === 'end', { agree: false });
+    await auto(ALL, S => S.a.end === 'zgodnosc', { agree: false });
   }, [['screen', SCREEN]]),
-  MODES.slice(1).flatMap(m => roundSteps(m)),
+  ['kto', 'nigdy', 'znasz'].map(m => roundSteps(m)).flat(),
+  step('rocznica', 'pytanie', async () => {
+    await toMenu();
+    if (await game('rocznica') === false) return 'za mało wspólnej historii';
+  }, [['screen', SCREENS], ['a', ONE]]),
+  step('rocznica', 'wynik-z-przeszloscia', async () => {
+    await auto(ALL, S => S.a.phase === 'reveal');
+    await phase('screen', 'reveal');
+  }, [['screen', SCREEN]]),
+  step('rocznica', 'koniec', () => auto(ALL, over), [['screen', SCREENS], ['a', ONE]]),
+);
+duo('tryby-suwaki',
+  ['skala', 'szacowanie', 'telepatia', 'tak', 'rozmowy'].map(m => roundSteps(m)).flat(),
   step('skala', 'koniec-remis-0-0', async () => {
     await toMenu();
     await game('skala');
@@ -765,26 +878,40 @@ flow('tryby', () => world({ edge: true }),
     await phase('a', 'reveal');
     await phase('screen', 'reveal');
   }, [['screen', SCREENS], ['b', ONE]], { refused: true }),
+);
+duo('tryby-tworcze',
+  roundSteps('blef'),
+  roundSteps('rysowanie'),
   step('blef', 'pisanie', async () => {
     await toMenu('a');
     await game('blef');
     w.writer = await lead();
-  }, async () => [[w.writer, [...PHONES, 'kb'], { focus: 'textarea' }], [other(w.writer), PHONE], ['screen', SCREEN]]),
-  step('blef', 'zdania-najdluzsze', async () => {
-    const p = w.p[w.writer];
-    const long = word(80);
-    if (await post(w.writer, '/api/act', { act: 'answer', key: '0', value: [word(81), 'b', 'c'].join('\n'), step: (await st(w.writer)).step }) < 400) throw new Error('the game took an 81-character statement');
-    console.log('  ✔ serwer odrzucił zdanie Blefu z 81 znaków');
-    for (const [i, s] of [long, 'Byłem kiedyś w Japonii i zjadłem tam rybę fugu, która mogła mnie zabić od razu!!', long.toLowerCase()].entries()) await p.locator('[name=st]').nth(i).fill(s);
-    await p.locator('input[name=lie]').nth(2).check();
-    await p.getByRole('button', { name: 'Gotowe' }).click();
-    await until(other(w.writer), s => s.q?.kind === 'choice', 'statements');
-  }, async () => [['screen', SCREENS], [other(w.writer), PHONE]], { refused: true }),
-  step('blef', 'wynik', async () => {
-    await act(other(w.writer), 'answer', '', '2');
-    await phase('a', 'reveal');
-    await phase('screen', 'reveal');
-  }, [['screen', SCREEN]]),
+  }, async () => [[other(w.writer), PHONE]]),
+  // both kinds of a bluff, at the limit of what one may write: three answers, and one end of a sentence
+  ['write', 'finish'].flatMap(kind => [
+    step('blef', kind + '-formularz', async () => {
+      const found = () => auto(ALL, S => S.a.q?.kind === kind || S.a.phase === 'end');
+      if ((await found()).a.phase === 'end') { // the two cards of the pack come in random order
+        await toMenu();
+        await game('blef');
+        await found();
+      }
+      w.writer = await lead();
+    }, async () => [[w.writer, [...PHONES, 'kb'], { focus: '[name=st]' }], ['screen', SCREENS]]),
+    step('blef', kind + '-najdluzsze', async () => {
+      const p = w.p[w.writer], long = word(60), texts = kind === 'write' ? [long, 'Zjadłem kiedyś rybę fugu, która mogła mnie zabić od razu!!', [...long].reverse().join('')] : [long];
+      if (await post(w.writer, '/api/act', { act: 'answer', key: '0', value: [word(61), 'b', 'c'].slice(0, texts.length).join('\n'), step: (await st(w.writer)).step }) < 400) throw new Error('the game took a 61-character bluff');
+      console.log('  ✔ serwer odrzucił odpowiedź Blefu z 61 znaków');
+      for (const [i, s] of texts.entries()) await p.locator('[name=st]').nth(i).fill(s);
+      await p.getByRole('button', { name: kind === 'write' ? 'Gotowe' : 'To ściema' }).click();
+      await until(other(w.writer), s => s.q?.kind === 'choice', 'the bluff');
+    }, async () => [['screen', SCREENS], [other(w.writer), PHONE]], { refused: true }),
+    step('blef', kind + '-wynik', async () => {
+      await act(other(w.writer), 'answer', '', '1');
+      await phase('a', 'reveal');
+      await phase('screen', 'reveal');
+    }, [['screen', SCREENS]]),
+  ]),
   step('rysowanie', 'pusty-rysunek', async () => {
     await toMenu();
     await game('rysowanie');
@@ -807,7 +934,7 @@ flow('tryby', () => world({ edge: true }),
     await p.evaluate(async () => {
       for (let i = 0; i < 70; i++) {
         const pts = Array.from({ length: 200 }, () => Math.round(Math.random() * 1000));
-        await act('draw', Math.random().toString(36).slice(2, 10) + '|new:' + (i % 6), pts.join(','));
+        await act('draw', Math.random().toString(36).slice(2, 10) + '|new:' + (i % PALETTE.length), pts.join(','));
       }
     });
     await act(other(w.drawer), 'answer', '', 'na pewno nie to');
@@ -817,8 +944,65 @@ flow('tryby', () => world({ edge: true }),
   step('rysowanie', 'po-zgadnieciu', async () => {
     await auto(ALL, S => S.a.phase === 'reveal');
   }, [['screen', SCREEN], ['a', ONE]]),
-  step('mix', 'pytanie', async () => { await toMenu(); await game('mix'); }, [['screen', SCREEN], ['a', ONE]]),
-  step('mix', 'koniec', () => auto(ALL, S => S.a.phase === 'end'), [['screen', SCREENS], ['a', ONE]]),
+);
+duo('wieczor',
+  // an evening for the longest stakes there can be, then its end screen by screen
+  step('mix', 'pytanie', async () => {
+    await toMenu();
+    for (const m in (await st('a')).mix) await act('a', 'config', 'mix', m + (m === 'pojedynek' ? ':0' : ':1'));
+    await act('a', 'config', 'mode', 'mix');
+    await act('a', 'start');
+    await phase('a', 'stake');
+    await act('a', 'stake', '', word(80));
+    await act('b', 'stake', '', 'Śniadanie do łóżka w sobotę, z kawą i świeżymi rogalikami z piekarni na rogu ul.');
+    await phase('a', 'question');
+  }, [['screen', SCREEN], ['a', ONE]]),
+  step('mix', 'koperta', () => auto(ALL, S => S.a.phase === 'end', { agree: (n, s) => s.round % 3 > 0 }), async () => [['screen', SCREENS], ['a', PHONE], ['b', PHONE]]),
+  step('mix', 'koperta-bez-telefonu', async () => { // the line about the lost phones stays clear of it
+    const s = await st('screen'), off = ps => ps.map(p => ({ ...p, online: false }));
+    await still('screen', { ...s, players: off(s.players), pairs: s.pairs.map(p => ({ ...p, players: off(p.players) })) });
+  }, [['screen-stop', SCREENS]]),
+  step('mix', 'nagroda', async () => {
+    await auto(ALL, S => S.a.end === 'wygrana' && !S.a.sealed);
+    w.prize = await until('screen', s => s.end === 'wygrana' && !s.sealed, 'the prize');
+  }, [['screen', SCREENS], ['a', PHONE]]),
+  step('mix', 'nagroda-remis', () => still('screen', { ...w.prize, winner: -1, stakes: [word(80), 'Śniadanie do łóżka'] }), [['screen-stop', SCREENS]]),
+  step('mix', 'zgodnosc', () => auto(ALL, S => S.a.end === 'zgodnosc'), [['screen', SCREENS], ['a', ONE]]),
+  step('mix', 'pogadanie', () => auto(ALL, S => S.a.end === 'pogadanie'), [['screen', SCREENS], ['a', ONE]]),
+  step('mix', 'koniec', () => auto(ALL, over), [['screen', SCREENS], ['a', PHONE]]),
+  step('lobby', 'do-odebrania', async () => {
+    await toMenu();
+    await w.p.a.locator('.prizes summary').click();
+  }, [['a', PHONES]]),
+);
+duo('pojedynek',
+  // The duel: no screen of it lasts long, so its states are caught on the way and shot from pages cut off from the game.
+  step('pojedynek', 'wyscig', async () => {
+    await game('pojedynek');
+    w.caught = await race(ALL);
+    // a race has only some of the small games in it: the others are drawn from the states of one that was
+    for (const stage of ['play', 'result']) {
+      const S = ['serce', 'policz', 'inny', 'stoper'].map(g => w.caught[`${g}-${stage}`]).find(Boolean);
+      for (const game of ['serce', 'policz', 'inny', 'stoper']) w.caught[`${game}-${stage}`] ||= Object.fromEntries(Object.entries(S).map(([n, s]) => [n, { ...s, duel: { ...s.duel, game } }]));
+    }
+  }),
+  ['quiz-start', 'quiz-play', 'quiz-result', 'szybko-play', 'szybko-result', 'wymien-start', 'wymien-play', 'wymien-judge', 'wymien-result', 'serce-play', 'serce-result',
+    'policz-play', 'inny-play', 'stoper-play', 'stoper-result', 'koniec'].map(k => step('pojedynek', k, () => stills(k), [['screen-stop', k === 'quiz-play' ? SCREENS : SCREEN], ['a-stop', /play/.test(k) ? PHONES : ONE], ['b-stop', ONE]])),
+  step('pojedynek', 'przerwa', async () => {
+    await toMenu();
+    await game('pojedynek');
+    await offline('b', true);
+    await until('a', s => s.duel?.stage === 'pause', 'pause', 40000); // the task that is on goes to its end first
+  }, [['screen', SCREEN], ['a', ONE]], { net: true }),
+  step('pojedynek', 'po-przerwie', async () => {
+    await offline('b', false);
+    await until('a', s => s.duel && s.duel.stage !== 'pause', 'the race goes on');
+    await act('a', 'quit');
+    await act('b', 'quit');
+    await phase('a', 'lobby');
+  }, [], { net: true }),
+);
+duo('wyzwania',
   // Wyzwania: truth, the clock, a secret dare, every penalty, the finale. The cards come in random order,
   // so a long game is played until each was seen (and once more if one did not come up).
   step('wyzwania', 'prawda-czy-wyzwanie', async () => {
@@ -830,11 +1014,15 @@ flow('tryby', () => world({ edge: true }),
   step('wyzwania', 'prawda', async () => {
     await until(w.doer, s => s.q.kind === 'dare', 'the truth');
   }, async () => [[w.doer, PHONE], [other(w.doer), PHONE], ['screen', SCREENS]]),
-  ...dareSteps(),
+  dareSteps().slice(0, 7),
+);
+duo('wyzwania-kary',
+  step('wyzwania', 'kary', () => game('wyzwania', { tone: 'ostro', length: 'srednia' })),
+  dareSteps(['sekretne', 'stoper-gotowy']).slice(7),
 );
 // The dare states as steps; one driver plays the game and stops at each state not yet shot.
-function dareSteps() {
-  const seen = new Set();
+function dareSteps(shot = []) {
+  const seen = new Set(shot);
   const kindOf = s => {
     if (s.phase === 'end') return 'koniec';
     if (s.phase !== 'question' || s.mode !== 'wyzwania') return null;
@@ -896,15 +1084,6 @@ function dareSteps() {
     step('wyzwania', 'kara-wybor', reach('kara-wybor'), shots(ONE, PHONE, SCREEN)),
     step('wyzwania', 'final', reach('final'), shots(PHONE, PHONE, SCREENS)),
     step('wyzwania', 'koniec', reach('koniec'), [['screen', SCREENS], ['a', ONE]]),
-    step('rocznica', 'pytanie', async () => {
-      await toMenu();
-      if (await game('rocznica') === false) return 'za mało wspólnej historii';
-    }, [['screen', SCREENS], ['a', ONE]]),
-    step('rocznica', 'wynik-z-przeszloscia', async () => {
-      await auto(ALL, S => S.a.phase === 'reveal');
-      await phase('screen', 'reveal');
-    }, [['screen', SCREEN]]),
-    step('rocznica', 'koniec', () => auto(ALL, S => S.a.phase === 'end'), [['screen', SCREENS], ['a', ONE]]),
   ];
 }
 
@@ -915,7 +1094,7 @@ flow('dane', () => world({ backup: 'typowa', pack: true }),
     await join('a', 'Natalia', { form: 'f' });
     await join('b', 'Kuba', { form: 'm' });
     await until('a', s => s.players.length === 2 && s.players.every(p => p.online), 'both players');
-    await w.p.a.locator('details').evaluate(d => { d.open = true; });
+    await menu('a', 0, true);
   }, [['a', PHONE], ['screen', WIDE]]),
   step('kapsula', 'jeden-list', async () => {
     const s = await st('a');
@@ -937,23 +1116,24 @@ flow('dane', () => world({ backup: 'typowa', pack: true }),
   }, [['screen', SCREEN], ['a', PHONE]]),
   step('skala', 'koniec-najwyzszy-wynik', async () => {
     await act('a', 'list');
-    await game('skala', { length: 'dluga' });
+    await game('skala');
     await auto(ALL, S => S.a.phase === 'end');
-  }, [['screen', SCREENS], ['a', PHONE]]),
+    for (const n of ['screen', 'a']) await still(n, { ...await st(n), points: [1080, 1079], winner: 0 });
+  }, [['screen-stop', SCREENS], ['a-stop', PHONE]]),
   step('kopia', 'za-dluga-lista', async () => {
     await toMenu();
     const bad = JSON.parse(readFileSync(fixtures + 'pusta.json', 'utf8'));
     bad.yes = [{ text: 'x'.repeat(201), done: false }];
     writeFileSync(`${DUET_TMP}/za-dluga.json`, JSON.stringify(bad));
-    await w.p.a.locator('details').evaluate(d => { d.open = true; });
-    await w.p.a.locator('details input[type=file]').setInputFiles(`${DUET_TMP}/za-dluga.json`);
+    await menu('a', 0, true);
+    await w.p.a.locator('input[type=file]').setInputFiles(`${DUET_TMP}/za-dluga.json`);
     await w.p.a.getByRole('button', { name: 'Wczytaj', exact: true }).click();
     await w.p.a.locator('#err:not(:empty)').waitFor();
     console.log('  ✔ serwer odrzucił kopię z pozycją listy z 201 znaków');
   }, [['a', ONE]], { refused: true }),
   step('kopia', 'wczytana-ogromna', async () => {
     writeFileSync(`${DUET_TMP}/ogromna.json`, JSON.stringify(huge()));
-    await w.p.a.locator('details input[type=file]').setInputFiles(`${DUET_TMP}/ogromna.json`);
+    await w.p.a.locator('input[type=file]').setInputFiles(`${DUET_TMP}/ogromna.json`);
     await w.p.a.getByRole('button', { name: 'Wczytaj', exact: true }).click();
     await w.p.a.getByText('Kopia wczytana.').waitFor();
   }, [['a', PHONE]]),
@@ -973,7 +1153,6 @@ flow('dane', () => world({ backup: 'typowa', pack: true }),
   step('lista-tak', '200-pozycji', async () => {
     await hide('profile', 'Profil pary')();
     await show('list', 'Wasze wspólne TAK');
-    await w.p.a.locator('details').evaluate(d => { d.open = true; }); // the list is under "Więcej opcji"
     await w.p.a.locator('.yes').scrollIntoViewIfNeeded();
   }, [['screen', SCREENS], ['a', PHONE]]),
   step('rocznica', 'z-kopii', async () => {
@@ -1001,17 +1180,16 @@ flow('otoczenie', () => world(),
     await w.p.a.locator('.sheet').waitFor();
   }, [['a', [...PHONE, '280x653']]]),
   step('pytanie', 'potwierdzenie', async () => {
-    await w.p.a.getByRole('button', { name: 'Pomiń rundę' }).click();
+    await w.p.a.getByRole('button', { name: 'Pomiń za karę' }).click();
   }, [['a', [...PHONE, '280x653']]]),
-  step('glosowanie', 'pominac', async () => {
+  step('kara', 'za-pominiecie', async () => { // at once, nobody is asked
     await w.p.a.getByRole('button', { name: 'Pomiń', exact: true }).click();
-    await until('b', s => s.vote, 'the vote');
-  }, [['b', [...PHONE, 'zoom200']], ['a', ONE], ['screen', SCREEN]]),
+    await until('b', s => ['choose', 'dare'].includes(s.q?.kind), 'the penalty');
+  }, [['b', PHONE], ['a', ONE], ['screen', SCREEN]]),
   step('glosowanie', 'zakonczyc', async () => {
-    await act('b', 'no');
     await act('b', 'quit');
-    await until('a', s => s.vote?.kind === 'quit', 'the vote');
-  }, [['a', PHONE], ['screen', WIDE]]),
+    await until('a', s => s.vote, 'the vote');
+  }, [['a', [...PHONE, 'zoom200']], ['b', ONE], ['screen', SCREEN]]),
   step('glosowanie', 'glosujacy-rozlaczony', async () => {
     await offline('b', true);
     await until('a', s => !s.players[1 - s.me].online, 'b offline');
@@ -1026,7 +1204,7 @@ flow('otoczenie', () => world(),
   step('wynik', 'bez-polaczenia', () => offline('a', true), [['a', ONE], ['screen', WIDE]], { net: true }),
   step('wynik', 'polaczenie-wraca', () => offline('a', false), [['a', ONE]], { net: true }),
   step('restart-serwera', 'w-trakcie-rundy', async () => {
-    await auto(ALL, S => S.a.phase === 'question' && S.a.round === 2);
+    w.round = (await auto(ALL, S => S.a.phase === 'question' && S.a.round > 1)).a.round;
     await act('a', 'answer', '', '0');
     await stopServer();
     await w.p.a.locator('body.offline').waitFor({ state: 'attached' });
@@ -1034,7 +1212,7 @@ flow('otoczenie', () => world(),
   step('restart-serwera', 'po-powrocie', async () => {
     await startServer(w.dir);
     await w.p.a.locator('body:not(.offline)').waitFor({ state: 'attached', timeout: 30000 });
-    await until('a', s => s.phase === 'question' && s.round === 2, 'round 2 back', 30000);
+    await until('a', s => s.phase === 'question' && s.round === w.round, 'the round back', 30000);
   }, [['a', ONE], ['b', ONE], ['screen', WIDE]], { net: true }),
   step('wolna-siec', 'ladowanie', async () => {
     // a third phone on a slow network: every request 2 s late
@@ -1054,7 +1232,7 @@ flow('otoczenie', () => world(),
   step('koniec', 'otoczenie', async () => {
     await until('b', s => s.myAnswer != null || s.phase !== 'question', 'the slow answer'); // or auto() answers again and the late one is refused
     await w.p.b.context().unroute('**/api/**');
-    await auto(ALL, S => S.a.phase === 'end');
+    await auto(ALL, over);
   }, [['screen', WIDE, { env: ENV }], ['a', ['390x844'], { env: ENV }]]),
   step('koniec', 'czeka-na-rewanz', () => act('a', 'again'), [['a', ONE], ['screen', SCREEN]]),
   step('koniec', 'bez-polaczenia', () => offline('a', true), [['a', ONE]], { net: true }),
@@ -1065,7 +1243,7 @@ flow('otoczenie', () => world(),
 // ---- run ----
 let failed = 0;
 for (const f of flows) {
-  if (only && !f.steps.some(s => only.test(s.id))) continue;
+  if (only && !f.steps.some(s => only.test(s.id)) || FLOW && !new RegExp(FLOW).test(f.name)) continue;
   console.log(`\n=== ${f.name}`);
   try {
     await f.setup();

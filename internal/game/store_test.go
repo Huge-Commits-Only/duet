@@ -63,9 +63,8 @@ func TestBan(t *testing.T) {
 	}
 	g.Act("a", "config", "mode", "kto")
 	g.Act("a", "start", "", "")
-	for g.phase != "end" {
-		all(g, "skip")
-	}
+	playThrough(g, same)
+	lastScreen(g)
 	if err := g.Act("b", "again", "", ""); err != nil || g.phase != "end" {
 		t.Fatalf("one tap of Jeszcze raz took the result away from the other one: %v phase=%s", err, g.phase)
 	}
@@ -138,5 +137,59 @@ func TestDamagedTypeStartsEmpty(t *testing.T) {
 	}
 	if kept, _ := filepath.Glob(filepath.Join(dir, "yes.json.corrupt-*")); len(kept) != 1 {
 		t.Fatalf("the unreadable list must stay on disk: %v", kept)
+	}
+}
+
+// The end comes in screens: the envelope first, opened by a tap, and the prize stays in the menu until it is ticked off.
+func TestPrize(t *testing.T) {
+	g := started(t, "znasz") // a asks for a massage, b for washing up
+	guest := g.Subscribe("c")
+	g.JoinAs("c", "Ewa", "#0000ff", "", g.key, 1) // sits down to watch: the prize is still won
+	for g.phase == "question" {
+		g.Act("a", "answer", "", "0")
+		g.Act("b", "answer", "", map[bool]string{true: "0", false: "1"}[g.subj == 0]) // only b guesses right
+		all(g, "next")
+	}
+	if v := viewOf(g, "a"); v.End != "wygrana" || !v.Sealed || v.Stakes != nil || strings.Contains(string(g.view("")), "zmywanie") {
+		t.Fatalf("the prize waits in its envelope: %+v", v)
+	}
+	if g.Act("a", "next", "", "") == nil || g.Act("a", "again", "", "") == nil {
+		t.Fatal("nobody gets past a closed envelope")
+	}
+	if err := g.Act("b", "open", "", ""); err != nil || endView(g, "").Stakes != [2]string{"", "zmywanie"} || endView(g, "").Winner != 1 {
+		t.Fatalf("b won, so only b's stake comes out: %v %+v", err, endView(g, ""))
+	}
+	g.Act("a", "next", "", "")
+	if g.endStep != 0 {
+		t.Fatal("the next screen waits for both")
+	}
+	if g.Act("b", "next", "", ""); viewOf(g, "a").End != "zgodnosc" || g.Act("a", "again", "", "") == nil {
+		t.Fatalf("then how well the answers matched: %+v", viewOf(g, "a").End)
+	}
+	if lastScreen(g); viewOf(g, "a").End != "koniec" {
+		t.Fatalf("the last screen: %s", viewOf(g, "a").End)
+	}
+	all(g, "quit")
+	g.Unsubscribe(guest)
+
+	want := []prize{{For: "Jan", From: "Natalia", Text: "zmywanie"}}
+	same := func(ps []prize) bool {
+		return slices.EqualFunc(ps, want, func(a, b prize) bool { return a.For == b.For && a.From == b.From && a.Text == b.Text && a.ID != "" })
+	}
+	if !same(viewOf(g, "a").Prizes) || !same(disk(g).prizes) {
+		t.Fatalf("to be claimed, also tomorrow: %+v", viewOf(g, "a").Prizes)
+	}
+	copied, _ := g.Backup("a")
+	id := viewOf(g, "a").Prizes[0].ID
+	if g.Act("a", "claimed", "", "nic") == nil || g.Act("a", "claimed", "", id) != nil || len(disk(g).prizes) != 0 {
+		t.Fatal("ticking it off takes it away for good")
+	}
+	if err := g.Restore("a", copied); err != nil || !same(viewOf(g, "a").Prizes) {
+		t.Fatalf("a backup holds the prizes: %v %+v", err, viewOf(g, "a").Prizes)
+	}
+	// guests at the table do not see what the couple at home owe each other
+	g.Subscribe("c")
+	if g.JoinAs("c", "Ewa", "#0000ff", "", g.key, 1); viewOf(g, "a").Prizes != nil || g.Act("a", "claimed", "", id) == nil {
+		t.Fatal("guests see the prizes")
 	}
 }

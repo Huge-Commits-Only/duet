@@ -33,8 +33,7 @@ func (g *Game) hasBots() bool {
 // toggleBot gives a player who sits alone a bot for a partner, or takes that bot away.
 func (g *Game) toggleBot(p *pair) error {
 	if i := slices.IndexFunc(p.players, func(pl *player) bool { return pl.Bot }); i >= 0 {
-		p.players = slices.Delete(p.players, i, i+1)
-		p.stakes = [2]string{}
+		p.leave(i)
 		return nil
 	}
 	if len(p.players) != 1 {
@@ -102,10 +101,34 @@ func (g *Game) botMove(p *pair, me int) (act, key, value string, wait time.Durat
 		return
 	case "blef":
 		switch {
+		case g.stmts == nil && me == g.subj && g.cur.Kind == "zdanie":
+			return "answer", pick(2), "lody pistacjowe w środku nocy", botDelay
 		case g.stmts == nil && me == g.subj:
-			return "answer", pick(3), "Byłem kiedyś w Japonii\nUmiem żonglować trzema piłkami\nBoję się motyli", botDelay
+			return "answer", "", "pizza\nsushi\npierogi", botDelay
 		case g.stmts != nil && me != g.subj && p.answers[me] < 0:
-			return "answer", "", pick(3), 3 * botDelay
+			return "answer", "", pick(g.maxAnswer() + 1), 3 * botDelay
+		}
+		return
+	case "pojedynek":
+		if _, tapped := g.duel.taps[p.players[me].ID]; g.duel.Stage != "play" || tapped {
+			return
+		}
+		// a beatable opponent: right two times out of five, and not too fast
+		ms := 2000 + rand.IntN(4000)
+		switch val := strconv.Itoa(rand.IntN(5)/3) + ":"; g.duel.Kind {
+		case "quiz":
+			if right := rand.IntN(5) < 2; right {
+				return "answer", "", strconv.Itoa(g.duel.seed) + ":" + strconv.Itoa(ms), time.Duration(ms) * duelPace / 1000
+			}
+			return "answer", "", pick(4) + ":" + strconv.Itoa(ms), time.Duration(ms) * duelPace / 1000
+		case "szybko":
+			return "answer", "", val + pick(2), time.Duration(ms) * duelPace / 1000
+		case "refleks":
+			took := map[string]int{"serce": 300 + rand.IntN(500), "stoper": 50 + rand.IntN(600)}[g.duel.Game]
+			if took == 0 {
+				took = ms
+			}
+			return "answer", "", "0:" + strconv.Itoa(took), time.Duration(ms+2000) * duelPace / 1000
 		}
 		return
 	}
@@ -138,6 +161,9 @@ func (g *Game) botsThink() {
 			act, _, _, wait := g.botMove(p, me)
 			// one timer per situation: the same question may be looked at many times while others act
 			stage := fmt.Sprint(g.epoch, g.round, g.pending != nil, g.stmts != nil, len(g.strokes) == 0, g.kara, g.chosen)
+			if g.duel != nil {
+				stage += fmt.Sprint(g.duel.Task)
+			}
 			if act == "" || g.botStage[pl.ID] == stage {
 				continue
 			}

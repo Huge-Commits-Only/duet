@@ -76,6 +76,14 @@ func TestQuestionComesBack(t *testing.T) {
 	if v.Before == nil || v.Before.When != "w marcu" || v.Before.Said != [2]string{} {
 		t.Fatalf("question view: %+v, want when without the old answers", v.Before)
 	}
+	r := New(g.store.dir) // what if b skips it, and the server restarts during the penalty
+	r.Subscribe("b")
+	r.Act("b", "skip", "", "")
+	r.Flush()
+	v.Before = nil
+	if json.Unmarshal(New(g.store.dir).view("b"), &v); v.Before != nil {
+		t.Fatalf("the penalty was asked before: %+v", v.Before)
+	}
 	g.Act("a", "answer", "", "1") // Natalia changed her mind
 	g.Act("b", "answer", "", "0")
 	json.Unmarshal(g.view(""), &v)
@@ -123,7 +131,7 @@ func TestAnniversary(t *testing.T) {
 		t.Fatalf("an anniversary without history: %v", err)
 	}
 	g.Act("a", "config", "mode", "skala")
-	g.Act("a", "start", "", "")
+	begin(g, "a")
 	gaps := []string{"5", "60", "15", "90"}
 	playThrough(g, func(r int) (string, string) { return "0", gaps[r%len(gaps)] })
 	g.Act("b", "letter", "", "Za rok gramy dalej")
@@ -133,7 +141,7 @@ func TestAnniversary(t *testing.T) {
 	g.Act("a", "letters", "", "") // opened in the menu…
 	g.Act("a", "letters", "", "")
 	g.Act("a", "config", "mode", "rocznica")
-	if err := g.Act("a", "start", "", ""); err != nil {
+	if err := begin(g, "a"); err != nil {
 		t.Fatal(err)
 	}
 	if g.rounds != 8 {
@@ -156,6 +164,11 @@ func TestAnniversary(t *testing.T) {
 	json.Unmarshal(g.view("a"), &v)
 	if len(v.Letters) != 1 || !v.Scored { // …and back at the end of the anniversary
 		t.Fatalf("end of the anniversary: %+v", v)
+	}
+	lastScreen(g)
+	leave(t, g, "a", "b") // the phones go dark, the projector stays on the last screen
+	if end := viewOf(g, "").End; end != "koniec" {
+		t.Fatalf("the last screen turned into %q", end)
 	}
 }
 

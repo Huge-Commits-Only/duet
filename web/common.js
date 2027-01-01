@@ -1,6 +1,9 @@
 // Shared by the projector and the phones.
 const $ = id => document.getElementById(id);
 
+// A one-letter word keeps to the next one ("w domu", "i Ty"), so a wrapped line never ends with it.
+const tie = t => typeof t !== 'string' ? t : t.replace(/(^|[\s(„])([aiouwz]) /gi, '$1$2\u00a0').replace(/(\s)([aiouwz]) /gi, '$1$2\u00a0'); // twice: "i w domu"
+
 // h('div', {className: 'x'}, child, ...) -> element; null/false children are skipped.
 // ariaLabel, ariaPressed… and role become attributes: browsers before 2023 have no such properties.
 function h(tag, props, ...kids) {
@@ -8,7 +11,7 @@ function h(tag, props, ...kids) {
   for (const [k, v] of Object.entries(props || {})) {
     if (k === 'role' || k.startsWith('aria')) { if (v != null) el.setAttribute(k === 'role' ? k : 'aria-' + k.slice(4).toLowerCase(), v); } else el[k] = v;
   }
-  el.append(...kids.flat(Infinity).filter(k => k != null && k !== false));
+  el.append(...kids.flat(Infinity).filter(k => k != null && k !== false).map(tie));
   return el;
 }
 
@@ -35,16 +38,36 @@ function morph(parent, kids) {
   while (parent.childNodes.length > kids.length) parent.lastChild.remove();
 }
 
-// The menu shows each game as a card: an icon and what it is about, in a few words.
+// Each game: an icon, a few words on what it is about, and the two colors that light up the background while it is on
+// (deep ones, so the text over them stays readable).
 const MODE_INFO = {
-  wolisz: ['🤔', 'Dwie opcje, liczy się zgodność'], kto: ['👉', 'Wskazujecie, kogo dotyczy pytanie'],
-  nigdy: ['🙊', 'Zdarzyło się czy nigdy?'], znasz: ['🧩', 'Jedno odpowiada, drugie zgaduje'],
-  skala: ['🎚️', 'Suwak od 0 do 100 i zgadywanie'], szacowanie: ['🔢', 'Liczba o sobie, partner zgaduje'],
-  telepatia: ['🔮', 'Czy wpiszecie to samo słowo?'], tak: ['✅', 'Tak albo nie, liczą się wspólne TAK'],
-  rozmowy: ['🕯️', 'Karty do rozmowy, bez punktów'], wyzwania: ['🎯', 'Prawda albo zadanie'],
-  blef: ['🃏', 'Dwie prawdy i jedno kłamstwo'], rysowanie: ['🎨', 'Rysujesz palcem, partner zgaduje'],
-  rocznica: ['🎂', 'Pytania z Waszej historii'], mix: ['🎲', 'Gra sama miesza tryby'],
+  wolisz: ['🤔', 'Dwie opcje, liczy się zgodność', '#ff3d9a', '#2a8fd8'], kto: ['👉', 'Wskazujecie, kogo dotyczy pytanie', '#ff6f91', '#9b5cff'],
+  nigdy: ['🙊', 'Zdarzyło się czy nigdy?', '#e85cff', '#5b7cff'], znasz: ['🧩', 'Jedno odpowiada, drugie zgaduje', '#18a89c', '#5b7cff'],
+  skala: ['🎚️', 'Suwak od 0 do 100 i zgadywanie', '#9b5cff', '#ff3d9a'], szacowanie: ['🔢', 'Liczba o sobie, partner zgaduje', '#2a8fd8', '#9b5cff'],
+  telepatia: ['🔮', 'Czy wpiszecie to samo słowo?', '#7a5cff', '#18a89c'], tak: ['✅', 'Tak albo nie, liczą się wspólne TAK', '#17a06a', '#2a8fd8'],
+  rozmowy: ['🕯️', 'Karty do rozmowy, bez punktów', '#e8765a', '#c24bd6'], wyzwania: ['🎯', 'Prawda albo zadanie', '#ff4d6d', '#9b5cff'],
+  blef: ['🃏', 'Prawda czy ściema?', '#a678f5', '#ff3d9a'], rysowanie: ['🎨', 'Rysujesz palcem, partner zgaduje', '#2a8fd8', '#18a89c'],
+  pojedynek: ['⚔️', 'Szybki wyścig do 15 punktów', '#ff3d5c', '#3d7bff'], rocznica: ['🎂', 'Pytania z Waszej historii', '#e070a8', '#a678f5'],
+  mix: ['🎲', 'Gra sama przeplata tryby', '#ff3d9a', '#9b5cff'],
 };
+// the background of both pages takes the colors of the game that is on (see body in style.css)
+function tint(mode) {
+  const [, , one, two] = MODE_INFO[mode] || MODE_INFO.mix;
+  document.documentElement.style.setProperty('--m1', one);
+  document.documentElement.style.setProperty('--m2', two);
+}
+
+// The tasks of a duel, by duel.game or duel.kind: an icon, a name and how to play.
+const TASKS = {
+  quiz: ['🧠', 'Quiz', 'Kto pierwszy odpowie dobrze, dostaje więcej punktów'],
+  szybko: ['💞', 'Kto kogo lepiej zna', 'Najpierw swój wybór, potem wybór partnera'],
+  serce: ['❤️', 'Złap serce', 'Kto pierwszy stuknie, gdy serce się zapali?'],
+  policz: ['🧮', 'Policz serca', 'Ile serc jest na telefonie? Liczy się czas'],
+  inny: ['🔎', 'Znajdź inny', 'Jeden znak różni się od reszty'],
+  stoper: ['⏱️', 'Stoper', 'Kto zatrzyma zegar najbliżej 5,00?'],
+  wymien: ['🗣️', 'Wymień 3', 'Trzy rzeczy na głos, zanim minie 10 sekund'],
+};
+const taskOf = d => TASKS[d.game || d.kind] || ['⚔️', 'Pojedynek', ''];
 
 const optName = (s, key) => (s.menu[key].find(o => o.id === s.cfg[key]) || {}).name || '';
 const percent = s => s.rounds ? Math.round(100 * s.matches / s.rounds) : 0;
@@ -61,7 +84,8 @@ const roundText = s => `${cardMode(s) ? 'Karta' : 'Runda'} ${s.round} z ${s.roun
 const stage = s => s.step.slice(0, s.step.lastIndexOf(':'));
 
 // whose turn it is in dares, bluffs and drawings: their name, big and in their color
-const spot = (label, p) => h('div', { className: 'spot', style: '--c:' + p.color }, h('small', {}, label), h('b', {}, p.name));
+// (a finale for nobody in particular is for both)
+const spot = (label, p) => h('div', { className: 'spot', style: '--c:' + (p ? p.color : '#fff') }, h('small', {}, label), h('b', {}, p ? p.name : 'Was obojga'));
 // a question asked again: when it was before and, in the reveal, what each of the two said then
 const againLine = s => s.before && h('p', { className: 'again' }, s.before.said.some(Boolean)
   ? [`🔁 ${s.before.when[0].toUpperCase()}${s.before.when.slice(1)}: `, s.players.map((p, i) => s.before.said[i] && [i > 0 && ' · ', h('b', { style: 'color:' + p.color }, p.name), ': ' + s.before.said[i]])]
@@ -80,20 +104,30 @@ const modeName = s => (s.menu.mode.find(o => o.id === s.mode) || {}).name || '';
 
 // Headline of a reveal.
 function verdict(s) {
+  if (s.duel) {
+    const x = s.duel.sides[s.duel.side];
+    return { hit: true, text: `${x.names.length > 1 ? 'Wygrywają' : 'Wygrywa'} ${sideName(x)}! ${s.duel.sides.map(x => x.points).join(' : ')}` };
+  }
   const m = s.mode, who = guesser(s);
   const text =
     m === 'skala' || m === 'szacowanie' ? `Różnica ${Math.abs(s.answers[0] - s.answers[1])} · ` + (s.gain ? `+${s.gain} pkt: ${who.name}` : 'bez punktów')
     : m === 'znasz' ? (s.hit ? `Trafione! +1 pkt: ${who.name}` : 'Pudło!')
-    : m === 'blef' ? (s.hit ? `Kłamstwo wykryte! +1 pkt: ${who.name}` : `Blef się udał! +1 pkt: ${subj(s).name}`)
+    : m === 'blef' ? (s.hit ? `Rozgryzione! +1 pkt: ${who.name}` : `Blef się udał! +1 pkt: ${subj(s).name}`)
     : m === 'rysowanie' ? (s.hit ? `Zgadnięte! +2 pkt: ${who.name}, +1 pkt: ${subj(s).name}` : 'Hasło nieodgadnięte')
     : m === 'telepatia' ? (s.hit ? 'Telepatia! To samo słowo' : 'Tym razem inne słowa')
     : s.hit ? 'Zgodni!' : 'Tym razem inaczej';
   return { hit: m === 'skala' || m === 'szacowanie' ? s.gain > 0 : s.hit, text };
 }
 
+// The result comes out after a drum roll: how long after the reveal, in seconds. The projector, its sound and the
+// flash of the phones keep to it.
+const verdictAt = s => s.duel ? .3 : s.q.kind === 'scale' && !ranked(s) ? 2 : 1.4;
+
 // a long name shortened where room is scarce (the top bar): "Aleksandra-Maria" is "Aleksandra"
 const short = n => { const f = [...n.split(/[ -]/)[0]]; return f.length > 11 ? f.slice(0, 10).join('') + '…' : f.join(''); }; // by characters: an emoji is two code units
 const score = s => `${s.players[0].name} ${s.points[0]} : ${s.points[1]} ${s.players[1].name}`;
+// one side of a duel: a player, or a couple when several play
+const sideName = x => x.names.map(short).join(' i ');
 const chips = items => h('div', { className: 'list' }, items.map(t => h('span', {}, t)));
 
 // With several couples, dares, bluffs and drawings go round the table: s.active is the couple playing now.
@@ -104,8 +138,8 @@ const ranked = s => s.multi && !s.active; // everyone answers at once: the proje
 const pairName = p => p.players.map(x => x.name).join(' i ');
 function ranking(s, round) {
   const rows = [...s.pairs].sort((a, b) => b.score - a.score);
-  return h('table', { className: 'ranking' }, rows.map((p, i) => h('tr', { className: round && p.hit ? 'hit' : '' },
-    h('td', {}, `${i + 1}.`),
+  return h('table', { className: 'ranking' }, rows.map((p, i) => h('tr', { className: round && p.hit ? 'hit' : '', style: '--i:' + i },
+    h('td', {}, `${rows.findIndex(x => x.score === p.score) + 1}.`), // as many points, the same place
     h('td', {}, pairName(p), round && p.detail && h('small', {}, p.detail)),
     round && h('td', {}, p.gain ? `+${p.gain}` : p.hit ? '✓' : '✗'),
     h('td', {}, `${p.score} pkt`))));
@@ -113,43 +147,34 @@ function ranking(s, round) {
 
 // Polish plural: 1 wieczór, 2-4 wieczory (but 12-14 wieczorów), 5+ wieczorów.
 const plural = (n, one, few, many) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
-// wishes won when the partner passed on a truth or dare, to claim tonight
-const coupons = s => (s.coupons || []).map((n, i) => n > 0 && s.players[i] && h('p', { className: 'stake', style: '--c:' + s.players[i].color },
-  `🎟️ ${s.players[i].name}: ${n} ${plural(n, 'kupon', 'kupony', 'kuponów')} na życzenie, spełnia ${s.players[1 - i].name}`));
 
-// End of game: compatibility (or the mutual yeses), points and the revealed rewards.
-// phone: the phone's version, without what is read together on the projector (talk, letters)
-function summary(s, phone = false) {
-  if (s.multi) {
-    const top = Math.max(...s.pairs.map(p => p.score)), best = s.pairs.filter(p => p.score === top);
-    return [
-      h('p', { className: 'dim' }, 'Najbardziej zgrana para'),
-      h('h2', { className: 'hit' }, best.length === 1 ? pairName(best[0]) : 'Remis na szczycie!'),
-      ranking(s),
-      s.found && h('p', { className: 'dim' }, 'Wasze wspólne TAK z tego wieczoru'),
-      s.found && chips(s.found),
-      phone && coupons(s), // the projector shows every couple at once, the coupons are each couple's own
-    ];
-  }
-  if (s.cfg.mode === 'rozmowy') return [h('h2', {}, 'Koniec rozmowy'), h('p', { className: 'dim' }, 'Dobrze było pogadać.')];
-  const tak = s.cfg.mode === 'tak';
-  // what the headline number counts depends on the game
-  const count = { tak: 'Wspólne TAK', wyzwania: 'Zaliczone zadania', blef: 'Wykryte kłamstwa', rysowanie: 'Odgadnięte hasła' }[s.cfg.mode];
-  const together = s.cfg.mode === 'mix' || s.cfg.mode === 'rocznica';
-  return [
-    h('p', { className: 'dim' }, count || (together ? 'Wspólny wynik' : 'Wasza zgodność')),
-    tak ? h('div', { className: 'big half' }, String(s.matches))
-      : ring(s.matches / (s.rounds || 1), 'gauge', h('div', { className: 'big' + (count ? ' half' : '') }, count ? `${s.matches} z ${s.rounds}` : percent(s) + '%')),
-    !tak && s.found && h('p', { className: 'dim' }, 'Wasze wspólne TAK z tego wieczoru'),
-    s.found && chips(s.found),
-    s.scored && h('h2', {}, s.winner < 0 ? 'Remis!' : `Wygrywa ${s.players[s.winner].name}!`),
-    s.scored && h('p', {}, score(s)),
-    (s.stakes || []).map((t, i) => t && h('p', { className: 'stake', style: '--c:' + s.players[i].color }, `Nagroda dla: ${s.players[i].name} · ${t}`)),
-    coupons(s),
-    // where the two answers were furthest apart: something to talk about after the game
-    !phone && s.talk && [h('p', { className: 'dim' }, 'Do pogadania'), h('div', { className: 'talk' }, s.talk.map(q => h('p', {}, q)))],
-    !phone && s.letters && [h('p', { className: 'dim' }, '📬 Wasze listy z kapsuły czasu'), letterList(s.letters)],
-  ];
+// "Wieczór mix" as it is set: "23 rundy, ok. 45 min".
+const mixText = s => {
+  const n = Object.values(s.mix).reduce((a, n) => a + n, 0);
+  return n ? `${n} ${plural(n, 'runda', 'rundy', 'rund')}, ok. ${s.mixMins} min` : 'Włączcie choć jeden tryb';
+};
+
+// How well the two matched: a percentage, or what the game counts instead ("Zaliczone zadania 10 z 14").
+const COUNTS = { tak: 'Wspólne TAK', wyzwania: 'Zaliczone zadania', blef: 'Odkryte prawdy', rysowanie: 'Odgadnięte hasła' };
+const matchName = s => COUNTS[s.cfg.mode] || (s.cfg.mode === 'mix' || s.cfg.mode === 'rocznica' ? 'Wspólny wynik' : 'Wasza zgodność');
+const matchText = s => s.cfg.mode === 'tak' ? String(s.matches) : COUNTS[s.cfg.mode] ? `${s.matches} z ${s.rounds}` : percent(s) + '%';
+function winnerText(s) {
+  if (!s.multi) return s.winner < 0 ? 'Remis!' : `Wygrywa ${s.players[s.winner].name}!`;
+  const top = Math.max(...s.pairs.map(p => p.score)), best = s.pairs.filter(p => p.score === top);
+  return best.length === 1 ? `Wygrywają ${pairName(best[0])}!` : 'Remis na szczycie!';
+}
+
+// The last screen of a game, a line for each thing worth keeping: who won, how well the two matched, what there is to claim.
+function recap(s) {
+  if (s.multi) return [h('h2', {}, winnerText(s)), ranking(s), s.found && [h('p', { className: 'dim' }, 'Wasze wspólne TAK'), chips(s.found)]];
+  const line = (icon, label, text, color) => h('div', { className: 'recap', style: color ? '--c:' + color : '' }, h('i', { ariaHidden: true }, icon), h('span', {}, h('small', {}, label), h('b', {}, text)));
+  const lines = [
+    s.scored && line('🏆', winnerText(s), score(s)),
+    s.cfg.mode !== 'rozmowy' && s.rounds > 0 && line('💞', matchName(s), matchText(s)),
+    s.players.map((p, i) => s.stakes?.[i] && line('🎁', `Nagroda dla: ${p.name}`, `„${s.stakes[i]}”`, p.color)),
+    s.players.map((p, i) => s.coupons[i] > 0 && line('🎟️', `Dla: ${p.name}`, `${s.coupons[i]} ${plural(s.coupons[i], 'życzenie', 'życzenia', 'życzeń')} do spełnienia`, p.color)),
+  ].flat().filter(Boolean);
+  return lines.length ? lines : [h('h2', {}, 'Koniec rozmowy'), h('p', { className: 'dim' }, 'Dobrze było pogadać.')];
 }
 
 // A ring of light around a number or a word: it runs out with a clock, or fills up to a result (v: 0-1).
@@ -199,14 +224,18 @@ const ends = q => q.max ? [`0${q.options[0] ? '\u00a0·\u00a0' + q.options[0] : 
   : ['0\u00a0·\u00a0' + q.options[0], q.options[1] + '\u00a0·\u00a0100'];
 
 // Drawings are strokes of x,y,x,y… on a 1000x1000 canvas, on the phone and on the projector alike.
-// Pen colors; a stroke carries its index. As many as drawColors in modes.go.
-const PALETTE = [['#111', 'czarny'], ['#e53935', 'czerwony'], ['#1e66f5', 'niebieski'], ['#2e9e44', 'zielony'], ['#f59e0b', 'pomarańczowy'], ['#8b5a2b', 'brązowy']];
+// Pen colors; a stroke carries its index. As many as drawColors in modes.go. The last one is the eraser: a wide white line.
+const PALETTE = [['#111111', 'czarny'], ['#7b7f8c', 'szary'], ['#8b5a2b', 'brązowy'], ['#e53935', 'czerwony'], ['#ff8a00', 'pomarańczowy'], ['#ffd60a', 'żółty'], ['#8bd450', 'jasnozielony'], ['#2e9e44', 'zielony'],
+  ['#0f766e', 'morski'], ['#22c7e8', 'błękitny'], ['#1e66f5', 'niebieski'], ['#1b2a7a', 'granatowy'], ['#7c3aed', 'fioletowy'], ['#ff4fa3', 'różowy'], ['#9f1239', 'bordowy'], ['#f2b48c', 'cielisty'], ['#ffffff', 'gumka']];
+const ERASER = PALETTE.length - 1;
 function pen(canvas) {
   const c = canvas.getContext('2d');
-  c.lineWidth = 9;
   c.lineCap = c.lineJoin = 'round';
-  c.strokeStyle = '#111';
   return c;
+}
+function dip(c, color = 0) {
+  c.strokeStyle = PALETTE[color][0];
+  c.lineWidth = color === ERASER ? 70 : 9;
 }
 function line(c, x0, y0, x1, y1) {
   c.beginPath();
@@ -217,7 +246,7 @@ function line(c, x0, y0, x1, y1) {
 function paint(c, strokes, colors = []) {
   c.clearRect(0, 0, 1000, 1000);
   for (const [n, st] of strokes.entries()) { // a single point is drawn as a dot
-    c.strokeStyle = PALETTE[colors[n] || 0][0];
+    dip(c, colors[n]);
     for (let i = 0; i < st.length; i += 2) line(c, st[Math.max(0, i - 2)], st[Math.max(1, i - 1)], st[i] + (i ? 0 : .1), st[i + 1]);
   }
 }
@@ -225,12 +254,14 @@ function paint(c, strokes, colors = []) {
 // Live state stream. EventSource reconnects by itself, but iOS Safari can leave it
 // dead after the phone was locked, so reopen it when the page becomes visible again.
 function live(url, onState) {
-  let es, heard;
+  let es, heard, version;
   const open = () => {
     es?.close();
     heard = Date.now();
     es = new EventSource(url);
     es.addEventListener('ping', () => { heard = Date.now(); });
+    // the game was updated while this page was open: its scripts are the old ones
+    es.addEventListener('version', e => { if ((version ||= e.data) !== e.data) location.reload(); });
     es.onmessage = e => { heard = Date.now(); document.body.classList.remove('offline'); onState(JSON.parse(e.data)); };
     es.onerror = () => {
       document.body.classList.add('offline');
@@ -267,6 +298,11 @@ const SFX = { // [frequency Hz, start s, length s, waveform]
   clock: [[1200, 0, .04]],
   ring: [[988, 0, .25], [988, .35, .25], [988, .7, .5]],
   end: [[523, 0, .15], [659, .15, .15], [784, .3, .15], [1047, .45, .6]],
+  roll: Array.from({ length: 22 }, (_, i) => [i % 2 ? 165 : 140, i * .055, .07, 'triangle']), // the drum roll before a result
+  board: [[196, 0, .5, 'triangle'], [392, .05, .5], [587, .12, .7]],
+  count: Array.from({ length: 14 }, (_, i) => [420 + i * 35, i * .11, .05]),
+  go: [[988, 0, .12]],
+  pop: [[330, 0, .07], [880, .05, .18]],
 };
 let audio, muted = false, loud = 1; // loud: the phones are quieter than the projector
 try { audio = new AudioContext(); } catch {}
@@ -277,7 +313,7 @@ function play(name, delay = 0) {
     const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime + delay + at;
     osc.type = type;
     osc.frequency.value = freq;
-    gain.gain.setValueAtTime((type === 'sine' ? .2 : .08) * loud, t);
+    gain.gain.setValueAtTime((type === 'sawtooth' ? .08 : .2) * loud, t);
     gain.gain.exponentialRampToValueAtTime(.001, t + len);
     osc.connect(gain).connect(audio.destination);
     osc.start(t);
@@ -288,18 +324,20 @@ function play(name, delay = 0) {
 // Answers have a shape and a color, the same on the projector and on the phones, so a phone
 // works like a game pad: find the color, tap. In "Kto prędzej" the answers are the players: their colors.
 const SHAPES = ['▲', '◆', '●', '■'];
-const SHAPE_COLORS = ['#ff3d9a', '#3db8ff', '#b98cff', '#2ee6d6']; // the neon of the theme
+const SHAPE_COLORS = ['#ff3d9a', '#3db8ff', '#b98cff', '#1cc0b3']; // the neon of the theme
 const TRUTH_DARE = [['💬', '#9b5cff'], ['🔥', '#ff3d9a']]; // "Prawda" and "Wyzwanie", while they are being picked
 const optColor = (s, i) => s.q?.kind === 'pick' ? TRUTH_DARE[i][1] : s.mode === 'kto' && s.players[i] ? s.players[i].color : SHAPE_COLORS[i % SHAPE_COLORS.length];
 
 const optShape = (s, i) => s.q?.kind === 'pick' ? TRUTH_DARE[i][0] : SHAPES[i];
 
-// A short burst of confetti for a match; purely decorative, and skipped when motion is reduced.
-function confetti() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const box = h('div', { className: 'confetti', ariaHidden: true }, Array.from({ length: 36 }, (_, i) => h('i', {
-    style: `--x:${Math.random() * 100}vw;--d:${(Math.random() * .5).toFixed(2)}s;--r:${Math.round(Math.random() * 720 - 360)}deg;--c:${SHAPE_COLORS[i % 4]}`,
-  })));
+// An explosion of confetti for a match, from the middle of the screen; purely decorative, and skipped when motion is reduced.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+function confetti(delay = 0) {
+  if (still.matches) return;
+  const box = h('div', { className: 'confetti', ariaHidden: true }, Array.from({ length: 90 }, (_, i) => {
+    const a = Math.random() * 2 * Math.PI, far = 15 + Math.random() * 45;
+    return h('i', { style: `--x:${(Math.cos(a) * far * 1.5).toFixed(1)}vmax;--y:${(Math.sin(a) * far * .8 - 12).toFixed(1)}vh;--r:${Math.round(Math.random() * 900 - 450)}deg;--d:${(delay + Math.random() * .12).toFixed(2)}s;--c:${[...SHAPE_COLORS, '#3dffa8'][i % 5]}` });
+  }));
   document.body.append(box);
-  setTimeout(() => box.remove(), 2600);
+  setTimeout(() => box.remove(), 2600 + delay * 1000);
 }

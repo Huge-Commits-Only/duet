@@ -8,7 +8,6 @@ addEventListener('touchstart', () => {}, { passive: true }); // without a listen
 // Opened from the home screen the game has no browser bars; a one-time hint says how to get there.
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 
-
 // the neon of the theme: pinks, violets and blues, nothing yellow or lime
 const COLORS = ['#ff3d9a', '#ff6f91', '#e85cff', '#9b5cff', '#c4a1ff', '#5b7cff', '#3db8ff', '#2ee6d6'];
 const COLOR_NAMES = ['różowy', 'koralowy', 'fuksja', 'fioletowy', 'lawendowy', 'niebieski', 'błękitny', 'turkusowy'];
@@ -97,34 +96,83 @@ const look = (text, head = 'Patrz na projektor', sign = eye('👀')) => h('div',
 const dots = () => h('span', { className: 'dots', ariaHidden: true }, h('i'), h('i'), h('i'));
 const btn = (label, onclick, cls = '') => h('button', { className: 'btn ' + cls, type: 'button', onclick }, label);
 
-// One row of options from the menu (mode / tone / length); either phone may change it.
-function picker(s, key, title) {
-  return h('fieldset', { className: 'picker ' + key }, h('legend', {}, title),
-    s.menu[key].map(o => h('button', {
-      type: 'button', ariaPressed: s.cfg[key] === o.id, onclick: () => act('config', key, o.id),
-    }, o.name)));
-}
-
 // The gear the couple has at home, any of the four: a dare that needs other gear is left out. Only the household sees it.
-const gearPicker = s => s.canWrite && (s.cfg.mode === 'wyzwania' || s.cfg.mode === 'mix') && h('fieldset', { className: 'picker gear' }, h('legend', {}, 'Gadżety do wyzwań'),
+const gearPicker = s => s.canWrite && h('fieldset', { className: 'picker gear' }, h('legend', {}, '🧰 Gadżety do wyzwań, które macie w domu'),
   s.menu.gear.map(o => h('button', { type: 'button', ariaPressed: (s.gear || []).includes(o.id), onclick: () => act('config', 'gear', o.id) }, o.name)));
 
-// The games as a row of cards to swipe through. The row keeps its scroll position across re-renders,
-// and the chosen card slides into view when it changes or the menu comes back after a game.
-function modeCards(s) {
-  const row = h('div', { className: 'picker mode cards', role: 'group', ariaLabel: 'Gra' },
-    s.menu.mode.map(o => h('button', {
-      type: 'button', className: 'mode-card', ariaPressed: s.cfg.mode === o.id, onclick: () => act('config', 'mode', o.id),
-      disabled: (s.solo || []).includes(o.id),
-    }, h('span', { className: 'icon', ariaHidden: true }, (MODE_INFO[o.id] || ['🎮'])[0]), h('b', {}, o.name), h('small', {}, (MODE_INFO[o.id] || ['', ''])[1]))));
-  requestAnimationFrame(() => { // the row on the page (a re-render keeps the old one, with its scroll position)
-    const on = document.querySelector('.picker.mode');
-    if (!on || on.shown === s.cfg.mode) return;
-    on.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: on.shown && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
-    on.shown = s.cfg.mode; // a property, not an attribute: morph() leaves it alone
-  });
-  return row;
+// ---- the menu: a game, its tone, its length and Start, one screen each; everything else is behind ⚙️ ----
+// Each phone goes through the steps on its own; what is picked belongs to both and shows on the projector.
+let page = 0, settings = false, back = false; // back: the next screen slides in from the left
+const go = (to, open = false) => { back = to < page || settings && !open; page = to; settings = open; rerender(); };
+const choose = async (key, value, to) => { if (last.cfg[key] === value || await act('config', key, value)) go(to); };
+const menuBar = (title, onback) => h('div', { className: 'menubar' },
+  onback ? h('button', { type: 'button', className: 'corner', onclick: onback }, ico('back'), h('span', {}, 'Wstecz')) : h('span'),
+  settings ? h('span') : h('button', { type: 'button', className: 'corner', ariaLabel: 'Ustawienia', onclick: () => go(page, true) }, ico('gear')),
+  h('h2', {}, title));
+// one tile of the menu: an icon, a name and, where there is room, a few words
+const tile = (icon, name, text, props) => h('button', { type: 'button', ...props }, h('i', { ariaHidden: true }, icon), h('span', {}, h('b', {}, name), text && h('small', {}, text)));
+const picked = (s, tone) => h('p', { className: 'picked' }, `${MODE_INFO[s.cfg.mode][0]} ${optName(s, 'mode')}`, tone && ` · ${TONES[s.cfg.tone][0]} ${optName(s, 'tone')}`);
+
+const TONES = {
+  lekko: ['😄', 'Śmiech i codzienność', '#2a8fd8'], romantycznie: ['💕', 'Czułości i wspomnienia', '#e070a8'], pikantnie: ['🌶️', 'Flirt i fantazje', '#ff3d5c'],
+  ostro: ['🔥', 'Bez cenzury, tylko we dwoje', '#ff5a1f'], rozkrecanie: ['🎢', 'Z każdą rundą goręcej', '#e85cff'], mieszany: ['🍭', 'Wszystkiego po trochu', '#18a89c'],
+};
+const LENGTHS = { krotka: ['⚡', 'Szybka partia'], srednia: ['🍿', 'Na spokojnie'], dluga: ['🌙', 'Długi wieczór'] };
+
+const STEPS = [
+  s => [
+    menuBar('W co gramy?'),
+    prizeBox(s),
+    h('div', { className: 'menu games', role: 'group', ariaLabel: 'Gra' }, [...s.menu.mode].sort((a, b) => (b.id === 'mix') - (a.id === 'mix')).map(o =>
+      tile(MODE_INFO[o.id][0], o.name, o.id === 'mix' && MODE_INFO.mix[1], { className: o.id, style: '--k:' + MODE_INFO[o.id][2], ariaPressed: s.cfg.mode === o.id, disabled: (s.solo || []).includes(o.id),
+        onclick: () => choose('mode', o.id, o.id === 'rocznica' ? 2 : 1) }))), // the questions of an anniversary come from your history, whatever the tone
+  ],
+  s => [
+    menuBar('Jaki ton?', () => go(0)),
+    picked(s),
+    h('div', { className: 'menu tones', role: 'group', ariaLabel: 'Ton' }, s.menu.tone.map(o =>
+      tile(TONES[o.id][0], o.name, s.multi && o.id === 'pikantnie' ? 'Do czytania przy znajomych' : TONES[o.id][1], { style: '--k:' + TONES[o.id][2], ariaPressed: s.cfg.tone === o.id, onclick: () => choose('tone', o.id, 2) }))),
+  ],
+  s => {
+    const mix = s.cfg.mode === 'mix', empty = mix && !Object.values(s.mix).some(n => n > 0);
+    return [
+      menuBar(mix ? 'Ile rund?' : 'Ile gracie?', () => go(s.cfg.mode === 'rocznica' ? 0 : 1)),
+      picked(s, s.cfg.mode !== 'rocznica'),
+      mix ? mixList(s)
+        : s.cfg.mode === 'pojedynek' ? h('div', { className: 'look' }, eye('🏁'), h('b', {}, 'Kto pierwszy do 15?'), h('p', { className: 'dim' }, 'Jeden wyścig bez przerw, ok. 5 minut'))
+        : h('div', { className: 'menu lengths', role: 'group', ariaLabel: 'Długość' }, s.menu.length.map(o => tile(LENGTHS[o.id][0], o.name, LENGTHS[o.id][1], { ariaPressed: s.cfg.length === o.id, onclick: () => act('config', 'length', o.id) }))),
+      h('div', { className: 'startbar' }, mix && h('p', {}, mixText(s)),
+        h('button', { type: 'button', className: 'btn start', disabled: empty, onclick: async () => { await sendMix(); play('next'); act('start'); } }, 'Start')),
+    ];
+  },
+];
+
+// "Wieczór mix": how many rounds of each mode, zero turns it off. The number changes at once; the game hears of it
+// when the finger rests for a moment, so quick taps do not race each other.
+let mixChange = {}, mixTimer = 0;
+const sendMix = () => { const all = Object.entries(mixChange); mixChange = {}; clearTimeout(mixTimer); return Promise.all(all.map(([m, n]) => act('config', 'mix', `${m}:${n}`))); };
+function mixList(s) {
+  Object.assign(s.mix, mixChange);
+  const set = (m, n) => { mixChange[m] = n; clearTimeout(mixTimer); mixTimer = setTimeout(sendMix, 300); rerender(); };
+  const on = Object.entries(s.mix).filter(([, n]) => n > 0), most = m => m === 'pojedynek' ? 1 : 10; // mixMax in modes.go
+  return h('div', { className: 'mixlist' },
+    h('div', { className: 'presets', role: 'group', ariaLabel: 'Rund w każdym trybie' }, [['krotka', 1], ['srednia', 2], ['dluga', 4]].map(([id, n]) => h('button', {
+      type: 'button', ariaPressed: on.length > 0 && on.every(([m, k]) => k === Math.min(n, most(m))), onclick: async () => { await sendMix(); act('config', 'length', id); } }, `po ${n}`))),
+    s.menu.mode.filter(o => o.id in s.mix).map(o => {
+      const n = s.mix[o.id];
+      return h('div', { className: 'mixrow' + (n ? '' : ' off') }, h('i', { ariaHidden: true }, MODE_INFO[o.id][0]), h('b', {}, o.name),
+        h('button', { type: 'button', ariaLabel: `Mniej rund: ${o.name}`, disabled: n === 0, onclick: () => set(o.id, n - 1) }, '−'),
+        h('output', {}, String(n)),
+        h('button', { type: 'button', ariaLabel: `Więcej rund: ${o.name}`, disabled: n >= most(o.id), onclick: () => set(o.id, n + 1) }, '+'));
+    }));
 }
+
+// What was won and not given yet, until somebody ticks it off.
+let prizesOpen = false;
+const prizeBox = s => (s.prizes || []).length > 0 && h('details', { className: 'prizes', open: prizesOpen, ontoggle: e => { prizesOpen = e.target.open; } },
+  h('summary', {}, h('i', { ariaHidden: true }, '🎁'), h('span', {}, `Do odebrania: ${s.prizes.length}`), h('i', { className: 'chev', ariaHidden: true }, '›')),
+  s.prizes.map(x => h('div', { className: 'row' }, h('span', {}, h('b', {}, `„${x.text}”`), h('small', {}, `dla: ${x.for}, spełnia: ${x.from}`)),
+    h('button', { type: 'button', ariaLabel: `Odebrane: ${x.text}`, onclick: () => ask('gift', `„${x.text}” już odebrane?`, 'Odebrane', () => act('claimed', '', x.id)) }, '✓'))));
 
 // a one-time hint: closed, it stays closed on this phone
 const seen = { 'duet-a2hs': standalone, 'duet-wake': !!navigator.wakeLock };
@@ -179,7 +227,7 @@ function pad(s) {
     if (last && c.hasPointerCapture(finger)) return;
     c.setPointerCapture(finger = e.pointerId);
     last = at(e);
-    ctx.strokeStyle = PALETTE[penColor][0];
+    dip(ctx, penColor);
     line(ctx, ...last, last[0] + .1, last[1]); // a tap leaves a dot
     queue.push({ k: 'new:' + penColor, p: [...last] });
     ink.push([...last]);
@@ -227,12 +275,6 @@ function undoPad() {
   flush();
 }
 
-let infoOpen = false; // the folded-away "players and backup" section
-
-// no step: a stake typed as the partner taps Start still counts for that game
-const saveStake = async () => { if (await post('/api/act', { act: 'stake', value: $('stake').value })) $('note').textContent = '✓ Stawka zapisana'; };
-$('stake').onchange = saveStake;
-
 // ---- the screens of the phone: show() picks one by phase; c = { p, other, menu, home, waiting } ----
 
 // The rare actions hide behind ⋯ in the top corner; a panel slides up with them.
@@ -256,58 +298,72 @@ const ICONS = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   load: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  gift: '<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-2.5-4S12 7 12 7s0-4 2.5-4S17 7 12 7"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="9.5" stroke-width="3.2" stroke-linecap="butt" stroke-dasharray="3.73"/>',
 };
 const ico = name => { const i = h('i', { className: 'ico', ariaHidden: true }); i.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return i; };
 const withIco = (name, label) => [ico(name), h('span', {}, label)];
 const quitBtn = () => h('button', { type: 'button', onclick: () => ask('quit', 'Zakończyć grę i wrócić do menu?', 'Zakończ', () => act('quit')) }, withIco('quit', 'Zakończ grę'));
-const skipBtn = () => h('button', { type: 'button', onclick: () => ask('skip', 'Pominąć tę rundę? Nikt nie dostanie punktów.', 'Pomiń', () => act('skip')) }, withIco('skip', 'Pomiń rundę'));
+// whoever skips gets a penalty at once, with nobody to ask; free: the couple playing went home, and nobody is to blame
+const skipBtn = (s, free) => s.maySkip && h('button', { type: 'button', onclick: () => ask('skip', free ? 'Pominąć tę rundę?' : 'Pominąć? Od razu wylosujesz karę.', 'Pomiń', () => act('skip')) }, withIco('skip', free ? 'Pomiń rundę' : 'Pomiń za karę'));
 // a question you never want again: gone from every later game (the household decides, not guests)
 const banBtn = s => s.pair === 1 && h('button', { type: 'button', disabled: !!s.banned,
   onclick: () => ask('ban', 'To pytanie już nigdy nie wróci. Na pewno?', 'Nie pokazuj', () => act('ban')) }, s.banned ? '✓ Nie wróci' : withIco('ban', 'Nie pokazuj więcej'));
-const roundLine = s => h('p', { className: 'dim roundline', style: `--p:${100 * s.round / s.rounds}%` }, roundText(s));
+const roundLine = s => h('p', { className: 'dim roundline', style: `--p:${100 * s.round / s.rounds}%` }, s.rounds > 1 ? roundText(s) : optName(s, 'mode'));
 // everyone taps Dalej before the game goes on: who is still missing (when couples take turns, only the one playing counts)
 const missing = s => {
   const names = (s.phase === 'question' && s.active ? [activePair(s)] : s.pairs).flatMap(x => x.players).filter(o => !o.bot && !o.ready).map(o => o.name);
   return names.length > 2 ? 'Czekamy na pozostałych' : 'Czekamy na: ' + names.join(', ');
 };
 
-function lobbyScreen(s, { p, other, menu, home }) {
-  return [
+function lobbyScreen(s, c) {
+  const { other, menu, home } = c;
+  if (settings) return settingsScreen(s, c);
+  // what is up on the projector instead of the menu: first put it away
+  const open = [s.letters && ['letters', 'Schowaj listy'], s.month && ['month', 'Zamknij podsumowanie miesiąca'], s.list && ['list', 'Ukryj naszą listę'], s.stats && ['stats', 'Ukryj statystyki'], s.profile && ['profile', 'Ukryj profil pary']].find(Boolean);
+  if (open) return [menuBar(''), look(''), s.list && yesList(s), btn(open[1], () => act(open[0]))];
+  if (menu) return [
     // the time capsule: a letter written a year ago is waiting
-    menu && home && s.lettersDue > 0 && !s.letters && btn(`📬 Otwórzcie ${s.lettersDue > 1 ? 'listy' : 'list'} sprzed roku`, () => act('letters')),
-    s.letters && btn('Schowaj listy', () => act('letters'), 'ghost'),
-    s.month && btn('Zamknij podsumowanie miesiąca', () => act('month'), 'ghost'),
+    page === 0 && home && s.lettersDue > 0 && btn(`📬 Otwórzcie ${s.lettersDue > 1 ? 'listy' : 'list'} sprzed roku`, () => act('letters')),
+    STEPS[page](s),
+  ];
+  return [
+    menuBar(''),
+    other ? look('', `Czekamy, aż ${other.name} wróci`, eye('📵'))
+      : [h('div', { className: 'look' }, eye('📱'), h('b', {}, 'Czekamy na drugą osobę'), h('p', { className: 'dim' }, 'Niech zeskanuje kod z projektora'), dots()),
+         btn('Zagraj z botem (test w pojedynkę)', () => act('bot'), 'ghost')],
     homeHint(),
     wakeHint(),
-    menu
-      ? [modeCards(s),
-         picker(s, 'tone', 'Ton'), gearPicker(s), picker(s, 'length', 'Długość'),
-         btn('Start', async () => { await saveStake(); play('next'); act('start'); }, 'after start')]
-      : other
-      ? h('p', { className: 'dim' }, `Czekamy, aż ${other.name} wróci…`)
-      : [h('div', { className: 'look' }, eye('📱'), h('b', {}, 'Czekamy na drugą osobę'), h('p', { className: 'dim' }, 'Niech zeskanuje kod QR z projektora'), dots()),
-         btn('Zagraj z botem (test w pojedynkę)', () => act('bot'), 'ghost')],
+  ];
+}
+// the saved list is managed here while the projector shows it
+const yesList = s => h('div', { className: 'yes' }, s.list.map(it => h('div', { className: 'row' },
+  h('span', { className: it.done ? 'done' : '' }, it.text),
+  h('button', { type: 'button', ariaLabel: it.done ? 'Oznacz jako niezrobione' : 'Oznacz jako zrobione', ariaPressed: it.done, onclick: () => act('yesdone', '', it.text) }, '✓'),
+  h('button', { type: 'button', ariaLabel: 'Usuń z listy', onclick: () => ask('x', `Usunąć „${it.text}” z listy?`, 'Usuń', () => act('yesdel', '', it.text)) }, '✕'))));
+
+// ⚙️: everything not needed every evening
+function settingsScreen(s, { other, menu, home }) {
+  const show = (what, label) => btn(label, async () => { if (await act(what)) go(0); }, 'ghost'); // on the projector; this phone then offers to hide it
+  return [
+    menuBar('Ustawienia', () => go(page)),
     playersBox(s, other, menu),
-    // everything not needed every evening, folded away; stays open across re-renders,
-    // or any update would fold it away under your finger
-    h('details', { className: 'after', open: infoOpen, ontoggle: e => { infoOpen = e.target.open; } }, h('summary', {}, ico('menu'), h('span', {}, 'Więcej opcji'), h('i', { className: 'chev', ariaHidden: true }, '›')),
-      menu && home && s.listLen > 0 && btn(s.list ? 'Ukryj naszą listę' : `Pokaż na ekranie naszą listę (${s.listLen})`, () => act('list'), 'ghost'),
-      menu && home && s.hasStats && btn(s.stats ? 'Ukryj statystyki' : 'Pokaż statystyki na ekranie', () => act('stats'), 'ghost'),
-      menu && home && s.hasProfile && btn(s.profile ? 'Ukryj profil pary' : 'Pokaż profil pary na ekranie', () => act('profile'), 'ghost'),
-      // the saved list is managed here while the projector shows it
-      s.list && h('div', { className: 'yes' }, s.list.map(it => h('div', { className: 'row' },
-        h('span', { className: it.done ? 'done' : '' }, it.text),
-        h('button', { type: 'button', ariaLabel: it.done ? 'Oznacz jako niezrobione' : 'Oznacz jako zrobione', ariaPressed: it.done, onclick: () => act('yesdone', '', it.text) }, '✓'),
-        h('button', { type: 'button', ariaLabel: 'Usuń z listy', onclick: () => ask('x', `Usunąć „${it.text}” z listy?`, 'Usuń', () => act('yesdel', '', it.text)) }, '✕')))),
-      btn(muted ? '🔊 Włącz dźwięki na telefonie' : '🔇 Wycisz dźwięki na telefonie', () => {
+    menu && home && (s.listLen > 0 || s.hasStats || s.hasProfile) && h('section', { className: 'group' }, h('small', {}, '📽️ Pokaż na projektorze'),
+      s.listLen > 0 && show('list', `Nasza lista wspólnych TAK (${s.listLen})`), s.hasStats && show('stats', 'Statystyki'), s.hasProfile && show('profile', 'Profil pary')),
+    gearPicker(s),
+    menu && capsule(s),
+    h('section', { className: 'group' }, h('small', {}, '📱 Ten telefon'),
+      btn(muted ? '🔊 Włącz dźwięki' : '🔇 Wycisz dźwięki', () => {
         muted = !muted;
         try { localStorage.setItem('duet-mute', muted ? '1' : ''); } catch {}
         rerender();
       }, 'ghost'),
-      menu && capsule(s),
-      home && h('small', {}, 'Kopia zapasowa'),
-      home && h('a', { className: 'btn ghost', href: '/api/backup?id=' + me.id, download: '' }, 'Pobierz kopię zapasową'),
-      home && h('label', { className: 'btn ghost' }, 'Wczytaj kopię zapasową',
+      homeHint(),
+      wakeHint()),
+    home && h('section', { className: 'group' }, h('small', {}, '💾 Kopia zapasowa'),
+      h('a', { className: 'btn ghost', href: '/api/backup?id=' + me.id, download: '' }, 'Pobierz'),
+      h('label', { className: 'btn ghost' }, 'Wczytaj',
         h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: e => {
           const file = e.target.files[0];
           e.target.value = ''; // the same file can be picked again
@@ -326,7 +382,7 @@ async function restore(file) {
 // Everyone at the table as a card: color, initial, name and state. Your own card edits your name and color,
 // the others can be removed (their seat is freed): by the household anyone, by a guest their partner and bots.
 function playersBox(s, other, menu) {
-  return h('section', { className: 'players after' }, h('small', {}, '👥 Gracze'),
+  return h('section', { className: 'players' }, h('small', {}, '👥 Gracze'),
     s.pairs.flatMap(x => x.players.map((o, seat) => {
       const mine = x.n === s.pair && seat === s.me;
       return h('div', { className: 'player' + (o.online ? '' : ' off'), style: '--c:' + o.color },
@@ -344,6 +400,23 @@ function playersBox(s, other, menu) {
       btn(s.pairs.some(x => x.players.every(o => o.bot)) ? 'Usuń parę botów' : 'Dodaj parę botów', () => act('botpair'), 'ghost')));
 }
 
+// Before the first question of a game with points: what the loser does for you. The partner does not see it.
+let restake = ''; // the step at which a stake already set is being changed
+const stakeScreen = (s, { p }) => {
+  const set = async value => { if (await act('stake', '', value)) { restake = ''; rerender(); } };
+  if (p.ready && restake !== s.step) return [look(missing(s), s.myStake ? `„${s.myStake}”` : 'Grasz bez stawki', eye('🤫')), btn('Zmień', () => { restake = s.step; rerender(); }, 'ghost'), actions(quitBtn())];
+  return [
+    h('p', { className: 'dim roundline', style: '--p:0%' }, 'Stawka'),
+    h('h2', {}, 'Co zrobi dla Ciebie przegrany?'),
+    h('p', { className: 'dim' }, 'Partner tego nie widzi. Jeśli wygrasz, wyskoczy z koperty.'),
+    h('div', { className: 'menu ideas' }, (s.ideas || []).map(t => h('button', { type: 'button', ariaPressed: s.myStake === t, onclick: () => set(t) }, h('b', {}, t)))),
+    h('form', { className: 'own', onsubmit: e => { e.preventDefault(); set(e.target.stake.value); } },
+      h('input', { name: 'stake', maxLength: 80, required: true, autocomplete: 'off', enterKeyHint: 'done', placeholder: 'Własny pomysł', ariaLabel: 'Własna stawka' }), h('button', { className: 'btn' }, 'Dodaj')),
+    btn('Bez stawki', () => set(''), 'ghost'),
+    actions(quitBtn()),
+  ];
+};
+
 // What the phone asks you to do, per kind of question; q = c plus { about, mineQ, mine }.
 // Choices and scales (and any new kind) fall through to TASK.default.
 const TASK = {
@@ -355,8 +428,9 @@ const TASK = {
     : s.timer === 'ready' ? 'Dotknij Start, gdy zaczynacie' : s.timer === 'done' ? '⏰ Czas minął, oceń'
     : q.mineQ ? '🤫 Sekretne, tylko Ty to widzisz' : 'Oceń, gdy skończy',
   choose: (s, q) => `Wybierz wyzwanie, które zrobi ${q.about.name}`,
-  write: () => 'Dwie prawdy i jedno kłamstwo o sobie, zaznacz kłamstwo',
-  default: (s, q) => s.mode === 'blef' ? (q.mineQ ? 'Zaznaczone zdanie to Twoje kłamstwo' : 'Które zdanie to kłamstwo?')
+  write: () => 'Napisz prawdę i dwa zmyślenia, po 1–3 słowa',
+  finish: () => 'Dokończ zdanie: prawdą albo ściemą',
+  default: (s, q) => s.mode === 'blef' ? (s.q.options.length === 3 ? 'Która odpowiedź jest prawdziwa?' : 'Prawda czy ściema?')
     : !q.about ? 'Wybierz w tajemnicy' : q.mineQ ? '🙋 Pytanie o Ciebie, odpowiedz szczerze' : `🔮 Zgadujesz, co odpowie ${q.about.name}`,
 };
 
@@ -374,9 +448,9 @@ const wordForm = (s, q) => q.mine != null
       h('button', { className: 'btn' }, 'Wyślij'));
 
 // The pad: a tile for each answer, in the shape and color the projector shows it, with its text so a tap is never a guess.
-const tiles = (q, list) => h('div', { className: 'padgrid n' + list.length }, list.map(([shape, color, text], i) => h('button', {
+const tiles = (q, list, send = i => act('answer', '', String(i))) => h('div', { className: 'padgrid n' + list.length }, list.map(([shape, color, text], i) => h('button', {
   className: 'btn pick' + (text.length > 60 ? ' long' : ''), type: 'button', ariaPressed: q.mine === i, style: '--k:' + color,
-  onclick: () => { play('tick'); act('answer', '', String(i)); },
+  onclick: () => { play('tick'); send(i); },
 }, h('i', { className: 'shape', ariaHidden: true }, shape), h('span', {}, text))));
 
 // Moving the slider takes longer than the 3-2-1 before the result: an answer already sent is taken back first,
@@ -394,15 +468,20 @@ const ANSWER = {
     // the partner may judge at any time: the one doing it can give up before the clock ends; "bez pasa" leaves only Zaliczone
     !q.mineQ && tiles(q, [['✓', '#3dffa8', 'Zaliczone'], ['✕', '#ff3d9a', 'Nie zaliczone']].slice(0, s.noPass ? 1 : 2)),
     !q.mineQ && s.noPass && h('p', { className: 'dim' }, '🔒 Bez pasa: tym razem nie ma „Nie zaliczone”')],
-  write: (s, q) => q.mineQ && h('form', { className: 'stack', onsubmit: e => {
+  // (a typed Enter must not split an answer)
+  write: (s, q) => q.mineQ && h('form', { className: 'stack bluff', onsubmit: e => {
     e.preventDefault();
-    const f = new FormData(e.target);
-    act('answer', f.get('lie'), f.getAll('st').map(t => t.replace(/\s+/g, ' ').trim()).join('\n')); // a typed Enter must not split a statement
+    act('answer', '', new FormData(e.target).getAll('st').map(t => t.replace(/\s+/g, ' ').trim()).join('\n'));
   } },
-    [0, 1, 2].map(i => h('div', { className: 'stmt' },
-      h('textarea', { name: 'st', rows: 2, maxLength: 80, required: true, autocomplete: 'off', placeholder: `Zdanie ${i + 1}`, ariaLabel: `Zdanie ${i + 1}` }),
-      h('label', {}, h('input', { type: 'radio', name: 'lie', value: i, required: true }), 'kłamstwo'))),
+    h('h2', {}, s.q.text),
+    ['Prawda', 'Zmyślenie', 'Zmyślenie'].map((label, i) => h('label', { className: i ? '' : 'true' }, h('small', {}, label),
+      h('input', { name: 'st', maxLength: 60, required: true, autocomplete: 'off', enterKeyHint: i < 2 ? 'next' : 'send' }))),
     h('button', { className: 'btn' }, 'Gotowe')),
+  finish: (s, q) => q.mineQ && h('form', { className: 'stack bluff', onsubmit: e => e.preventDefault() },
+    h('h2', {}, s.q.text),
+    h('input', { name: 'st', maxLength: 60, required: true, autocomplete: 'off', enterKeyHint: 'done', ariaLabel: 'Koniec zdania', placeholder: 'kilka słów' }),
+    // which of the two it is: a button each, as Enter alone must not choose
+    tiles(q, [['✓', '#3dffa8', 'To prawda'], ['🤥', '#ff3d9a', 'To ściema']], i => { const f = document.querySelector('.bluff'); if (f.reportValidity()) act('answer', String(i), f.st.value.replace(/\s+/g, ' ').trim()); })),
   text: wordForm,
   draw: wordForm,
   scale: (s, q) => [h('div', { className: 'stack' }, h('div', { className: 'big', id: 'val' }, String(draft)),
@@ -415,14 +494,15 @@ const ANSWER = {
 };
 
 // drawing needs the whole phone screen: just the word, the clock and the pad
+const swatch = (color, name, i, label) => h('button', {
+  type: 'button', className: label ? 'eraser' : '', ariaLabel: label ? null : 'Kolor: ' + name, ariaPressed: penColor === i, style: '--c:' + color,
+  onclick: () => { penColor = i; for (const b of document.querySelectorAll('.swatches button, .eraser')) b.setAttribute('aria-pressed', b.pen === i); }, pen: i,
+}, label);
 const drawerScreen = s => [
   h('div', { className: 'row' }, h('h2', {}, s.q.text), clock(s)),
   pad(s),
-  h('div', { className: 'swatches' }, PALETTE.map(([color, name], i) => h('button', {
-    type: 'button', ariaLabel: 'Kolor: ' + name, ariaPressed: penColor === i, style: '--c:' + color,
-    onclick: e => { penColor = i; for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', b === e.currentTarget); },
-  }))),
-  h('div', { className: 'row' }, btn('Cofnij kreskę', undoPad, 'ghost'), btn('Wyczyść', () => ask('x', 'Wyczyścić cały rysunek?', 'Wyczyść', clearPad), 'ghost')),
+  h('div', { className: 'swatches' }, PALETTE.slice(0, ERASER).map(([color, name], i) => swatch(color, name, i))),
+  h('div', { className: 'row tools' }, swatch('#fff', 'gumka', ERASER, 'Gumka'), btn('Cofnij', undoPad, 'ghost'), btn('Wyczyść', () => ask('x', 'Wyczyścić cały rysunek?', 'Wyczyść', clearPad), 'ghost')),
   actions(banBtn(s), quitBtn()),
 ];
 
@@ -431,13 +511,14 @@ const watchScreen = s => [
   roundLine(s),
   h('h2', {}, `Teraz gra: ${pairName(activePair(s))}`),
   h('p', { className: 'dim' }, 'Patrzcie na ekran. Wasza kolej zaraz przyjdzie.'),
-  actions(skipBtn(), quitBtn()), // the couple whose turn it is may have gone home
+  actions(skipBtn(s, true), quitBtn()), // the couple whose turn it is may have gone home
 ];
 
 // What goes on, with a sign in front. As tall as the line with the task, so the answers under it stay where they are.
 const bar = (sign, head, text) => h('div', { className: 'waiting' }, sign, h('div', {}, h('b', { id: 'status' }, head), h('small', {}, text)));
 
 function questionScreen(s, c) {
+  if (s.duel) return duelScreen(s, c);
   if (s.active && s.active !== s.pair) return watchScreen(s);
   const k = s.q.kind, q = { ...c, about: subj(s), mineQ: s.me === s.subject, mine: s.myAnswer };
   const dare = k === 'dare' && s.q.options[0]; // Prawda, Wyzwanie, Kara or Finał
@@ -445,13 +526,14 @@ function questionScreen(s, c) {
   const doing = q.mineQ && (dare === 'Prawda' || dare === 'Wyzwanie');
   if (draftOf !== stage(s)) { draft = k === 'text' ? '' : s.myAnswer ?? Math.round((s.q.max || 100) / 2); draftOf = stage(s); }
   if (k === 'draw' && q.mineQ) return drawerScreen(s);
-  const more = actions(k !== 'draw' && !s.noPass && !penalty && skipBtn(), !penalty && banBtn(s), quitBtn());
+  const more = actions(skipBtn(s), !penalty && banBtn(s), quitBtn());
   // a question about one of you: what to do is underlined in the partner's color for the guesser
   const quiz = q.about && (k === 'choice' || k === 'scale') && s.mode !== 'blef';
   // the question itself is read on the projector; the phone is the pad
   const top = [roundLine(s), againLine(s)];
-  // (not over your own statements: writing them is the whole screen)
-  const turn = q.about && (k === 'pick' || k === 'dare' || k === 'choose' || s.mode === 'blef') && !(k === 'write' && q.mineQ) && spot(
+  // (not over your own answers: writing them is the whole screen)
+  const writes = k === 'write' || k === 'finish';
+  const turn = (q.about || k === 'dare') && (k === 'pick' || k === 'dare' || k === 'choose' || s.mode === 'blef') && !(writes && q.mineQ) && spot(
     k === 'dare' || k === 'choose' ? `${k === 'choose' ? 'Kara' : dare} dla${q.mineQ ? ' Ciebie' : ''}` : s.mode === 'blef' ? (q.mineQ ? 'Blefujesz' : 'Blefuje') : q.mineQ ? 'Twoja kolej' : 'Wybiera', q.about);
   // nothing to do on the phone: say so, and point at the projector
   const idle = c.p.ready ? missing(s)
@@ -460,7 +542,7 @@ function questionScreen(s, c) {
     : doing && s.picked != null ? ['✓ Zaliczone!', '✕ Nie zaliczone'][s.picked]
     : doing && !s.timer && !s.secret ? (dare === 'Prawda' ? 'Odpowiedz szczerze, na głos' : 'Zrób to teraz')
     : q.mineQ && k === 'choose' ? `${c.other.name} wybiera dla Ciebie wyzwanie`
-    : !q.mineQ && k === 'write' ? `${q.about.name} pisze dwie prawdy i jedno kłamstwo, potem zgadujesz`
+    : !q.mineQ && writes ? `${q.about.name} pisze, a potem zgadujesz, co jest prawdą`
     : null;
   if (idle) return [top, turn, look(idle), more];
   const secret = doing && s.secret && h('h2', {}, s.q.text);
@@ -485,19 +567,19 @@ function questionScreen(s, c) {
 // The result belongs to the projector: the phone does not spoil it, it says to look up. Everyone taps Dalej to
 // go on, but Dalej stays locked for WAIT, so nobody skips the result before it was read
 // (the browser test shortens it in localStorage, or it would wait minutes in total).
-let WAIT = 5000, revealAt = {};
+let WAIT = 5000, since = {};
 try { const w = localStorage.getItem('duet-wait'); if (w && +w >= 0) WAIT = +w; } catch {}
-const unlocked = s => Math.min(1, (Date.now() - (revealAt[s.round] ||= Date.now())) / WAIT); // 0-1; with no WAIT at all NaN or Infinity, both unlocked
-const nextBtn = s => h('button', { className: 'btn later', type: 'button', disabled: unlocked(s) < 1, style: '--p:' + unlocked(s), onclick: () => act('next') },
-  s.round === s.rounds ? 'Zobacz wynik' : 'Dalej');
+const unlocked = s => Math.min(1, (Date.now() - (since[stage(s)] ||= Date.now())) / (s.phase === 'end' ? WAIT * .8 : WAIT)); // 0-1; with no WAIT at all NaN or Infinity, both unlocked
+const nextBtn = (s, label = 'Dalej') => h('button', { className: 'btn later', type: 'button', disabled: unlocked(s) < 1, style: '--p:' + unlocked(s), onclick: () => act('next') }, label);
+const lookUp = text => h('div', { className: 'look up' }, eye('👀'), h('b', {}, 'Podnieś wzrok'), h('p', { className: 'dim' }, text));
 const revealScreen = (s, { p }) => [
   roundLine(s),
-  p.ready ? look(missing(s)) : h('div', { className: 'look up' }, eye('👀'), h('b', {}, 'Podnieś wzrok'), h('p', { className: 'dim' }, 'Wynik jest na projektorze')),
-  !p.ready && nextBtn(s),
-  actions(banBtn(s), quitBtn()),
+  p.ready ? look(missing(s)) : lookUp('Wynik jest na projektorze'),
+  !p.ready && nextBtn(s, s.round === s.rounds ? 'Zobacz wynik' : 'Dalej'),
+  actions(!s.duel && banBtn(s), quitBtn()),
 ];
-setInterval(() => { // Dalej fills up while the result is read, then unlocks
-  const b = last.phase === 'reveal' && document.querySelector('.btn.later:disabled');
+setInterval(() => { // Dalej fills up while the result is read, then unlocks; the envelope waits for the winner's name the same way
+  const b = document.querySelector('.btn.later:disabled, .soon');
   if (b && unlocked(last) < 1) b.style.setProperty('--p', unlocked(last)); else if (b) rerender();
 }, 100);
 
@@ -509,7 +591,7 @@ const capsule = s => s.canWrite && h('form', { className: 'capsule', onsubmit: e
   s.myLetter && h('p', { className: 'dim' }, '✓ List czeka w kapsule. Otworzycie go za rok.'));
 let capsuleDay = ''; // the day it was shown, and the end screen it was shown on: a reload of that screen keeps it
 try { capsuleDay = localStorage.getItem('duet-capsule') || ''; } catch {}
-const capsuleOnce = s => { // at the end of the first game of the day; after that it waits under "Więcej"
+const capsuleOnce = s => { // at the end of the first game of the day; after that it waits behind ⚙️
   const day = new Date().toDateString(), here = day + '|' + s.step;
   if (s.canWrite && !capsuleDay.startsWith(day)) {
     capsuleDay = here;
@@ -517,31 +599,128 @@ const capsuleOnce = s => { // at the end of the first game of the day; after tha
   }
   return capsuleDay === here && capsule(s);
 };
-// a rematch takes both: the other one may still be reading the result or writing the letter
-const endScreen = (s, { p }) => [h('div', { className: 'endcard' }, summary(s, true)),
-  h('button', { className: 'btn', type: 'button', disabled: !!p.ready, onclick: () => act('again') }, p.ready ? missing(s) : 'Jeszcze raz'),
-  btn('Menu', () => ask('menu', 'Wrócić do menu? Wynik zniknie z ekranu.', 'Wróć do menu', () => act('quit')), 'ghost'), capsuleOnce(s)];
+const menuBtn = (cls = '') => h('button', { type: 'button', className: cls, onclick: () => ask('menu', 'Wrócić do menu? Wynik zniknie z ekranu.', 'Wróć do menu', () => act('quit')) }, cls ? 'Menu' : withIco('menu', 'Wróć do menu'));
+function endScreen(s, { p }) {
+  // a rematch takes both: the other one may still be reading the result or writing the letter
+  if (s.end === 'koniec') return [h('div', { className: 'endcard' }, recap(s)),
+    h('button', { className: 'btn', type: 'button', disabled: !!p.ready, onclick: () => act('again') }, p.ready ? missing(s) : 'Jeszcze raz'), menuBtn('btn ghost'), capsuleOnce(s)];
+  const more = actions(menuBtn());
+  if (s.sealed) {
+    if (unlocked(s) < 1) return [h('div', { className: 'soon' }, lookUp('Liczymy punkty')), more]; // the projector names the winner first
+    const winner = s.players[s.winner], mine = !winner || s.winner === s.me;
+    return [mine ? look('Nagroda czeka na projektorze', winner ? 'Wygrana!' : 'Remis!', eye('💌')) : look(`Kopertę otwiera: ${winner.name}`),
+      (mine || winner.bot || !winner.online) && btn('Otwórz kopertę', () => act('open'), 'open'), more];
+  }
+  return [p.ready ? look(missing(s)) : lookUp(s.end === 'pogadanie' ? 'Pogadajcie o tym, a potem Dalej' : 'Wynik jest na projektorze'), !p.ready && nextBtn(s), more];
+}
 
-const SCREENS = { lobby: lobbyScreen, question: questionScreen, reveal: revealScreen, end: endScreen };
+// ---- the duel: a short task after another; the phone runs and times them, so a slow connection costs nobody a point ----
+// task: what this phone did in the stage on now; began: when it started, own: the first pick of "szybko", el: the game of "refleks"
+let task = { of: '' };
+const took = () => Math.max(0, Math.round(performance.now() - task.began));
+function duelScreen(s, c) {
+  const d = s.duel, [icon, name, how] = taskOf(d), me = d.sides[d.mine], more = actions(quitBtn());
+  if (task.of !== stage(s)) task = { of: stage(s), began: performance.now() - Math.max(0, s.secs * 1000 - (s.left || 0)) };
+  const score = h('div', { className: 'scores' }, d.sides.map((x, i) => h('span', { className: i === d.mine ? 'mine' : '', style: '--c:' + x.colors[0] }, h('small', {}, sideName(x)), h('b', {}, String(x.points)))));
+  const send = value => act('answer', '', value);
+  const options = (s.q.options || []).map((text, i) => [SHAPES[i], SHAPE_COLORS[i], text]);
+  if (d.stage === 'pause') return [score, d.idle ? [look('', 'Gracie dalej?', eye('⏸️')), btn('Gramy dalej', () => act('next'))] : look('Pojedynek ruszy, gdy wszyscy wrócą', 'Chwila przerwy', eye('📵')), more];
+  if (d.stage === 'result') return [score, h('div', { className: 'gain' + (me.gain ? ' hit' : '') }, h('b', {}, me.gain ? '+' + me.gain : '0'), h('p', {}, me.gain ? plural(me.gain, 'punkt', 'punkty', 'punktów') : 'Tym razem nic')), more];
+  if (d.kind === 'wymien') {
+    const who = sideName(d.sides[d.side]), late = d.stage === 'judge';
+    if (d.judge === d.mine && d.stage !== 'start') return [score, bar(clock(s), late ? 'Czas minął' : 'Słuchaj i licz', `Trzy rzeczy: ${who}`),
+      tiles({}, [['✓', '#3dffa8', 'Zaliczone'], ['✕', '#ff3d9a', 'Nie zaliczone']], i => send(`${1 - i}:${took()}`)), more];
+    if (d.stage === 'start') return [score, look(d.side === d.mine ? 'Trzy rzeczy na głos, masz 10 sekund' : d.judge === d.mine ? `Mówi: ${who}. Ty oceniasz.` : `Mówi: ${who}`, d.side === d.mine ? 'Twoja kolej!' : name, eye(icon)), more];
+    return [score, d.side === d.mine ? look('Hasło jest na projektorze', late ? 'Czas minął' : 'Wymień 3 na głos!', clock(s)) : look(''), more];
+  }
+  if (d.stage === 'start') return [score, look(how, name, eye(icon)), more];
+  if (d.kind === 'quiz') return [score, bar(clock(s), me.done ? 'Poszło!' : 'Kto pierwszy?', 'pytanie jest na projektorze'),
+    h('div', { className: 'once' + (me.done ? ' done' : '') }, tiles({ mine: d.tap?.[0] }, options, i => send(`${i}:${took()}`))), more]; // with two on a side the first tap counts for both
+  if (d.tap) return [score, d.kind === 'refleks' ? look('', d.tap[0] < 0 ? { serce: 'Falstart!' }[d.game] || 'Pudło!' : (d.game === 'stoper' ? '± ' : '') + (d.tap[1] / 1000).toFixed(2).replace('.', ',') + ' s', eye(d.tap[0] < 0 ? '🙈' : '👍')) : look('Jeszcze chwila', 'Gotowe!', eye('👍')), more];
+  if (d.kind === 'szybko') return [score, bar(clock(s), task.own == null ? 'Co wolisz?' : `Co wybierze ${c.other.name}?`, task.own == null ? 'najpierw Twój wybór' : 'zgadnij'),
+    tiles({}, options, i => { if (task.own == null) { task.own = i; rerender(); } else send(`${task.own}:${i}`); }), more];
+  return [score, bar(clock(s), name, how), task.el ||= GAMES[d.game](d, send), more];
+}
 
-// skipping a round or ending the game is a vote: the others say yes or no here
+// The small games. Every phone gets the same picture: the same numbers out of the same seed (mulberry32).
+const dice = seed => () => {
+  seed = seed + 0x6D2B79F5 | 0;
+  let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+};
+const HEART = 'M12 21C6 16.5 2 13 2 8.5 2 5.5 4.3 3.5 7 3.5c2 0 3.8 1 5 3 1.2-2 3-3 5-3 2.7 0 5 2 5 5 0 4.5-4 8-10 12.5z';
+const TWINS = ['OQ', 'bd', 'EF', '69', 'mn', '8B', 'pq', 'CG', 'VY', 'ij'];
+const GAMES = {
+  // the heart lights up after d.ask[0] ms; a tap before that is a false start
+  serce(d, send) {
+    const hit = () => send(el.classList.contains('on') ? `0:${Math.max(0, took() - d.ask[0])}` : '-1:0');
+    const el = h('button', { type: 'button', className: 'heartgame', ariaLabel: 'Serce', onpointerdown: hit, onclick: hit });
+    el.innerHTML = `<svg viewBox="0 0 24 24"><path d="${HEART}"/></svg>`;
+    setTimeout(() => el.classList.add('on'), Math.max(0, d.ask[0] - took()));
+    return el;
+  },
+  // d.ask: how many hearts there are, then the numbers to pick from; a few other signs hide among them
+  policz(d, send) {
+    const r = dice(d.seed), [n, ...numbers] = d.ask;
+    const cells = Array.from({ length: 42 }, (_, i) => [r(), i]).sort((a, b) => a[0] - b[0]).slice(0, n + 12).map(x => x[1]);
+    const other = ['M12 3 22 21H2z', 'M12 2 21 12 12 22 3 12z', 'M4 4h16v16H4z', 'M12 2a10 10 0 1 0 .1 0z'];
+    const field = h('div', { className: 'field', ariaHidden: true });
+    field.innerHTML = `<svg viewBox="0 0 210 180">${cells.map((at, i) => `<path transform="translate(${at % 7 * 30 + 3} ${Math.floor(at / 7) * 30 + 3}) rotate(${Math.round(r() * 50 - 25)} 12 12)" d="${i < n ? HEART : other[i % 4]}"/>`).join('')}</svg>`;
+    return h('div', { className: 'countgame' }, field, h('div', { className: 'numbers' }, numbers.map(k => h('button', { type: 'button', onclick: () => send(`${k === n ? 0 : -1}:${took()}`) }, String(k)))));
+  },
+  // one letter of thirty differs; a wrong tap costs a second
+  inny(d, send) {
+    const r = dice(d.seed), twins = [...TWINS[Math.floor(r() * TWINS.length)]], odd = twins.splice(Math.floor(r() * 2), 1)[0], at = Math.floor(r() * 30);
+    const el = h('div', { className: 'oddgame' }, Array.from({ length: 30 }, (_, i) => h('button', { type: 'button', onclick: () => {
+      if (i === at) return send(`0:${took()}`);
+      el.classList.add('wrong');
+      setTimeout(() => el.classList.remove('wrong'), 1000);
+    } }, i === at ? odd : twins[0])));
+    return el;
+  },
+  // stop at 5.00; the digits fade away after three seconds
+  stoper(d, send) {
+    const face = h('b', {}), stop = () => send(`0:${Math.min(60000, Math.abs(took() - 5000))}`);
+    const el = h('div', { className: 'stopgame' }, face, h('button', { type: 'button', className: 'btn', onpointerdown: stop, onclick: stop }, 'Stop'));
+    const of = task.of;
+    (function run() {
+      face.textContent = (took() / 1000).toFixed(2).replace('.', ',');
+      face.classList.toggle('gone', took() > 3000);
+      if (task.of === of && last.phase === 'question') requestAnimationFrame(run);
+    })();
+    return el;
+  },
+};
+
+const SCREENS = { lobby: lobbyScreen, stake: stakeScreen, question: questionScreen, reveal: revealScreen, end: endScreen };
+
+// ending the game is a vote: the others say yes or no here
 function voteBox(v) {
-  const what = v.kind === 'skip' ? 'pominąć tę rundę' : 'zakończyć grę';
   // a proposal you have to answer stands out; one you made just waits
   return h('div', { className: 'vote' + (v.agreed ? ' sent' : '') },
-    h('div', { className: 'vote-icon' }, ico(v.kind === 'skip' ? 'skip' : 'quit')),
+    h('div', { className: 'vote-icon' }, ico('quit')),
     v.agreed
       ? [h('p', {}, `Czekamy na zgodę: ${v.waiting.join(', ')}`), btn('Wycofaj', () => act('no'), 'ghost')]
-      : [h('p', {}, `${v.by} chce ${what}. Zgadzasz się?`),
-         h('div', { className: 'vote-buttons' }, h('button', { className: 'btn', type: 'button', onclick: () => act(v.kind) }, iconed('✓', 'Zgoda')),
+      : [h('p', {}, `${v.by} chce zakończyć grę. Zgadzasz się?`),
+         h('div', { className: 'vote-buttons' }, h('button', { className: 'btn', type: 'button', onclick: () => act('quit') }, iconed('✓', 'Zgoda')),
            h('button', { className: 'btn ghost', type: 'button', onclick: () => act('no') }, iconed('✕', 'Nie')))]);
+}
+
+// After a hit the whole phone flashes green, together with the verdict on the projector.
+function flash(delay) {
+  if (still.matches) return;
+  const el = h('div', { className: 'flash', ariaHidden: true, style: `--t:${delay}s` });
+  document.body.append(el);
+  setTimeout(() => el.remove(), delay * 1000 + 900);
 }
 
 let draft = 50, draftOf = ''; // the slider's position, or the word being changed, kept across re-renders of the same question
 let last = { phase: 'lobby', players: [], me: -1 }, lastKey = '', shown = {};
 function show(s) {
   last = s;
-  if (s.phase !== 'lobby') editing = false; // the name is edited in the menu; a started game takes the phone back
+  tint(s.mode);
+  if (s.phase !== 'lobby') editing = settings = back = false, page = 0; // a started game takes the phone back
   const p = s.players[s.me], other = s.players[1 - s.me];
   const inGame = p && !editing;
   const menu = inGame && s.phase === 'lobby' && other && other.online;
@@ -558,10 +737,7 @@ function show(s) {
     worn = taken;
     drawColors();
   }
-  $('stakeBox').hidden = !(menu && s.scored); // a reward needs a winner, so only in games with points
-  if (document.activeElement !== $('stake')) $('stake').value = s.myStake || '';
   if (!inGame) { lastKey = ''; return $('app').replaceChildren(); }
-  if (s.phase === 'lobby' || s.phase === 'end') revealAt = {}; // the next game counts its rounds from 1 again
 
   // Who has answered changes while you are still choosing: update that line only,
   // so a re-render never interrupts dragging the slider.
@@ -579,19 +755,25 @@ function show(s) {
   }
   lastKey = key;
   // a new screen slides in; small updates of the same one do not
-  const main = document.querySelector('main'), fresh = stage(s) !== shown.stage || shown.editing !== editing;
+  const main = document.querySelector('main'), here = [stage(s), editing, page, settings, restake, task.own != null && task.of === stage(s)].join(), fresh = here !== shown.here;
   if (fresh) {
     main.classList.remove('fresh');
     void main.offsetWidth; // restart the animation
     main.classList.add('fresh');
+    main.classList.toggle('back', back);
+    back = false;
+    scrollTo(0, 0);
+    const hit = s.duel ? s.duel.side === s.duel.mine : s.phase === 'reveal' && verdict(s).hit;
+    if (shown.here && s.phase === 'reveal' && hit) flash(verdictAt(s));
+    if (shown.here && s.phase === 'question' && (s.found || []).length > shown.found) flash(0);
     sheetOpen = false, asked = null; // a new screen asks anew
     $('err').textContent = ''; // about the screen before
     if (s.phase !== 'lobby') $('note').textContent = ''; // in the menu "Kopia wczytana" comes with a new screen
   }
   if (s.vote) asked = null; // the vote needs its answer first
-  shown = { stage: stage(s), editing };
+  shown = { here, found: (s.found || []).length };
   // (a question over the pad does not count: a line lost right after "Wyczyść" is worse than a stray dot)
-  guard([s.step, editing, s.vote?.kind, s.vote?.by, main.classList.contains('drawing') || asked?.text].join('|'));
+  guard([s.step, here, s.vote?.by, main.classList.contains('drawing') || asked?.text].join('|'));
 
   // a couple that sat down while a game was on waits for the next one
   if (s.phase !== 'lobby' && !s.pairs.some(x => x.n === s.pair)) {
@@ -603,7 +785,7 @@ function show(s) {
   const kids = (SCREENS[s.phase] || endScreen)(s, { p, other, menu, home, waiting });
   if (s.vote || asked) kids.push(h('div', { className: 'overlay', role: 'alertdialog', ariaModal: true, ariaLabel: asked ? asked.text : 'Głosowanie' }, asked ? askBox(asked) : voteBox(s.vote)));
   // a new screen is built anew; on the same one only what changed is updated
-  if (fresh) $('app').replaceChildren(...kids.flat(3).filter(Boolean)); else morph($('app'), kids);
+  if (fresh) $('app').replaceChildren(...kids.flat(Infinity).filter(Boolean)); else morph($('app'), kids);
   // the vote is a plain div too: focus goes into it when it appears and back to where it was (or to ⋯) when it goes
   const ov = $('app').querySelector('.overlay');
   if (ov && !ov.contains(document.activeElement)) { voteFrom ||= document.activeElement; ov.querySelector('button').focus(); }

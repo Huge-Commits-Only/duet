@@ -2,6 +2,7 @@
 package game
 
 import (
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"time"
@@ -41,49 +42,118 @@ func (g *Game) pick(mode string, pool []question, want int) []question {
 	return out
 }
 
-// cards draws up to want rounds of one mode in tone ("mieszany": from every tone; "rozkrecanie": an
-// equal share of each, mildest first).
-func (g *Game) cards(mode, tone string, all map[string][]question, want int) []card {
-	var pool []question
+// pool is the questions of one mode that may be dealt tonight in tone ("mieszany" and "rozkrecanie": in any).
+func (g *Game) pool(mode, tone string, all map[string][]question) []question {
+	var out []question
 	seen := map[string]bool{} // the same text in two tones or packs is one question
 	// shortcut: several couples in a spotlight mode share one seat in it (g.subj), so cards for a gender
 	// are left out; deal them per couple if such games feel too tame.
 	several := len(g.playing) > 1 && subjectModes[mode]
 	for _, q := range all[mode] {
 		id := q.id(mode)
-		if (q.Tone == tone || tone == "mieszany" || tone == "rozkrecanie") && q.valid(mode) && !g.store.banned[id] && !seen[id] &&
+		if (q.Tone == tone || tone == "mieszany" || tone == "rozkrecanie" || q.Kind == "quiz") && q.valid(mode) && !g.store.banned[id] && !seen[id] &&
 			q.fits(g.playing, -1) && (!several || q.Who == "" && q.To == "") &&
-			q.Kind != "final" && q.Kind != "kara" && g.hasGear(q) && (q.Tone != "ostro" || len(g.playing) <= 1) { // a finale only ends a game, a penalty follows a pass; Ostro is for one couple
+			!slices.Contains([]string{"final", "kara", "stawka"}, q.Kind) && g.hasGear(q) && g.forTable(q) { // a finale only ends a game, a penalty follows a skip, a stake comes before the first round
 			seen[id] = true
-			pool = append(pool, q)
+			out = append(out, q)
 		}
 	}
-	if mode != "rozmowy" {
-		// One round per turn: with several couples taking turns the game is that many times longer,
-		// and everyone is in the spotlight equally often.
-		each := 1
-		if turnModes[mode] {
-			each = max(1, len(g.playing))
-		}
-		want = min(want*each, len(pool))
+	return out
+}
+
+// forTable reports whether the card suits who sits at the projector: several couples get nothing of Ostro, and of
+// Pikantnie only what can be read aloud among friends.
+func (g *Game) forTable(q question) bool {
+	return len(g.playing) <= 1 || q.Tone != "ostro" && (q.Tone != "pikantnie" || q.Guests)
+}
+
+// each is how many cards one round of a mode takes: with several couples taking turns, one for every couple, so the
+// game is that many times longer and everyone is in the spotlight equally often.
+func (g *Game) each(mode string) int {
+	if turnModes[mode] {
+		return max(1, len(g.playing))
+	}
+	return 1
+}
+
+// cards draws up to want rounds of one mode ("rozkrecanie": an equal share of each tone, mildest first).
+func (g *Game) cards(mode, tone string, all map[string][]question, want int) []card {
+	pool, each := g.pool(mode, tone, all), g.each(mode)
+	if want *= each; mode != "rozmowy" && want > roundsIn(mode, pool) { // too few cards: fewer rounds, but still as many for each
+		want = roundsIn(mode, pool)
 		if subjectModes[mode] && want > 1 {
 			want -= want % (2 * each)
 		}
 	}
+	seats := make([]int, want)
+	for i := range seats {
+		seats[i] = i / each % 2
+	}
 	if tone != "rozkrecanie" {
-		return g.deal(mode, pool, want)
+		return g.deal(mode, pool, seats)
 	}
 	var out []card
-	for i, t := range g.tones() {
-		var tp []question
-		for _, q := range pool {
-			if q.Tone == t {
-				tp = append(tp, q)
-			}
-		}
-		out = append(out, g.deal(mode, tp, part(want, len(g.tones()), i))...)
+	tones := g.tones()
+	for i, t := range tones {
+		tp := slices.DeleteFunc(slices.Clone(pool), func(q question) bool { return q.Tone != t })
+		out = append(out, g.deal(mode, tp, seats[want*i/len(tones):want*(i+1)/len(tones)])...)
 	}
 	return out
+}
+
+// mixed is the deck of "Wieczór mix": the modes that are on (see mixRounds) take turns in a random order, up to two
+// rounds at a time, with the duel as the last of them. In "rozkrecanie" every such block gets a tone in turn.
+func (g *Game) mixed(all map[string][]question) []card {
+	left := g.mixRounds()
+	modes := slices.DeleteFunc(slices.Clone(mixModes), func(m string) bool { return m == "pojedynek" })
+	rand.Shuffle(len(modes), func(i, j int) { modes[i], modes[j] = modes[j], modes[i] })
+	type pile struct{ mode, tone string }
+	var blocks []pile        // one entry per round
+	second := map[int]bool{} // rounds that came together with the one before
+	for more := true; more; {
+		more = false
+		for _, m := range modes {
+			for i := range min(2, left[m]) {
+				second[len(blocks)] = i == 1
+				blocks, left[m], more = append(blocks, pile{mode: m}), left[m]-1, true
+			}
+		}
+	}
+	if left["pojedynek"] > 0 {
+		blocks = append(blocks, pile{mode: "pojedynek"})
+	}
+	tones := []string{g.cfg["tone"]}
+	if g.cfg["tone"] == "rozkrecanie" {
+		tones = g.tones()
+	}
+	// who is in the spotlight is known before the cards are drawn: one may be written for a gender (see next)
+	seats, turns := map[pile][]int{}, map[bool]int{}
+	for i := range blocks {
+		b := &blocks[i]
+		b.tone = tones[i*len(tones)/len(blocks)]
+		if second[i] {
+			b.tone = blocks[i-1].tone // a block is of one tone
+		}
+		each := g.each(b.mode)
+		for range each {
+			seat := 0
+			if subjectModes[b.mode] {
+				seat = turns[turnModes[b.mode]] / each % 2
+				turns[turnModes[b.mode]]++
+			}
+			seats[*b] = append(seats[*b], seat)
+		}
+	}
+	var deck []card
+	piles := map[pile][]card{}
+	for _, b := range blocks {
+		if piles[b] == nil {
+			piles[b] = g.deal(b.mode, g.pool(b.mode, b.tone, all), seats[b])
+		}
+		n := min(g.each(b.mode), len(piles[b]))
+		deck, piles[b] = append(deck, piles[b][:n]...), piles[b][n:]
+	}
+	return deck
 }
 
 // tones is what "rozkrecanie" goes through, mildest first: the tones of the menu, Ostro only for one couple.
@@ -98,23 +168,29 @@ func (g *Game) tones() []string {
 	return out
 }
 
+// roundsIn is how many rounds of a mode the pool is enough for: one of "wyzwania" takes a truth and a dare.
+func roundsIn(mode string, pool []question) int {
+	if n := min(len(byKind(pool, "prawda")), len(byKind(pool, "wyzwanie"))); mode == "wyzwania" && n > 0 {
+		return n
+	}
+	return len(pool)
+}
+
 // part is the size of share i when n is split into k shares as equal as can be.
 func part(n, k, i int) int { return n*(i+1)/k - n*i/k }
 
-// deal draws up to want cards of one mode from pool. With one couple in a spotlight mode a card for a
-// gender suits only one of the two, so the seats get their cards in turn, as next() hands out the turns;
-// when the next seat has none left the deal ends, and nobody plays more rounds than the other.
-func (g *Game) deal(mode string, pool []question, want int) []card {
+// deal draws a card of one mode from pool for each of seats, the seat in the spotlight round by round. With one
+// couple in a spotlight mode a card for a gender suits only one of the two, so they are drawn one by one; when the
+// next seat has none left the deal ends, and nobody plays more rounds than the other.
+func (g *Game) deal(mode string, pool []question, seats []int) []card {
 	if !subjectModes[mode] || len(g.playing) != 1 {
-		return g.draw(mode, pool, want)
+		return g.draw(mode, pool, len(seats))
 	}
-	if t, d := len(byKind(pool, "prawda")), len(byKind(pool, "wyzwanie")); mode == "wyzwania" && min(t, d) > 0 {
-		want = min(want, t, d) // a round takes a truth and a dare
-	}
+	seats = seats[:min(len(seats), roundsIn(mode, pool))]
 	var out []card
 	pool = slices.Clone(pool)
-	for i := range want {
-		c := g.draw(mode, slices.DeleteFunc(slices.Clone(pool), func(q question) bool { return !q.fits(g.playing, i%2) }), 1)
+	for _, seat := range seats {
+		c := g.draw(mode, slices.DeleteFunc(slices.Clone(pool), func(q question) bool { return !q.fits(g.playing, seat) }), 1)
 		if len(c) == 0 {
 			break
 		}
@@ -221,37 +297,13 @@ func (g *Game) start() error {
 	g.playing = playing // cards() sizes the deck by it; back as it was if the game does not start
 	switch g.cfg["mode"] {
 	case "mix":
-		// Shuffled modes take turns, two rounds each, until the evening is full.
-		modes := slices.Clone(mixModes)
-		if len(playing) > 1 {
-			modes = slices.DeleteFunc(modes, func(m string) bool { return !multiModes[m] })
-		}
-		rand.Shuffle(len(modes), func(i, j int) { modes[i], modes[j] = modes[j], modes[i] })
-		tones := []string{g.cfg["tone"]}
-		if g.cfg["tone"] == "rozkrecanie" { // each pair of rounds gets a tone in turn, so every tone has its share
-			tones = g.tones()
-		}
-		total, share := roundsFor[length], map[[2]string]int{}
-		for i := 0; i < total/2; i++ {
-			share[[2]string{modes[i%len(modes)], tones[i*len(tones)/(total/2)]}] += 2
-		}
-		piles := map[string][]card{}
-		for _, m := range modes {
-			for _, t := range tones {
-				piles[m] = append(piles[m], g.cards(m, t, all, share[[2]string{m, t}])...)
-			}
-		}
-		for more := true; more; {
-			more = false
-			for _, m := range modes {
-				n := min(2, len(piles[m]))
-				deck, piles[m] = append(deck, piles[m][:n]...), piles[m][n:]
-				more = more || n > 0
-			}
+		if deck = g.mixed(all); len(deck) == 0 && !slices.ContainsFunc(slices.Collect(maps.Values(g.mixRounds())), func(n int) bool { return n > 0 }) {
+			g.playing = before
+			return errNoModes
 		}
 	case "rocznica":
 		var err error
-		if deck, err = g.anniversary(all, roundsFor[length]); err != nil {
+		if deck, err = g.anniversary(all, roundsOf("rocznica", length)); err != nil {
 			g.playing = before
 			return err
 		}
@@ -260,8 +312,14 @@ func (g *Game) start() error {
 	}
 	if g.cfg["mode"] != "rocznica" {
 		deck = g.withRepeat(deck, all)
-		if g.cfg["tone"] == "rozkrecanie" { // the mix and a question that came back are in any order of tones
-			rank := func(c card) int { return slices.IndexFunc(menu["tone"], func(o opt) bool { return o.ID == c.q.Tone }) }
+		if g.cfg["tone"] == "rozkrecanie" { // a question that came back may be of any tone; a duel, of them all, stays last
+			rank := func(c card) int {
+				tone := c.q.Tone
+				if c.mode == "pojedynek" {
+					tone = "ostro"
+				}
+				return slices.IndexFunc(menu["tone"], func(o opt) bool { return o.ID == tone })
+			}
 			slices.SortStableFunc(deck, func(a, b card) int { return rank(a) - rank(b) })
 		}
 	}
@@ -282,30 +340,54 @@ func (g *Game) start() error {
 		return errNoQuestions
 	}
 	for _, p := range playing {
-		p.matches, p.score, p.points, p.found, p.coupons, p.nopass = 0, 0, [2]int{}, nil, [2]int{}, [2]bool{}
+		p.matches, p.score, p.points, p.found, p.coupons, p.nopass, p.stakes = 0, 0, [2]int{}, nil, [2]int{}, [2]bool{}, [2]string{}
+		p.answers, p.texts = [2]int{-1, -1}, [2]string{} // of the last game, still there while the stakes are being set
 	}
+	g.stmts, g.pending, g.deadline, g.closing = nil, nil, time.Time{}, time.Time{}
 	g.deck, g.rounds, g.round, g.showList, g.showStats, g.showProfile, g.showLetters, g.talk = deck, len(deck), 0, false, false, false, false, nil
 	if m := g.store.month(); m != nil && g.home() { // the summary was there to see before the game
 		g.store.markMonth(m.Key)
 	}
-	g.phase = "question" // before lead(): from here on the first couple playing is the leading one
+	g.phase = "stake" // before lead(): from here on the first couple playing is the leading one
 	g.lead()
 	g.epoch++
+	g.ready, g.vote, g.duel, g.kara, g.endStep, g.opened, g.mode, g.cur, g.subj = map[string]bool{}, nil, nil, "", 0, false, g.cfg["mode"], question{}, -1
+	if g.scored() { // somebody will win: first, what for
+		g.ideas = [2][]string{g.stakeIdeas(0), g.stakeIdeas(1)}
+		return nil
+	}
 	g.next()
 	return nil
 }
 
+// stakeIdeas picks three things the one in this seat of the couple playing could ask for, in the tone of the evening.
+func (g *Game) stakeIdeas(seat int) []string {
+	var pool, tone = []question{}, g.cfg["tone"]
+	for _, q := range loadQuestions(g.store.dir)["wyzwania"] {
+		if q.Kind == "stawka" && (q.Tone == tone || tone == "mieszany" || tone == "rozkrecanie") && q.fits(g.playing, seat) && g.hasGear(q) {
+			pool = append(pool, q)
+		}
+	}
+	rand.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
+	var out []string
+	for _, q := range pool[:min(3, len(pool))] {
+		out = append(out, q.gendered(g.forms(g.playing[0], 1-seat)).Q) // "you" in a stake is the one who loses ("na twój koszt")
+	}
+	return out
+}
+
 func (g *Game) next() {
-	g.ready, g.vote = map[string]bool{}, nil
+	g.ready, g.vote, g.duel = map[string]bool{}, nil, nil
 	if g.round == g.rounds {
-		g.phase = "end"
+		g.phase, g.endStep, g.opened = "end", 0, false
 		g.store.record(g)
+		g.keepPrizes()
 		return
 	}
 	g.mode = g.deck[g.round].mode
 	g.round++
 	for _, p := range g.playing {
-		p.answers, p.texts = [2]int{-1, -1}, [2]string{}
+		p.answers, p.texts, p.gain, p.hit = [2]int{-1, -1}, [2]string{}, 0, false // also of a couple that only watches this round
 	}
 	g.stmts, g.subj, g.pending = nil, -1, nil
 	g.kara, g.choices, g.chosen, g.noPass, g.told, g.deadline = "", nil, false, false, "", time.Time{}
@@ -366,7 +448,7 @@ func (g *Game) next() {
 		time.AfterFunc(drawTime, func() {
 			g.mu.Lock()
 			defer g.mu.Unlock()
-			if g.epoch == epoch && g.round == round && g.phase == "question" { // still this very round
+			if g.epoch == epoch && g.round == round && g.phase == "question" && g.mode == "rysowanie" { // still this very round, and not the penalty for skipping it
 				g.endDrawing(false)
 				g.save()
 				g.broadcast()
@@ -374,4 +456,7 @@ func (g *Game) next() {
 		})
 	}
 	g.phase = "question"
+	if g.mode == "pojedynek" {
+		g.startDuel()
+	}
 }

@@ -26,11 +26,10 @@ type player struct {
 	Ready  bool   `json:"ready,omitempty"` // reveal: tapped "Dalej"
 }
 
-// vote is a proposal to skip the round or end the game; it goes through once everyone here agreed.
+// vote is a proposal to end the game; it goes through once everyone here agreed.
 type vote struct {
-	kind string          // "skip" or "quit"
-	by   string          // id of the player who proposed it
-	yes  map[string]bool // ids of those who agreed, the proposer included
+	by  string          // id of the player who proposed it
+	yes map[string]bool // ids of those who agreed, the proposer included
 }
 
 // maxPairs is how many couples can sit at one projector.
@@ -43,13 +42,13 @@ type pair struct {
 	answers [2]int    // -1 = not answered yet; an option index, or 0-100 in "skala"
 	texts   [2]string // the word typed in "telepatia"
 	points  [2]int    // individual points, only in subjectModes
-	stakes  [2]string // what the loser does for this player; secret until the end
+	stakes  [2]string // what the loser does for this player; secret until the envelope at the end
 	matches int       // rounds that counted as a match
 	score   int       // what couples are ranked by when several play
 	gain    int       // points the guesser got in the round being revealed
 	hit     bool      // the round being revealed counted as a match
 	found   []string  // "tak": cards both said yes to in this game
-	coupons [2]int    // "wyzwania": wishes this player may claim from the partner tonight (a penalty for passing)
+	coupons [2]int    // wishes this player may claim from the partner (a penalty for skipping or passing)
 	nopass  [2]bool   // "wyzwania": this player cannot pass their next truth or dare (a penalty for passing)
 }
 
@@ -72,7 +71,7 @@ type Game struct {
 	pairs   [maxPairs]*pair
 	playing []*pair // the couples in the current game: every complete one at the time it started
 
-	phase        string // lobby | question | reveal | end
+	phase        string // lobby | stake | question | reveal | end
 	cfg          map[string]string
 	deck         []card
 	mode         string // mode of the current round; differs from cfg["mode"] only in "mix"
@@ -98,10 +97,14 @@ type Game struct {
 	showLetters  bool              // lobby: the projector shows the letters just opened…
 	shownLetters []letter          // …these
 	botStage     map[string]string // per bot: the situation its pending move was scheduled for
-	ready        map[string]bool   // reveal: ids of the players who tapped "Dalej"
+	ready        map[string]bool   // ids of the players done with this screen: they set their stake, tapped "Dalej"…
 	vote         *vote
+	ideas        [2][]string // "stake": what each could ask for, to pick with one tap
+	endStep      int         // "end": which of endSteps is on
+	opened       bool        // "end": the envelope with the prize was opened
+	duel         *duel       // "pojedynek": the race
 
-	// "wyzwania": a penalty for passing
+	// a penalty for skipping a round or passing on a truth or dare; it is shown as a card of "wyzwania"
 	kara    string     // the one shown now: kara | wybor | kupon | pas
 	choices []question // "wybor": the two dares the partner picks one from
 	chosen  bool       // the dare was picked by the partner as a penalty: passing on it brings no other
@@ -143,7 +146,14 @@ var (
 	errNoQuestions = errors.New("brak pytań dla tego trybu i tonu: wybierz inny ton albo tryb")
 	errAlone       = errors.New("ktoś czeka jeszcze na swoją drugą połowę: poczekajcie, aż dołączy")
 	errSolo        = errors.New("ten tryb jest tylko dla jednej pary")
+	errNoModes     = errors.New("w miksie nie ma żadnego trybu: dodaj rundy choć jednemu")
+	errSame        = errors.New("każda odpowiedź musi być inna: popraw powtórzoną")
 	colorRe        = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+)
+
+const (
+	maxStake = 80 // characters
+	maxBluff = 60 // characters of one answer in "blef"
 )
 
 // seatHold is how long the seat of a phone that went away (screen off, lost Wi-Fi) is kept for it.
@@ -249,9 +259,8 @@ type viewPair struct {
 	Detail  string   `json:"detail,omitempty"` // reveal: what they answered
 }
 
-// viewVote is a vote as the pages show it.
+// viewVote is a vote to end the game as the pages show it.
 type viewVote struct {
-	Kind    string   `json:"kind"`    // "skip" or "quit"
 	By      string   `json:"by"`      // who proposed it
 	Agreed  bool     `json:"agreed"`  // the viewer already said yes
 	Waiting []string `json:"waiting"` // who still has to agree
@@ -319,14 +328,21 @@ type snapshot struct {
 	Timer      string            `json:"timer,omitempty"`   // a dare with secs: "ready" until Start, "on" while it runs, "done"
 	Secret     bool              `json:"secret,omitempty"`
 	NoPass     bool              `json:"noPass,omitempty"`
-	Told       string            `json:"told,omitempty"` // the projector: the secret dare just judged
+	MaySkip    bool              `json:"maySkip,omitempty"` // this phone may skip the round, for a penalty
+	Told       string            `json:"told,omitempty"`    // the projector: the secret dare just judged
 	Coupons    [2]int            `json:"coupons"`
 	Gear       []string          `json:"gear,omitempty"`  // lobby: the gear ticked
 	Found      []string          `json:"found,omitempty"` // "tak": mutual yeses of this game (never the non-matches)
-	StakeSet   [2]bool           `json:"stakeSet"`
 	MyStake    string            `json:"myStake"`
-	Vote       *viewVote         `json:"vote,omitempty"`   // a proposal to skip the round or end the game
-	Banned     bool              `json:"banned,omitempty"` // the current question will not come back
+	Ideas      []string          `json:"ideas,omitempty"`   // "stake": what this player could ask for
+	Mix        map[string]int    `json:"mix,omitempty"`     // lobby: rounds per mode in "Wieczór mix"
+	MixMins    int               `json:"mixMins,omitempty"` // …and about how long they take, in minutes
+	Prizes     []prize           `json:"prizes,omitempty"`  // lobby: won and not yet claimed
+	End        string            `json:"end,omitempty"`     // at the end: which screen is on, see endSteps
+	Sealed     bool              `json:"sealed,omitempty"`  // at the end: the prize is still in its envelope
+	Duel       *viewDuel         `json:"duel,omitempty"`    // "pojedynek"
+	Vote       *viewVote         `json:"vote,omitempty"`    // a proposal to end the game
+	Banned     bool              `json:"banned,omitempty"`  // the current question will not come back
 	Q          *viewQ            `json:"q,omitempty"`
 	Answered   *[2]bool          `json:"answered,omitempty"`
 	MyAnswer   *int              `json:"myAnswer,omitempty"`
@@ -347,16 +363,14 @@ func (g *Game) view(id string) []byte {
 	}
 	multi := g.multi()
 	v := snapshot{Phase: g.phase, Players: g.viewPlayers(p), Me: me, Multi: multi, Pairs: []viewPair{}, Cfg: g.cfg, Menu: menuFor(multi), Round: g.round, Step: g.step(), Rounds: g.rounds, Matches: p.matches,
-		// rewards are between the two of a couple, so only when one couple plays
-		Scored:  (subjectModes[g.cfg["mode"]] || g.cfg["mode"] == "mix" || g.cfg["mode"] == "rocznica") && !multi,
-		Subject: -1, Mode: g.cfg["mode"], Points: p.points, StakeSet: [2]bool{p.stakes[0] != "", p.stakes[1] != ""},
+		Scored: g.scored(), Subject: -1, Mode: g.cfg["mode"], Points: p.points,
 		ListLen: len(g.store.yes), HasStats: len(g.store.history) > 0, HasProfile: len(g.store.rounds) > 0, Coupons: p.coupons}
 	v.Pairs, v.Pair, v.Solo, v.Vote = g.pairsView(), slices.Index(g.pairs[:], p)+1, g.soloModes(multi), g.voteView(id)
-	if me >= 0 {
+	if me >= 0 && g.phase == "stake" {
 		v.MyStake = p.stakes[me]
 	}
 	if g.phase == "question" || g.phase == "reveal" {
-		v.Mode, v.Banned, v.Before = g.mode, g.store.banned[g.cur.id(g.mode)], g.beforeView(p)
+		v.Mode, v.Banned, v.Before = g.mode, g.onCard() && g.store.banned[g.cur.id(g.mode)], g.beforeView(p)
 		if v.Before != nil && g.phase == "question" { // the old answers only come out with the new ones
 			v.Before.Said = [2]string{}
 		}
@@ -378,7 +392,7 @@ func (g *Game) view(id string) []byte {
 	if g.phase != "lobby" && own {
 		v.Found = p.found // in the lobby the saved list is shown only on request
 	}
-	g.phaseView(&v, p, me, own)
+	g.phaseView(&v, id, p, me, own)
 	b, _ := json.Marshal(v)
 	return b
 }
@@ -418,7 +432,7 @@ func (g *Game) voteView(id string) *viewVote {
 	if g.vote == nil {
 		return nil
 	}
-	vv := &viewVote{Kind: g.vote.kind, Agreed: g.vote.yes[id], Waiting: []string{}} // with nobody here null would break the pages
+	vv := &viewVote{Agreed: g.vote.yes[id], Waiting: []string{}} // with nobody here null would break the pages
 	if bp, seat := g.find(g.vote.by); bp != nil {
 		vv.By = bp.players[seat].Name
 	}
@@ -431,12 +445,13 @@ func (g *Game) voteView(id string) *viewVote {
 }
 
 // phaseView adds what only one phase shows. own: the viewer may see this couple's answers.
-func (g *Game) phaseView(v *snapshot, p *pair, me int, own bool) {
+func (g *Game) phaseView(v *snapshot, id string, p *pair, me int, own bool) {
 	switch g.phase {
 	case "lobby":
-		v.Rule = rules[g.cfg["mode"]]
-		if g.home() { // the household's gear, not for guests to see
-			v.Gear = g.store.meta.Gear
+		v.Rule, v.Mix = rules[g.cfg["mode"]], g.mixRounds()
+		v.MixMins = g.minutes(v.Mix)
+		if g.home() { // the household's gear and prizes, not for guests to see
+			v.Gear, v.Prizes = g.store.meta.Gear, g.store.prizes
 		}
 		if g.home() && me >= 0 && p == g.pairs[0] { // the letter for a year from now, under "Więcej"
 			v.CanWrite, v.MyLetter = true, g.store.myLetter(p.players[me].Name)
@@ -458,6 +473,10 @@ func (g *Game) phaseView(v *snapshot, p *pair, me int, own bool) {
 				v.Month = m
 			}
 		}
+	case "stake":
+		if me >= 0 && p == g.pair {
+			v.Ideas = g.ideas[me]
+		}
 	case "question":
 		v.Q, v.Subject, v.Guesses = g.viewQ(p, me), g.subject(), g.guesses
 		if !g.deadline.IsZero() {
@@ -472,19 +491,25 @@ func (g *Game) phaseView(v *snapshot, p *pair, me int, own bool) {
 				v.Picked = new(max(g.answers[0], g.answers[1]))
 			}
 		}
+		if g.duel != nil {
+			v.Duel, v.Secs = g.viewDuel(id), g.duel.secs()
+		}
 		if g.timed() {
 			v.Timer, v.Secs = "ready", g.cur.Secs
 			if !g.deadline.IsZero() {
 				v.Timer = map[bool]string{true: "on", false: "done"}[v.Left > 0]
 			}
 		}
-		v.Secret, v.NoPass = g.mode == "wyzwania" && g.pending == nil && g.kara == "" && g.cur.Secret, g.noPass
+		v.Secret, v.NoPass, v.MaySkip = g.mode == "wyzwania" && g.pending == nil && g.kara == "" && g.cur.Secret, g.noPass, me >= 0 && g.maySkip(p)
 		v.Answered = &[2]bool{p.answers[0] >= 0, p.answers[1] >= 0}
 		if me >= 0 && p.answers[me] >= 0 {
 			v.MyAnswer, v.MyText = &p.answers[me], p.texts[me]
 		}
 	case "reveal":
 		v.Q, v.Subject = g.viewQ(p, me), g.subject()
+		if g.duel != nil {
+			v.Duel = g.viewDuel(id)
+		}
 		if own {
 			v.Gain, v.Hit, v.Answers = p.gain, p.hit, &p.answers
 			if g.mode == "telepatia" {
@@ -492,6 +517,7 @@ func (g *Game) phaseView(v *snapshot, p *pair, me int, own bool) {
 			}
 		}
 	case "end":
+		v.End, v.Rounds = g.endSteps()[g.endStep], g.counted()
 		if len(g.playing) == 1 {
 			v.Talk = widest(g.talk, 3)
 		}
@@ -503,8 +529,56 @@ func (g *Game) phaseView(v *snapshot, p *pair, me int, own bool) {
 		}
 		if v.Scored { // nobody wins a game without points, so there is nothing to reward
 			v.Winner, v.Stakes = rewards(p)
+			if v.Sealed = g.sealed(); v.Sealed {
+				v.Stakes = nil
+			}
 		}
 	}
+}
+
+// scored reports whether this game gives points, so somebody wins it and there is a prize. Points are between the
+// two of a couple, so only when one couple plays.
+func (g *Game) scored() bool {
+	return g.phase != "lobby" && len(g.playing) == 1 && slices.ContainsFunc(g.deck, func(c card) bool {
+		return c.q.Kind != "final" && (subjectModes[c.mode] || c.mode == "pojedynek")
+	})
+}
+
+// counted is how many rounds of the game have something to agree on: not a duel, nor the finale for both.
+func (g *Game) counted() int {
+	n := 0
+	for _, c := range g.deck {
+		if c.mode != "pojedynek" && c.q.Kind != "final" {
+			n++
+		}
+	}
+	return n
+}
+
+// endSteps are the screens at the end of a game, one after the other: who won and what they get, how well the
+// answers matched, what to talk about, and what next. One with nothing to show is left out. The list must not change
+// while the phones come and go: endStep is a place in it.
+func (g *Game) endSteps() []string {
+	var out []string
+	if g.scored() || len(g.playing) > 1 {
+		out = append(out, "wygrana")
+	}
+	if len(g.playing) == 1 && g.cfg["mode"] != "rozmowy" && g.counted() > 0 {
+		out = append(out, "zgodnosc")
+	}
+	if len(g.playing) == 1 && len(widest(g.talk, 3)) > 0 || g.cfg["mode"] == "rocznica" && len(g.store.opened()) > 0 {
+		out = append(out, "pogadanie")
+	}
+	return append(out, "koniec")
+}
+
+// sealed reports whether the prize of the winner (or of both, after a draw) still waits in its envelope.
+func (g *Game) sealed() bool {
+	if g.opened || !g.scored() {
+		return false
+	}
+	_, st := rewards(g.playing[0])
+	return *st != [2]string{}
 }
 
 // rewards is the winner (-1 = draw) and the stakes revealed: a draw reveals both, otherwise only the winner's.
@@ -566,11 +640,8 @@ func shared[T any](g *Game, key string, f func() T) T {
 	return v
 }
 
-// leave takes the player in seat i out of the couple; the partner keeps their secret stake.
-func (p *pair) leave(i int) {
-	p.players = slices.Delete(p.players, i, i+1)
-	p.stakes = [2]string{p.stakes[1-i]}
-}
+// leave takes the player in seat i out of the couple.
+func (p *pair) leave(i int) { p.players = slices.Delete(p.players, i, i+1) }
 
 func (g *Game) join(id, name, color string) error { return g.JoinAs(id, name, color, "", g.key, 0) }
 

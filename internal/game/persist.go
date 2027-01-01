@@ -34,13 +34,16 @@ type saved struct {
 	ShowStats   bool
 	ShowProfile bool
 	Pending     bool
-	Kara        string // a penalty for passing, shown now
+	Kara        string // a penalty for skipping or passing, shown now
 	Choices     []question
 	Chosen      bool
 	NoPass      bool
 	Stmts       []string
 	Guesses     []string
 	Talk        []roundRec // for "Do pogadania" at the end
+	EndStep     int
+	Opened      bool
+	Duel        *duel
 }
 
 type savedPair struct {
@@ -77,7 +80,7 @@ func (g *Game) save() {
 		Key: g.key, Cfg: g.cfg, Phase: g.phase, Mode: g.mode, Cur: g.cur, Round: g.round, Rounds: g.rounds,
 		Subj: g.subj, ShowList: g.showList, ShowStats: g.showStats, ShowProfile: g.showProfile,
 		Pending: g.pending != nil, Stmts: g.stmts, Guesses: g.guesses,
-		Kara: g.kara, Choices: g.choices, Chosen: g.chosen, NoPass: g.noPass, Talk: g.talk,
+		Kara: g.kara, Choices: g.choices, Chosen: g.chosen, NoPass: g.noPass, Talk: g.talk, EndStep: g.endStep, Opened: g.opened, Duel: g.duel,
 	}
 	for _, p := range g.pairs {
 		sp := savedPair{Answers: p.answers, Texts: p.texts, Points: p.points, Stakes: p.stakes,
@@ -165,13 +168,14 @@ func (g *Game) load() {
 		}
 	}
 	// a hand-edited or damaged file must not bring in a card the rules cannot handle (a "szacowanie" with max 0 divides by it)
-	broken := !s.Cur.valid(s.Mode) || slices.ContainsFunc(s.Deck, func(c savedCard) bool {
+	// (a coupon, a stake and a duel do not show the card: the one before it is still there)
+	broken := !s.Cur.valid(s.Mode) && s.Kara != "kupon" && s.Kara != "pas" && s.Mode != "pojedynek" && s.Phase != "stake" || slices.ContainsFunc(s.Deck, func(c savedCard) bool {
 		return !c.Q.valid(c.Mode) || c.Dare != nil && !c.Dare.valid(c.Mode) || c.Before != nil && (c.Before.Subj < -1 || c.Before.Subj > 1)
 	}) ||
 		s.Kara == "wybor" && (len(s.Choices) != 2 || slices.ContainsFunc(s.Choices, func(q question) bool { return !q.valid("wyzwania") }))
 	// …nor a seat or an answer the arrays and option lists do not have
 	top := (&Game{mode: s.Mode, cur: s.Cur, stmts: s.Stmts}).maxAnswer()
-	broken = broken || s.Subj < -1 || s.Subj > 1 || subjectModes[s.Mode] != (s.Subj >= 0) || !slices.Contains([]string{"lobby", "question", "reveal", "end"}, s.Phase) ||
+	broken = broken || s.Subj < -1 || s.Subj > 1 || s.Phase != "stake" && subjectModes[s.Mode] != (s.Subj >= 0) || !slices.Contains([]string{"lobby", "stake", "question", "reveal", "end"}, s.Phase) ||
 		slices.ContainsFunc(s.Playing, func(i int) bool { // the others keep 0s or another game's answers
 			return i >= 0 && i < len(s.Pairs) && slices.ContainsFunc(s.Pairs[i].Answers[:], func(a int) bool { return a < -1 || a > top })
 		})
@@ -179,7 +183,7 @@ func (g *Game) load() {
 		log.Printf("gra z game.json nie pasuje do zasad, zaczynam od menu")
 	}
 	if s.Phase == "" || s.Phase == "lobby" || len(playing) == 0 || len(playing) != len(s.Playing) ||
-		s.Round < 1 || s.Round > len(s.Deck) || s.Rounds != len(s.Deck) || broken {
+		s.Round < 1 && s.Phase != "stake" || s.Round < 0 || s.Round > len(s.Deck) || s.Rounds != len(s.Deck) || broken {
 		g.showList = s.Phase == "lobby" && s.ShowList
 		g.showStats = s.Phase == "lobby" && s.ShowStats
 		g.showProfile = s.Phase == "lobby" && s.ShowProfile
@@ -196,9 +200,17 @@ func (g *Game) load() {
 	}
 	g.playing = playing
 	g.phase, g.mode, g.cur, g.round, g.rounds = s.Phase, s.Mode, s.Cur, s.Round, s.Rounds
-	g.subj, g.before, g.talk = s.Subj, g.deck[g.round-1].before, s.Talk
-	g.stmts, g.guesses = s.Stmts, s.Guesses
+	g.subj, g.talk, g.stmts, g.guesses = s.Subj, s.Talk, s.Stmts, s.Guesses
+	if g.phase == "stake" {
+		g.ideas = [2][]string{g.stakeIdeas(0), g.stakeIdeas(1)}
+		g.lead()
+		return
+	}
 	g.kara, g.choices, g.chosen, g.noPass = s.Kara, s.Choices, s.Chosen, s.NoPass
+	if g.kara == "" && !g.chosen { // a penalty is not the question it was given for
+		g.before = g.deck[g.round-1].before
+	}
+	g.endStep, g.opened = min(max(0, s.EndStep), len(g.endSteps())-1), s.Opened
 	if s.Pending && g.deck[g.round-1].dare != nil {
 		g.pending = &g.deck[g.round-1]
 	}
@@ -208,6 +220,18 @@ func (g *Game) load() {
 	g.lead()
 	if g.phase == "question" && g.mode == "rysowanie" {
 		g.endDrawing(false)
+	}
+	if g.mode == "pojedynek" && g.phase != "end" { // the points stay; the task cut short gives way to a new one once the phones are back
+		if g.duel = s.Duel; g.duel == nil || len(g.duel.Points) != len(g.sides()) || g.duel.Side < -1 || g.duel.Side >= len(g.duel.Points) || g.duel.At < 0 {
+			g.duel, g.phase = &duel{Points: make([]int, len(g.sides())), Side: -1}, "question"
+		}
+		d := g.duel
+		if d.Kind == "wymien" && d.Side >= 0 && d.Stage != "result" && d.Stage != "pause" {
+			d.Side-- // whoever was naming three things starts over
+		}
+		if d.Stage = "over"; g.phase == "question" {
+			d.Stage = "pause"
+		}
 	}
 	g.botsThink() // their timers did not survive the restart
 }

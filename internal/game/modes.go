@@ -88,20 +88,28 @@ var modes = []modeDef{
 		rule:   "Ekran losuje pytanie albo zadanie dla jednego z Was. Partner ocenia, czy zaliczone. Za pas jest kara.",
 		rounds: [3]int{6, 14, 24}, subject: true, multi: "turns", mix: true,
 		valid: func(q question) bool {
-			return q.Q != "" && (q.Kind == "prawda" || q.Kind == "wyzwanie" || q.Kind == "final" || q.Kind == "kara")
+			return q.Q != "" && slices.Contains([]string{"prawda", "wyzwanie", "final", "kara", "stawka"}, q.Kind)
 		},
 	},
 	{
 		id: "blef", name: "Blef",
-		rule:   "Jedno pisze o sobie dwie prawdy i jedno kłamstwo. Drugie szuka kłamstwa.",
+		rule:   "Jedno odpowiada na pytanie o sobie: raz prawdą, raz zmyśleniem. Drugie zgaduje, co jest prawdą.",
 		rounds: [3]int{4, 8, 12}, subject: true, multi: "turns", mix: true,
-		valid: func(q question) bool { return q.Q != "" },
+		valid: func(q question) bool { return q.Q != "" && (q.Kind == "" || q.Kind == "zdanie") },
 	},
 	{
 		id: "rysowanie", name: "Rysowanie",
 		rule:   "Jedno rysuje hasło palcem na telefonie, drugie zgaduje. Macie 60 sekund.",
 		rounds: [3]int{4, 8, 12}, subject: true, multi: "turns", mix: true,
 		valid: func(q question) bool { return q.Q != "" },
+	},
+	{
+		id: "pojedynek", name: "Pojedynek",
+		rule:   "Wyścig do 15 punktów bez przerw: quiz, refleks, „wymień 3” i kto kogo lepiej zna.",
+		rounds: [3]int{1, 1, 1}, subject: false, multi: "all", mix: true,
+		valid: func(q question) bool {
+			return q.Q != "" && (q.Kind == "wymien" || q.Kind == "quiz" && len(q.Options) == 4)
+		},
 	},
 	{
 		id: "rocznica", name: "Wieczór rocznicowy",
@@ -111,7 +119,7 @@ var modes = []modeDef{
 	},
 	{
 		id: "mix", name: "Wieczór mix",
-		rule:   "Gra sama przeplata tryby po dwie rundy i liczy wspólny wynik.",
+		rule:   "Gra sama przeplata tryby i liczy wspólny wynik. Które i ile rund, ustalacie sami.",
 		rounds: [3]int{8, 20, 36}, subject: false, multi: "all", mix: false,
 		valid: func(q question) bool { return false },
 	},
@@ -157,8 +165,56 @@ func init() {
 	}
 }
 
-// roundsFor is the length of an evening in rounds for the quick modes (and for the mix).
-var roundsFor = map[string]int{"krotka": 8, "srednia": 20, "dluga": 36}
+// mixMax is the most rounds a mode takes in a mix; a duel is a long series already, one is plenty.
+func mixMax(mode string) int {
+	if mode == "pojedynek" {
+		return 1
+	}
+	return 10
+}
+
+// evenMix is a mix with as many rounds in each mode that is on (in all of them, when none is), by the length of the evening.
+func evenMix(now map[string]int, length string) map[string]int {
+	n, none, out := map[string]int{"krotka": 1, "srednia": 2, "dluga": 4}[length], true, map[string]int{}
+	for _, k := range now {
+		none = none && k == 0
+	}
+	for m, k := range now {
+		if k > 0 || none {
+			out[m] = min(n, mixMax(m))
+		}
+	}
+	return out
+}
+
+// mixRounds is how many rounds each mode gets in "Wieczór mix": as set in the menu and kept for the next evening,
+// two each to begin with.
+func (g *Game) mixRounds() map[string]int {
+	out := evenMix(map[string]int{}, "srednia")
+	for _, m := range mixModes {
+		out[m] = min(2, mixMax(m))
+		if n, ok := g.store.meta.Mix[m]; ok {
+			out[m] = min(max(n, 0), mixMax(m))
+		}
+	}
+	return out
+}
+
+// minutes is about how long a mix takes: in every mode a medium game is some 25 minutes, and a duel 5.
+func (g *Game) minutes(mix map[string]int) int {
+	sum := 0.0
+	for m, n := range mix {
+		per := 5.0
+		if m != "pojedynek" {
+			per = 25 / float64(modeByID[m].rounds[1])
+		}
+		if turnModes[m] { // every couple has its turn
+			per *= float64(max(1, len(g.live())))
+		}
+		sum += per * float64(n)
+	}
+	return int(sum+4) / 5 * 5
+}
 
 func roundsOf(mode, length string) int {
 	return modeByID[mode].rounds[map[string]int{"krotka": 0, "srednia": 1, "dluga": 2}[length]]
@@ -170,12 +226,12 @@ var drawTime = 60 * time.Second
 // maxInk caps one drawing (numbers, i.e. two per point) so a stuck phone cannot grow it without bound.
 const maxInk = 12000
 
-// drawColors is how many pen colors there are (PALETTE in common.js).
-const drawColors = 6
+// drawColors is how many pen colors there are, the eraser included (PALETTE in common.js).
+const drawColors = 17
 
 // viewQ is the current question in the shape the pages render: a list of options, or a 0-100 scale.
 type viewQ struct {
-	Kind    string   `json:"kind"` // choice | scale | text | yesno | talk | pick | dare | choose | write | draw
+	Kind    string   `json:"kind"` // choice | scale | text | yesno | talk | pick | dare | choose | write | finish | draw | duel
 	Text    string   `json:"text"`
 	Options []string `json:"options"`       // choices; the two end labels of a scale; the depth label of a talk card
 	Max     int      `json:"max,omitempty"` // "szacowanie": the top of the scale (0 = the usual 0-100)
@@ -224,19 +280,32 @@ func (g *Game) viewQ(p *pair, me int) *viewQ {
 			}
 			return &viewQ{"choose", gender("Partner wybiera dla ciebie jedno z dwóch wyzwań.", you, other), opts, 0}
 		case "kupon":
-			return &viewQ{"dare", gender("Partner dostaje kupon na jedno życzenie, które spełnisz jeszcze tego wieczoru.", you, other), []string{"Kara"}, 0}
+			return &viewQ{"dare", gender("Partner dostaje kupon na jedno życzenie i wykorzysta go, kiedy zechce.", you, other), []string{"Kara"}, 0}
 		case "pas":
-			return &viewQ{"dare", "Następna prawda albo wyzwanie bez pasa: nie odmówisz i nie pominiesz rundy.", []string{"Kara"}, 0}
+			return &viewQ{"dare", "Następna prawda albo wyzwanie bez pasa: nie odmówisz i nie pominiesz.", []string{"Kara"}, 0}
 		}
 		if q.Secret && (p != g.pair || me != g.subj) {
 			q.Q = "Sekretne wyzwanie"
 		}
 		return &viewQ{"dare", q.Q, []string{map[string]string{"prawda": "Prawda", "wyzwanie": "Wyzwanie", "final": "Finał", "kara": "Kara"}[q.Kind]}, 0}
 	case "blef":
-		if g.stmts == nil {
+		switch {
+		case q.Kind == "zdanie" && g.stmts == nil:
+			return &viewQ{"finish", q.Q, nil, 0}
+		case q.Kind == "zdanie":
+			return &viewQ{"choice", strings.TrimSuffix(q.Q, "…") + " " + g.stmts[0], []string{"Prawda", "Ściema"}, 0}
+		case g.stmts == nil:
 			return &viewQ{"write", q.Q, nil, 0}
 		}
-		return &viewQ{"choice", "Które zdanie to kłamstwo?", g.stmts, 0}
+		return &viewQ{"choice", q.Q, g.stmts, 0}
+	case "pojedynek": // the question comes out with the clock, for everyone at once
+		switch {
+		case g.duel == nil || !slices.Contains([]string{"play", "judge", "result"}, g.duel.Stage) || g.duel.Kind == "refleks":
+			return &viewQ{"duel", "", nil, 0}
+		case g.duel.Kind == "szybko":
+			return &viewQ{"duel", "", []string{q.A, q.B}, 0}
+		}
+		return &viewQ{"duel", q.Q, q.Options, 0}
 	case "rozmowy":
 		return &viewQ{"talk", q.Q, []string{[]string{"Poziom 1 · Rozgrzewka", "Poziom 2 · Głębiej", "Poziom 3 · Od serca"}[q.Level-1]}, 0}
 	}
@@ -247,16 +316,24 @@ func (g *Game) viewQ(p *pair, me int) *viewQ {
 	return &viewQ{"scale", q.Q, []string{lo, hi}, 0}
 }
 
-// nigdyOptions are the two answers in "Nigdy przenigdy"; the cards are short phrases, so no gendered verbs.
+// nigdyOptions are the two answers in "Nigdy przenigdy", with no gendered verbs.
 var nigdyOptions = []string{"Zdarzyło mi się", "Nigdy przenigdy"}
 
-// subject is the seat in the spotlight this round, or -1 when both answer for themselves.
-func (g *Game) subject() int { return g.subj }
+// subject is the seat in the spotlight this round, or -1 when both answer for themselves or the finale is for both.
+func (g *Game) subject() int {
+	if g.cur.Kind == "final" && g.cur.Who+g.cur.To == "" {
+		return -1
+	}
+	return g.subj
+}
 
 func (g *Game) maxAnswer() int {
 	switch g.mode {
 	case "blef":
-		return len(g.stmts) - 1 // -1 until the statements exist: nothing to pick yet
+		if g.cur.Kind == "zdanie" && g.stmts != nil {
+			return 1 // the truth or a bluff
+		}
+		return len(g.stmts) - 1 // -1 until the answers exist: nothing to pick yet
 	case "skala":
 		return 100
 	case "szacowanie":
@@ -283,7 +360,7 @@ func (g *Game) score(p *pair) {
 		}
 	}()
 	switch g.mode {
-	case "blef": // spotting the lie scores for the guesser, a successful bluff for the bluffer
+	case "blef": // finding the truth scores for the guesser, a successful bluff for the bluffer
 		if p.hit = a == b; !p.hit {
 			p.points[g.subj]++
 			return

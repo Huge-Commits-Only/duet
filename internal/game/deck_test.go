@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -97,20 +98,56 @@ func TestBotGameUsesNothingUp(t *testing.T) {
 	}
 }
 
+// The mix has the modes and rounds set in the menu, up to two in a row, the duel last, and it is there the next evening.
 func TestMix(t *testing.T) {
-	g := started(t, "mix")
-	if g.rounds != 8 {
-		t.Fatalf("a short mix is 8 rounds, got %d", g.rounds)
+	g := New(t.TempDir())
+	g.Subscribe("a")
+	g.Subscribe("b")
+	g.join("a", "Natalia", "#ff00aa")
+	g.join("b", "Jan", "#00ffaa")
+	if v := viewOf(g, "a"); len(v.Mix) != len(mixModes) || v.Mix["tak"] != 2 || v.Mix["pojedynek"] != 1 || v.MixMins < 30 {
+		t.Fatalf("to begin with two rounds of every mode and a duel: %v, %d min", v.Mix, v.MixMins)
 	}
-	modes, spotlight := map[string]int{}, [2]int{}
-	for i, c := range g.deck {
-		modes[c.mode]++
-		if i%2 == 1 && c.mode != g.deck[i-1].mode {
-			t.Fatalf("rounds come in pairs of the same mode: %d", i)
+	g.Act("a", "config", "length", "krotka")
+	if m := g.mixRounds(); m["tak"] != 1 || m["pojedynek"] != 1 {
+		t.Fatalf("the length sets every mode that is on: %v", m)
+	}
+	for _, bad := range []string{"tak:11", "tak:-1", "tak", "rozmowy:1", "mix:1", "pojedynek:2"} {
+		if g.Act("a", "config", "mix", bad) == nil {
+			t.Errorf("%q accepted", bad)
 		}
 	}
-	if len(modes) != 4 {
-		t.Fatalf("8 rounds are 4 modes, 2 rounds each: %v", modes)
+	want := map[string]int{"wolisz": 3, "blef": 4, "rysowanie": 1, "wyzwania": 2, "pojedynek": 1}
+	for _, m := range mixModes {
+		if err := g.Act("a", "config", "mix", m+":0"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := g.Act("a", "start", "", ""); err != errNoModes || g.phase != "lobby" {
+		t.Fatalf("a mix of nothing: %v", err)
+	}
+	for m, n := range want {
+		g.Act("a", "config", "mix", fmt.Sprint(m, ":", n))
+	}
+	if disk(g).meta.Mix["blef"] != 4 {
+		t.Fatal("the mix is not there the next evening")
+	}
+	if err := begin(g, "a"); err != nil {
+		t.Fatal(err)
+	}
+	modes, spotlight, row := map[string]int{}, [2]int{}, 0
+	for i, c := range g.deck {
+		if modes[c.mode]++; i > 0 && c.mode == g.deck[i-1].mode {
+			row++
+		} else {
+			row = 1
+		}
+		if row > 2 && c.mode != "blef" { // once the others ran out, the last mode goes on alone
+			t.Fatalf("round %d: %s for the %d. time in a row", i+1, c.mode, row)
+		}
+	}
+	if !maps.Equal(modes, want) || g.deck[len(g.deck)-1].mode != "pojedynek" {
+		t.Fatalf("dealt %v, want %v and the duel last", modes, want)
 	}
 	// play it through with whatever each mode needs
 	for g.phase != "end" {
@@ -124,8 +161,11 @@ func TestMix(t *testing.T) {
 			g.Act(ids[1-g.subject()], "answer", "", "0")
 			continue
 		case "blef":
-			g.Act(ids[g.subject()], "answer", "0", "raz\ndwa\ntrzy")
+			g.Act(ids[g.subject()], "answer", "0", bluffing(g))
 			g.Act(ids[1-g.subject()], "answer", "", "0")
+		case "pojedynek":
+			g.duel.Points[0] = duelGoal
+			g.duelNext()
 		case "telepatia":
 			g.Act("a", "answer", "", "x")
 			g.Act("b", "answer", "", "x")
@@ -139,7 +179,7 @@ func TestMix(t *testing.T) {
 			all(g, "next")
 		}
 	}
-	if spotlight[0] != spotlight[1] {
+	if spotlight[0]-spotlight[1] > 1 || spotlight[1]-spotlight[0] > 1 { // one more for somebody when the rounds are odd
 		t.Fatalf("spotlight must be shared equally: %v", spotlight)
 	}
 }
@@ -285,6 +325,7 @@ func TestEvenTurns(t *testing.T) {
 			if err := g.start(); err != nil {
 				t.Fatal(err)
 			}
+			g.next() // past the stakes
 			var turns [2]int
 			n := 0
 			for ; g.phase != "end"; g.next() {
@@ -294,6 +335,15 @@ func TestEvenTurns(t *testing.T) {
 			}
 			if n != g.rounds || turns[0] != turns[1] {
 				t.Fatalf("%s: %d of %d rounds played, %v each", mode, n, g.rounds, turns)
+			}
+		}
+	}
+	// four couples in turns need the most cards, and may not get all of them
+	g, all := dealt(t, "wolisz", nil, 0, "", "", "", "", "", "", "", ""), loadQuestions(t.TempDir())
+	for _, mode := range []string{"wyzwania", "blef", "rysowanie"} {
+		for _, tone := range []string{"lekko", "romantycznie", "pikantnie", "rozkrecanie", "mieszany"} {
+			if n := len(g.cards(mode, tone, all, roundsOf(mode, "dluga"))); n == 0 || n%8 != 0 {
+				t.Errorf("%s, %s: %d rounds for 8 people", mode, tone, n)
 			}
 		}
 	}
@@ -328,7 +378,7 @@ func TestRozkrecanie(t *testing.T) {
 	var qs []question
 	for _, tone := range []string{"ostro", "pikantnie", "lekko", "romantycznie"} {
 		for i := range 20 {
-			qs = append(qs, question{Tone: tone, A: fmt.Sprint(tone, i), B: "b"})
+			qs = append(qs, question{Tone: tone, A: fmt.Sprint(tone, i), B: "b", Guests: tone == "pikantnie"})
 		}
 	}
 	order := func(g *Game) (out []string) {
@@ -355,18 +405,35 @@ func TestRozkrecanie(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := g.Act("a", "start", "", ""); err != nil {
+	if err := begin(g, "a"); err != nil {
 		t.Fatal(err)
 	}
 	rank := map[string]int{"lekko": 0, "romantycznie": 1, "pikantnie": 2, "ostro": 3}
 	count := map[string]int{}
 	for i, c := range g.deck {
+		if c.mode == "pojedynek" { // its cards are of any tone; it only has to come before the finale
+			if i != len(g.deck)-2 {
+				t.Fatalf("the duel is round %d of %d", i+1, len(g.deck))
+			}
+			break
+		}
 		if count[c.q.Tone]++; i > 0 && rank[c.q.Tone] < rank[g.deck[i-1].q.Tone] {
 			t.Fatalf("round %d: %s after %s", i+1, c.q.Tone, g.deck[i-1].q.Tone)
 		}
 	}
 	if count["lekko"] < 8 || count["romantycznie"] < 8 || count["pikantnie"] < 8 {
 		t.Fatalf("every tone gets its share: %v", count)
+	}
+	// also when one mode has all the rounds
+	count, g.cfg["length"] = map[string]int{}, "srednia"
+	for _, m := range mixModes {
+		g.store.setMix(map[string]int{m: map[bool]int{true: 10}[m == "wolisz"]})
+	}
+	for _, c := range g.mixed(loadQuestions(t.TempDir())) {
+		count[c.q.Tone]++
+	}
+	if len(count) != 4 {
+		t.Fatalf("ten rounds of one mode: %v", count)
 	}
 }
 
@@ -393,7 +460,7 @@ func TestFinal(t *testing.T) {
 		}
 		g.Act("a", "config", "mode", "wyzwania")
 		g.Act("a", "config", "tone", tone)
-		if err := g.Act("a", "start", "", ""); err != nil {
+		if err := begin(g, "a"); err != nil {
 			t.Fatal(err)
 		}
 		return g
@@ -423,13 +490,51 @@ func TestFinal(t *testing.T) {
 	for g.cur.Kind != "final" {
 		g.next()
 	}
-	if v := g.viewQ(g.pair, 0); g.pending != nil || v.Kind != "dare" || !slices.Equal(v.Options, []string{"Finał"}) {
-		t.Fatalf("the finale is shown as %+v", v)
+	if v := g.viewQ(g.pair, 0); g.pending != nil || v.Kind != "dare" || !slices.Equal(v.Options, []string{"Finał"}) || g.subject() != -1 {
+		t.Fatalf("the finale, for both, is shown as %+v to %d", v, g.subject())
 	}
 	if err := g.Act("a", "next", "", ""); err != nil || g.phase != "question" {
 		t.Fatalf("one tap must not end the evening: %v, %s", err, g.phase)
 	}
 	if err := g.Act("b", "next", "", ""); err != nil || g.phase != "end" {
 		t.Fatalf("Zrobione of both ends the game: %v, %s", err, g.phase)
+	}
+}
+
+// Among friends nothing of Ostro is dealt, and of Pikantnie only cards that can be read aloud, in every tone and mode.
+func TestCardsForFriends(t *testing.T) {
+	for _, tone := range []string{"pikantnie", "rozkrecanie", "mieszany"} {
+		for mode, ok := range multiModes {
+			if !ok {
+				continue
+			}
+			g := twoCouples(t, mode)
+			all(g, "quit")
+			if err := g.Act("a", "config", "tone", tone); err != nil {
+				t.Fatal(err)
+			}
+			if err := g.Act("a", "start", "", ""); err != nil {
+				t.Fatal(mode, tone, err)
+			}
+			for _, c := range g.deck {
+				for _, q := range []*question{&c.q, c.dare} {
+					if q != nil && (q.Tone == "ostro" || q.Tone == "pikantnie" && !q.Guests) {
+						t.Fatalf("%s/%s: %q among friends", mode, tone, q.Q+q.A)
+					}
+				}
+			}
+			if g.mode == "pojedynek" { // its cards are drawn on the way
+				for range 60 {
+					g.duel.Idle = 0
+					if g.duelOn(); g.duel.Kind != "refleks" && (g.cur.Tone == "ostro" || g.cur.Tone == "pikantnie" && !g.cur.Guests) {
+						t.Fatalf("pojedynek/%s: %q among friends", tone, g.cur.Q+g.cur.A)
+					}
+				}
+			}
+			g.punish(g.pair, 0)
+			if g.kara == "kara" && (g.cur.Tone == "ostro" || g.cur.Tone == "pikantnie" && !g.cur.Guests) {
+				t.Fatalf("%s/%s: the penalty %q among friends", mode, tone, g.cur.Q)
+			}
+		}
 	}
 }

@@ -16,7 +16,7 @@ import (
 )
 
 func TestBaseURL(t *testing.T) {
-	r := httptest.NewRequest("GET", "http://duet.example.duckdns.org/qr.png", nil)
+	r := httptest.NewRequest("GET", "http://duet.example.duckdns.org/qr.svg", nil)
 	if got := baseURL(r); got != "http://duet.example.duckdns.org" {
 		t.Error(got)
 	}
@@ -26,6 +26,10 @@ func TestBaseURL(t *testing.T) {
 	}
 	t.Setenv("PUBLIC_URL", "http://10.0.0.5:8080/")
 	if got := baseURL(r); got != "http://10.0.0.5:8080" {
+		t.Error(got)
+	}
+	t.Setenv("PUBLIC_URL", "duet.example.duckdns.org:8080") // typed without http://
+	if got := baseURL(r); got != "http://duet.example.duckdns.org:8080" || !knownHost("duet.example.duckdns.org") {
 		t.Error(got)
 	}
 }
@@ -91,15 +95,20 @@ func TestAPI(t *testing.T) {
 			t.Errorf("%s: inline scripts allowed or present: %s", page, csp)
 		}
 	}
-	code, _, h = do("GET", "/qr.png", "")
-	expect("qr", code, http.StatusOK)
-	if h.Get("Content-Type") != "image/png" {
-		t.Errorf("qr content type %q", h.Get("Content-Type"))
-	}
-
 	t.Setenv("PUBLIC_URL", "https://duet.example.duckdns.org")
-	if code, body, _ := do("GET", "/link", ""); code != http.StatusOK || body != "https://duet.example.duckdns.org/play?k="+g.Key() {
-		t.Errorf("the address under the QR code must be the one in it: %d %q", code, body)
+	// few big squares: 25 by 25 and the quiet zone around them
+	code, body, h := do("GET", "/qr.svg", "")
+	expect("qr", code, http.StatusOK)
+	if h.Get("Content-Type") != "image/svg+xml" || !strings.Contains(body, `viewBox="0 0 33 33"`) {
+		t.Errorf("qr code: %q %.120s", h.Get("Content-Type"), body)
+	}
+	if code, body, _ := do("GET", "/link", ""); code != http.StatusOK || body != "https://duet.example.duckdns.org/j/"+g.Key() {
+		t.Errorf("the address under the QR code: %d %q", code, body)
+	}
+	for _, path := range []string{"/j/" + g.Key(), "/J/" + strings.ToUpper(g.Key())} { // typed by hand, and from the code
+		if code, _, h := do("GET", path, ""); code != http.StatusFound || h.Get("Location") != "/play?k="+g.Key() {
+			t.Errorf("%s leads to %d %q", path, code, h.Get("Location"))
+		}
 	}
 
 	// joining needs the code from the QR link
@@ -134,7 +143,7 @@ func TestAPI(t *testing.T) {
 	n, _ := resp.Body.Read(buf)
 	defer resp.Body.Close() // open to the end: the backup is only for a phone that is connected
 	if resp.Header.Get("Content-Type") != "text/event-stream" || resp.Header.Get("X-Accel-Buffering") != "no" ||
-		!strings.HasPrefix(string(buf[:n]), "data: {") || !strings.Contains(string(buf[:n]), `"romantycznie"`) {
+		!strings.HasPrefix(string(buf[:n]), "event: version\ndata: "+webTag()+"\n\ndata: {") || !strings.Contains(string(buf[:n]), `"romantycznie"`) {
 		t.Errorf("event stream: %q", buf[:n])
 	}
 

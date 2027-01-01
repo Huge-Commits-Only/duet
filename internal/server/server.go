@@ -13,11 +13,12 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strings"
+	"sync"
+	"time"
 
 	"duet/internal/game"
 	"duet/web"
-	"strings"
-	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
 )
@@ -48,7 +49,7 @@ func knownHost(hostport string) bool {
 		host = h
 	}
 	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
-	if u, err := url.Parse(os.Getenv("PUBLIC_URL")); err == nil && u.Hostname() != "" && strings.EqualFold(u.Hostname(), host) {
+	if u, err := url.Parse(publicURL()); err == nil && u.Hostname() != "" && strings.EqualFold(u.Hostname(), host) {
 		return true
 	}
 	return net.ParseIP(host) != nil || !strings.Contains(host, ".") ||
@@ -69,6 +70,8 @@ func (g app) handleEvents(w http.ResponseWriter, r *http.Request) {
 	ping := time.NewTicker(25 * time.Second) // keeps the proxy from timing out an idle stream; a page that misses them opens a new one
 	defer ping.Stop()
 	rc := http.NewResponseController(w)
+	// a page left open through an update of the game (a projector that is never closed) sees another tag and reloads
+	_, _ = fmt.Fprintf(w, "event: version\ndata: %s\n\n", webTag()) // a client already gone shows up on the next write
 	for {
 		var msg []byte
 		select {
@@ -156,10 +159,19 @@ func (g app) handleRestore(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// publicURL is the address set in PUBLIC_URL, if any; one typed without http:// gets it, as phones and the QR code need it.
+func publicURL() string {
+	u := strings.TrimRight(os.Getenv("PUBLIC_URL"), "/")
+	if u != "" && !strings.Contains(u, "://") {
+		u = "http://" + u
+	}
+	return u
+}
+
 // baseURL is the address phones should open: PUBLIC_URL, or whatever the screen was opened with.
 func baseURL(r *http.Request) string {
-	if u := os.Getenv("PUBLIC_URL"); u != "" {
-		return strings.TrimRight(u, "/")
+	if u := publicURL(); u != "" {
+		return u
 	}
 	scheme := "http"
 	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
@@ -168,31 +180,54 @@ func baseURL(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
-// joinURL is what the QR code holds; the projector also prints it under the code.
-func (g app) joinURL(r *http.Request) string { return baseURL(r) + "/play?k=" + g.Key() } // key never changes after start
+// joinURL is the address that seats a phone: the projector prints it under the code. Short, to type it by hand.
+func (g app) joinURL(r *http.Request) string { return baseURL(r) + "/j/" + g.Key() } // key never changes after start
 
+// qrURL is joinURL as the QR code holds it. Capitals take fewer squares in a QR code than small letters, and the
+// fewer there are, the bigger each one is on the wall: that is what a phone across the room needs.
+func (g app) qrURL(r *http.Request) string {
+	scheme, rest, _ := strings.Cut(g.joinURL(r), "://")
+	return scheme + "://" + strings.ToUpper(rest)
+}
+
+// handleQR draws the code as vector squares, sharp at any size. They stand on light grey, not white: in a dark room
+// a camera sees a white square on the wall as one bright blur.
 func (g app) handleQR(w http.ResponseWriter, r *http.Request) {
-	png, err := qrcode.Encode(g.joinURL(r), qrcode.Medium, 512)
+	qr, err := qrcode.New(g.qrURL(r), qrcode.Low) // no dirt or folds on a wall to correct for
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "image/png")
-	_, _ = w.Write(png) // nothing to do if the client went away
+	var path strings.Builder
+	dots := qr.Bitmap() // with the quiet zone of four squares around it
+	for y, row := range dots {
+		for x, dark := range row {
+			if dark {
+				fmt.Fprintf(&path, "M%d %dh1v1h-1z", x, y)
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	// nothing to do if the client went away
+	_, _ = fmt.Fprintf(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %[1]d" shape-rendering="crispEdges"><path fill="#dcdcdc" d="M0 0h%[1]dv%[1]dH0z"/><path d="%s"/></svg>`, len(dots), path.String())
 }
 
-// embedded serves the pages and their assets. They change only with the binary, so one tag covers them all:
-// a phone opening the page again asks for them and is told to use what it has, fonts included.
-func embedded(h http.Handler) http.Handler {
+// webTag changes with the pages and their assets, that is only with the binary.
+var webTag = sync.OnceValue(func() string {
 	sum := sha256.New()
 	files, _ := fs.Glob(web.FS, "*") // the pattern is valid and the files are in the binary
 	for _, name := range files {
 		b, _ := web.FS.ReadFile(name)
 		_, _ = sum.Write(b)
 	}
-	tag := fmt.Sprintf(`"%x"`, sum.Sum(nil)[:8])
+	return fmt.Sprintf("%x", sum.Sum(nil)[:8])
+})
+
+// embedded serves the pages and their assets, all under one tag: a phone opening the page again asks for them and
+// is told to use what it has, fonts included.
+func embedded(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("ETag", tag)
+		w.Header().Set("ETag", `"`+webTag()+`"`)
 		w.Header().Set("Cache-Control", "no-cache")
 		h.ServeHTTP(w, r)
 	})
@@ -209,7 +244,12 @@ func Handler(gm *game.Game) http.Handler {
 	mux.Handle("GET /screen", embedded(page("screen.html")))
 	mux.Handle("GET /play", embedded(page("play.html")))
 	mux.Handle("GET /static/", embedded(http.StripPrefix("/static/", http.FileServerFS(web.FS))))
-	mux.HandleFunc("GET /qr.png", g.handleQR)
+	mux.HandleFunc("GET /qr.svg", g.handleQR)
+	join := func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/play?k="+url.QueryEscape(strings.ToLower(r.PathValue("key"))), http.StatusFound)
+	}
+	mux.HandleFunc("GET /j/{key}", join)
+	mux.HandleFunc("GET /J/{key}", join) // from the QR code, see qrURL
 	mux.HandleFunc("GET /link", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, g.joinURL(r)) })
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		if err := g.Healthy(); err != nil { // the data volume is full or read-only: the evening is not being saved

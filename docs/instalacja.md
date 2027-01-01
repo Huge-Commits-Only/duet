@@ -14,7 +14,7 @@ Gra słucha na porcie `8080`. Otwórz `http://<adres-ip>:8080/screen`.
 
 > [!WARNING]
 > Gra nie ma logowania. Trzymaj ją wyłącznie w sieci domowej i nie wystawiaj do internetu.
-> Kod w adresie z QR (`/play?k=…`) chroni tylko przed przypadkowym zajęciem miejsca: każdy, kto otworzy `/screen` w twojej sieci, go zobaczy. To nie jest hasło.
+> Kod w adresie z QR (`/j/…`) chroni tylko przed przypadkowym zajęciem miejsca: każdy, kto otworzy `/screen` w twojej sieci, go zobaczy. To nie jest hasło.
 > Gdyby gra kiedyś musiała być dostępna z zewnątrz, ustaw w [Nginx Proxy Manager](#nginx-proxy-manager) **Access List** (login i hasło) dla tego hosta.
 
 ## Bez Dockera: plik z wydania
@@ -56,7 +56,7 @@ gh attestation verify oci://ghcr.io/huge-commits-only/duet:latest -R Huge-Commit
 ```
 
 ## Kopia zapasowa
-W menu telefonu, pod przyciskiem „Więcej opcji”, są dwa przyciski: **Pobierz kopię zapasową** (jeden plik JSON z historią gier, listą wspólnych TAK, listą zadanych pytań, pytaniami wyłączonymi przyciskiem „Nie pokazuj więcej”, rundami profilu pary i listami z kapsuły czasu) oraz **Wczytaj kopię zapasową** (zastępuje zapisane dane zawartością pliku, do 10 MB; to, co było wcześniej, zostaje w `restore-prev.json` w wolumenie). Przydaje się przed przenosinami na inny serwer.
+W menu telefonu pod ⚙️, w części „Kopia zapasowa”, są dwa przyciski: **Pobierz** (jeden plik JSON z historią gier, listą wspólnych TAK, listą zadanych pytań, pytaniami wyłączonymi przyciskiem „Nie pokazuj więcej”, rundami profilu pary, nagrodami do odebrania i listami z kapsuły czasu) oraz **Wczytaj** (zastępuje zapisane dane zawartością pliku, do 10 MB; to, co było wcześniej, zostaje w `restore-prev.json` w wolumenie). Przydaje się przed przenosinami na inny serwer.
 
 **Kopia sama, raz w tygodniu.** Jedyne niezastępowalne dane to lista wspólnych TAK, historia gier, profil pary i listy z kapsuły czasu w wolumenie. Na Pi dopisz do `crontab -e` (nazwę wolumenu sprawdzisz przez `docker volume ls | grep duet`):
 

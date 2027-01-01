@@ -32,17 +32,39 @@ const has = async (page, selector) => (await page.locator(selector).count()) > 0
 // The field is there and the answer is not: one look, because the result may come up between two.
 const unanswered = (page, field, sent) => page.evaluate(([f, s]) => !!document.querySelector(f) && !document.querySelector(s), [field, sent]);
 const text = page => page.locator('#app').innerText();
-// the rarely used buttons live under "Więcej" in the phone menu; it stays open once opened
-const more = async page => {
-  const box = page.locator('details');
-  if (!(await box.evaluate(d => d.open))) await box.locator('summary').click();
+// the menu of a phone goes step by step: the game, its tone, its length and Start
+const games = page => page.locator('.menu.games');
+const start = page => page.getByRole('button', { name: 'Start', exact: true });
+async function pickGame(page, label, tone = 'Lekko') {
+  const back = page.getByRole('button', { name: 'Wstecz' });
+  await games(page).or(back).first().waitFor();
+  while (!(await has(page, '.menu.games'))) await back.click();
+  await games(page).locator('button', { hasText: label }).click();
+  const tile = page.locator('.menu.tones button', { hasText: tone });
+  await tile.or(start(page)).first().waitFor(); // an anniversary has no tone to pick
+  if (await tile.count()) await tile.click();
+  await start(page).waitFor();
+}
+// everything not needed every evening is behind ⚙️
+const settings = async page => {
+  if (!(await has(page, '.players'))) await page.getByRole('button', { name: 'Ustawienia' }).click();
+  await page.locator('.players').waitFor();
 };
+// before a game with points: what the loser does for you, here nothing
+const noStakes = async (...pages) => { for (const p of pages) await p.getByRole('button', { name: 'Bez stawki' }).click(); };
 // Whatever cannot be taken back is asked about first.
 const confirm = (page, yes) => page.locator('.overlay').getByRole('button', { name: yes, exact: true }).click();
 const toMenu = async page => {
   await page.getByRole('button', { name: 'Menu' }).click();
   await confirm(page, 'Wróć do menu');
 };
+// Skipping costs a penalty, drawn at once and with nobody to ask; some of them the partner picks first.
+async function penalty(who, partner) {
+  await action(who, 'Pomiń za karę', 'Pomiń');
+  await Promise.all([who.getByText('Kara dla Ciebie').waitFor(), partner.getByText('Kara dla', { exact: true }).waitFor()]);
+  if (await has(partner, '.pick')) await partner.locator('.pick').first().click();
+  await goOn([who, partner]);
+}
 // Skip, ban and quit live behind ⋯ in the corner of the phone.
 const action = async (page, name, yes) => {
   await page.getByRole('button', { name: 'Więcej akcji' }).click();
@@ -60,6 +82,15 @@ const tappable = page => page.locator('main:not(.guard)').waitFor();
 // After a result everyone taps Dalej; the round moves on with the last one.
 async function goOn(pages) {
   for (const p of pages) await p.getByRole('button', { name: /^(Dalej|Zobacz wynik)$/ }).click();
+}
+// The end of a game comes screen by screen: on to the last one, with "Jeszcze raz" and "Menu".
+async function toLast(pages) {
+  for (;;) {
+    const end = await (await pages[0].waitForFunction(() => last.phase === 'end' && last.end)).jsonValue();
+    if (end === 'koniec') return;
+    await goOn(pages);
+    await Promise.all(pages.map(p => p.waitForFunction(was => last.end !== was, end)));
+  }
 }
 // Resolves once the phone shows something else than `before`, i.e. the state update arrived.
 const changed = (page, before) => page.waitForFunction(t => document.getElementById('app').innerText !== t, before);
@@ -105,8 +136,8 @@ check(streams === 1, 'a stream silent for less than a minute stays');
 await Promise.all([slept.waitForRequest(/events/), slept.clock.fastForward(20_000)]);
 await slept.context().close();
 
-await screen.locator('#url').filter({ hasText: '/play?k=' }).waitFor();
-const link = '/play?k=' + (await screen.locator('#url').textContent()).split('k=')[1];
+await screen.locator('#url').filter({ hasText: '/j/' }).waitFor();
+const link = '/j/' + (await screen.locator('#url').textContent()).split('/j/')[1];
 const a = await open(iphone, link);
 const b = await open(iphone, link);
 const phones = [a, b];
@@ -130,18 +161,23 @@ await fits('with one player in');
 await b.fill('#name', 'Kuba');
 await b.getByRole('button', { name: 'jak do niego' }).click();
 await b.click('#join .btn');
-await a.getByRole('button', { name: 'Start' }).waitFor();
+await games(a).waitFor();
 check((await screen.locator('.slot.on').count()) === 2, 'both players must show as joined on the projector');
 await fits('with both players in');
 
 // ---- one step of a game: do whatever a phone is waiting for ----
 // Returns false once the game is over. Odd rounds agree or hit, even rounds differ or miss.
 let locked = false; // seen Dalej locked while the result shows
+const GO_ON = /^(Dalej|Zobacz wynik|Zakończ rozmowę|Zrobione|Otwórz kopertę)$/;
 async function step() {
+  if (await a.evaluate(() => last.phase === 'question' && !!last.duel)) {
+    await Promise.all([race(a, true), race(b, false)]);
+    return true;
+  }
   // the projector enlarges what fits; nothing may end up off the screen
   // (measured on what #app holds, after the entrance animations: they scale the content for a moment)
   check(await screen.evaluate(() => {
-    if (document.getAnimations().some(x => x.playState === 'running')) return true;
+    if (document.getAnimations().some(x => x.playState === 'running' && x.effect.getComputedTiming().endTime !== Infinity)) return true; // the background never rests
     const st = document.querySelector('.stage').getBoundingClientRect();
     return [...document.getElementById('app').children].every(c => { const r = c.getBoundingClientRect(); return !r.height || r.bottom <= st.bottom + 1 && r.top >= st.top - 1 && r.right <= st.right + 1 && r.left >= st.left - 1; });
   }),
@@ -152,12 +188,12 @@ async function step() {
     // both players picked a form, so a phone never shows a double spelling like "zrobiłeś/aś"
     // the guesser reads the question addressed to the partner, so it is clear whose answer it is
     // the phone is a pad: the question itself is read on the projector
-    if (await has(p, '.padgrid')) check(!(await has(p, '#app h2')), `the phone must not repeat the question:\n${await text(p)}`);
+    if (await has(p, '.padgrid') && !(await has(p, '.bluff'))) check(!(await has(p, '#app h2')), `the phone must not repeat the question:\n${await text(p)}`);
     const double = (await text(p)).match(/\p{L}+\/aś|\p{L}+\(a\)\p{L}*|\p{L}+y\/a\b/u);
     check(!double, `unresolved form on a phone: ${double}`);
     const other = p === a ? b : a;
     if (await has(p, 'button:text-is("Menu")')) return false;
-    const next = p.getByRole('button', { name: /^(Dalej|Zobacz wynik|Zakończ rozmowę|Zrobione)$/ });
+    const next = p.getByRole('button', { name: GO_ON });
     if (await next.count()) {
       locked ||= await next.first().isDisabled();
       const before = await text(p);
@@ -167,17 +203,15 @@ async function step() {
       // wait until the game took the tap and this button is no longer Dalej (gone, or reused for something else
       // when only part of the screen is updated); any change is not enough,
       // or the next step would tap the same Dalej twice (issue #19)
-      await p.waitForFunction(el => !el.isConnected || !/^(Dalej|Zobacz wynik|Zakończ rozmowę|Zrobione)$/.test(el.textContent.trim()), tapped);
+      await p.waitForFunction(([el, go]) => !el.isConnected || !new RegExp(go).test(el.textContent.trim()), [tapped, GO_ON.source]);
       return true;
     }
-    if (await has(p, '.stmt')) { // blef: write three statements, the partner guesses
-      const st = p.locator('[name=st]');
-      for (const [i, s] of ['Byłem w Japonii', 'Mam trzy koty', 'Boję się gęsi'].entries()) await st.nth(i).fill(s);
-      await p.locator('input[name=lie]').nth(1).check();
-      await p.getByRole('button', { name: 'Gotowe' }).click();
-      await Promise.all([p.locator('.stmt').first().waitFor({ state: 'detached' }), other.locator('.pick').first().waitFor()]);
-      check(!(await text(other)).includes('kłamstwo jest'), 'the guesser must not be told which statement is the lie');
-      await other.locator('.pick').nth(1).click();
+    if (await has(p, '.bluff')) { // blef: the truth and two made up answers, or one end of a sentence; the partner sees through it
+      const st = p.locator('[name=st]'), three = await st.count() === 3;
+      for (const [i, s] of (three ? ['Pierogi', 'Sushi', 'Żurek'] : ['psem sąsiadki']).entries()) await st.nth(i).fill(s);
+      await p.getByRole('button', { name: three ? 'Gotowe' : 'To ściema' }).click();
+      await Promise.all([p.locator('.bluff').waitFor({ state: 'detached' }), other.locator('.pick').first().waitFor()]);
+      await other.locator('.pick', { hasText: three ? 'Pierogi' : 'Ściema' }).click();
       return true;
     }
     if (await has(p, 'canvas.pad')) { // rysowanie: draw, undo, wrong guess, right guess
@@ -203,24 +237,28 @@ async function step() {
         await p.mouse.up();
       }
       await shot('drawing', p);
-      const undo = await p.getByRole('button', { name: 'Cofnij kreskę' }).boundingBox();
+      const undo = await p.getByRole('button', { name: 'Cofnij' }).boundingBox();
       check(box.y + box.height <= p.viewportSize().height && undo.y + undo.height <= p.viewportSize().height,
         `the drawing pad and its buttons must fit on a ${p.viewportSize().width}x${p.viewportSize().height} screen`);
-      await p.getByRole('button', { name: 'Cofnij kreskę' }).click();
+      await p.getByRole('button', { name: 'Cofnij' }).click();
       // the projector keeps the black stroke and drops the red one, even when Cofnij came before the last points went out
       // (9x9 pixels around a point of each line; nothing painted there is transparent)
       await screen.waitForFunction(() => document.querySelector('canvas.pad').getContext('2d').getImageData(296, 296, 9, 9).data.every((v, i) => i % 4 !== 3 || v === 0));
       check(await screen.locator('canvas.pad').evaluate(c => { const d = c.getContext('2d').getImageData(196, 596, 9, 9).data; return d.some((v, i) => i % 4 === 3 && v > 200 && d[i - 3] < 60 && d[i - 2] < 60 && d[i - 1] < 60); }),
         'after Cofnij the projector must still show the first stroke');
+      await p.getByRole('button', { name: 'Gumka' }).click(); // over the left side of the black line
+      await stroke(.1, .6, .3, .6);
+      await screen.waitForFunction(() => document.querySelector('canvas.pad').getContext('2d').getImageData(196, 596, 9, 9).data.every(v => v > 200)); // white paint
+      check(await p.locator('.swatches button').count() === 16, 'sixteen colors to draw with');
       await other.fill('#word', 'na pewno nie to');
       await other.getByRole('button', { name: 'Wyślij' }).click();
       await screen.getByText('na pewno nie to').waitFor();
-      await other.fill('#word', word.toLowerCase());
+      await other.fill('#word', word.toLowerCase().replace(/\s/g, ' ')); // (the page joins one-letter words to the next with no-break spaces)
       await other.getByRole('button', { name: 'Wyślij' }).click();
       await p.locator('canvas.pad').waitFor({ state: 'detached' });
       return true;
     }
-    if (await p.getByRole('button', { name: 'Prawda', exact: true }).count()) { // wyzwania: pick truth or dare...
+    if (await p.getByRole('button', { name: 'Wyzwanie', exact: true }).count()) { // wyzwania: pick truth or dare...
       const before = await text(p);
       await p.getByRole('button', { name: 'Wyzwanie' }).click();
       await Promise.all([changed(p, before), other.getByRole('button', { name: 'Zaliczone', exact: true }).waitFor()]);
@@ -235,22 +273,21 @@ async function step() {
     }
   }
   const before = await text(a);
-  const round = (await a.locator('#app p').first().textContent().catch(() => '')) || '';
-  const odd = Number((round.match(/\d+/) || [1])[0]) % 2 === 1;
+  const odd = () => a.evaluate(() => last.round % 2 === 1); // asked once the new round is there: in "tak" the last one closes by itself
   if (await has(a, '#word') && await has(b, '#word')) { // telepatia
     await a.fill('#word', 'Słońce');
     await a.getByRole('button', { name: 'Wyślij' }).click();
-    await b.fill('#word', odd ? 'slonce' : 'deszcz');
+    await b.fill('#word', await odd() ? 'slonce' : 'deszcz');
     await b.getByRole('button', { name: 'Wyślij' }).click();
   } else if (await unanswered(a, 'input[type=range]', '.waiting') && await has(b, 'input[type=range]')) { // skala (the slider stays after answering: skip a round already answered)
     await slide(a, 60);
     await a.getByRole('button', { name: 'Zatwierdź' }).click();
     await a.locator('.waiting').waitFor(); // the server took the first answer before the second phone moves
-    await slide(b, odd ? 62 : 10);
+    await slide(b, await odd() ? 62 : 10);
     await b.getByRole('button', { name: 'Zatwierdź' }).click();
   } else if (await unanswered(a, '.pick', '.pick[aria-pressed="true"]') && await has(b, '.pick')) { // any choice
     await a.locator('.pick').first().click();
-    await b.locator('.pick').nth(odd ? 0 : 1).click();
+    await b.locator('.pick').nth(await odd() ? 0 : 1).click();
   } else {
     await a.waitForTimeout(200); // the 3-2-1 before a result
     return true;
@@ -261,75 +298,135 @@ async function step() {
 
 // every game is played on another phone screen: iPhone SE, 13, 15 Pro Max, 13 turned sideways (drawing lands here)
 const sizes = [[320, 568], [390, 844], [430, 932], [844, 390]];
-let games = 0;
-async function play(label, expectAtEnd, atEnd) {
-  const [width, height] = sizes[games++ % sizes.length];
+let round = 0;
+async function play(label, expectAtEnd, { setup, stakes = noStakes, atEnd } = {}) {
+  const [width, height] = sizes[round++ % sizes.length];
   for (const p of phones) await p.setViewportSize({ width, height });
-  const pick = a.locator('.picker button', { hasText: label });
-  await pick.click();
-  await a.locator('.picker button[aria-pressed="true"]', { hasText: label }).waitFor();
+  await pickGame(a, label);
+  await setup?.();
   await screen.locator('.rule').waitFor(); // the menu explains the rules
-  await a.getByRole('button', { name: 'Start' }).click();
-  await a.getByRole('button', { name: 'Start' }).waitFor({ state: 'detached' });
+  await start(a).click();
+  await a.waitForFunction(() => last.phase !== 'lobby');
+  if (await a.evaluate(() => last.phase === 'stake')) await stakes(a, b);
   // the rules are read in the menu, never again in a round
-  await screen.locator('.topbar').waitFor(); // the projector is in the game, past the menu
+  await screen.locator('.topbar .pill, #race .race').first().waitFor(); // the projector is in the game, past the menu
   check((await screen.locator('.rule').count()) === 0, `${label}: the first round must not repeat the rules`);
-  for (let steps = 0; await step(); steps++) check(steps < 600, `${label}: stuck at\n${await text(a)}\n---\n${await text(b)}`);
-  await screen.waitForFunction(() => prev.phase === 'end');
-  const end = (await text(screen)).replace(/\n+/g, ' | ');
-  check(expectAtEnd.test(end), `${label}: unexpected final screen: ${end}`);
-  console.log(`✔ ${label}: ${end}`);
-  if (atEnd) await atEnd();
+  const ends = new Set(); // the final screens, one after another
+  const look = async () => {
+    const now = await screen.evaluate(() => {
+      for (const el of document.querySelectorAll('.count')) el.textContent = el.to; // what the numbers run up to
+      return prev.phase === 'end' && document.getElementById('app').innerText;
+    });
+    if (now) ends.add(now.replace(/\n+/g, ' | ').replace(/\u00a0/g, ' '));
+  };
+  for (let steps = 0; await step(); steps++) {
+    check(steps < 600, `${label}: stuck at\n${await text(a)}\n---\n${await text(b)}`);
+    await look();
+  }
+  await screen.waitForFunction(() => prev.end === 'koniec');
+  await look();
+  const end = [...ends].join(' ⏭ ');
+  check(expectAtEnd.test(end), `${label}: unexpected final screens: ${end}`);
+  console.log(`✔ ${label}: ${[...ends].pop()}`);
+  await atEnd?.();
   await toMenu(a);
-  await b.getByRole('button', { name: 'Start' }).waitFor();
+  for (const p of phones) await games(p).waitFor();
 }
 
-// ---- a secret stake, kept while the partner changes settings ----
-await a.locator('.picker button', { hasText: 'Skala' }).click();
-await a.locator('#stake').waitFor();
-await a.locator('#stake').pressSequentially('masaż');
-await b.locator('.picker button', { hasText: 'Romantycznie' }).click();
-await a.locator('.picker button[aria-pressed="true"]', { hasText: 'Romantycznie' }).waitFor();
-await a.locator('#stake').pressSequentially(' stóp');
-check((await a.locator('#stake').inputValue()) === 'masaż stóp', 'typing a stake must survive a state update');
-await a.locator('#stake').blur();
-await screen.getByText('✓ stawka wpisana').waitFor();
-await b.fill('#stake', 'tydzień zmywania');
-await b.locator('#stake').blur();
-await screen.locator('.slot small', { hasText: '✓ stawka wpisana' }).nth(1).waitFor();
-await b.locator('.picker button', { hasText: 'Lekko' }).click();
+// ---- the duel: every task is played with real taps; Natalia knows everything, Kuba is always wrong or late ----
+const RIGHT = new Map(JSON.parse(readFileSync(new URL('../questions/pojedynek.json', import.meta.url), 'utf8')).items.filter(q => q.kind === 'quiz').map(q => [q.q, q.options[0]]));
+async function race(p, knows) {
+  const tile = p.locator('.pick'), named = name => p.getByRole('button', { name, exact: true });
+  p.setDefaultTimeout(9000); // no task takes longer
+  for (let played = '', end = Date.now() + 10 * 60_000; ;) {
+    if (Date.now() > end) throw new Error(`the duel got stuck:\n${await text(screen)}`);
+    const d = await p.evaluate(() => last.phase === 'question' && { ...last.duel, at: last.step, text: last.q.text, options: last.q.options });
+    if (!d) return p.setDefaultTimeout(30000);
+    if (d.at === played || d.tap || d.sides[d.mine].done || !(d.stage === 'play' || d.stage === 'judge') || d.kind === 'wymien' && d.judge !== d.mine) { await p.waitForTimeout(50); continue; }
+    played = d.at;
+    try {
+      if (d.kind === 'quiz') await tile.nth((d.options.indexOf(RIGHT.get(d.text)) + (knows ? 0 : 1)) % d.options.length).click();
+      else if (d.kind === 'szybko') { // one's own choice, then a guess of the partner's
+        await tile.first().click();
+        await p.getByText('Co wybierze').waitFor();
+        await tile.nth(knows ? 0 : 1).click();
+      } else if (d.kind === 'wymien') await named(knows ? 'Nie zaliczone' : 'Zaliczone').click(); // the other side judges
+      else if (d.game === 'serce') await p.locator(knows ? '.heartgame.on' : '.heartgame').click();
+      else if (d.game === 'policz') {
+        const hearts = await p.evaluate(() => document.querySelectorAll(`.field path[d="${HEART}"]`).length);
+        await named(String(knows ? hearts : d.ask.slice(1).find(n => n !== hearts))).click();
+      } else if (d.game === 'inny') {
+        const all = await p.locator('.oddgame button').allInnerTexts(), odd = all.findIndex(t => all.indexOf(t) === all.lastIndexOf(t));
+        if (!knows) { // a wrong tap costs a second
+          await p.locator('.oddgame button').nth(odd ? 0 : 1).click();
+          await p.locator('.oddgame:not(.wrong)').waitFor();
+        }
+        await p.locator('.oddgame button').nth(odd).click();
+      } else { // stop the clock at 5.00
+        if (knows) await p.waitForFunction(() => took() > 4800);
+        await named('Stop').click();
+      }
+    } catch (e) {
+      if (await p.evaluate(at => last.step === at, d.at)) throw e; // otherwise the task was over before a slow computer got to it
+    }
+  }
+}
+
+// ---- secret stakes: kept while the partner sends theirs, seen by nobody else ----
+async function secretStakes() {
+  const field = p => p.locator('[name=stake]');
+  await field(a).pressSequentially('masaż');
+  await field(b).fill('tydzień zmywania');
+  await b.getByRole('button', { name: 'Dodaj' }).click();
+  await screen.getByText('✓ gotowe').waitFor();
+  await field(a).pressSequentially(' stóp');
+  check((await field(a).inputValue()) === 'masaż stóp', 'typing a stake must survive a state update');
+  check(!/masaż|tydzień zmywania/.test(await text(screen)) && !(await text(a)).includes('tydzień zmywania') && !(await text(b)).includes('masaż'), 'a stake is a secret until the envelope opens');
+  await a.getByRole('button', { name: 'Dodaj' }).click();
+}
 
 // ---- every mode ----
 // no points, so no reward either; the rounds where the two chose differently are left to talk about
 // at the end of the first game of the day each phone may leave a letter for a year from now, which nobody else sees
-await play('Co wolisz', /Wasza zgodność \| 50% \| Do pogadania \| .+\?$/, async () => {
+await play('Co wolisz', /Do pogadania \|.* ⏭ .*Wasza zgodność \| 50%/, { atEnd: async () => {
   await a.getByLabel('List do Was za rok').fill('Za rok gramy dalej');
   await a.getByRole('button', { name: 'Schowaj do kapsuły' }).click();
   await a.getByText('List czeka w kapsule').waitFor();
   check(!(await text(b)).includes('Za rok gramy') && !(await text(screen)).includes('Za rok gramy'), 'a letter must stay secret until it opens');
-});
+} });
 await play('Kto prędzej', /Wasza zgodność \| 50%/);
 await play('Nigdy przenigdy', /Wasza zgodność \| 50%/);
 await play('Jak dobrze mnie znasz', /Wygrywa|Remis/);
-// Kuba guesses in the odd rounds, which are the close ones: only the winner's reward is revealed
-await play('Skala', /Wygrywa Kuba! \| Natalia 0 : 12 Kuba \| Nagroda dla: Kuba · tydzień zmywania \| Do pogadania \| /);
+// Kuba guesses in the odd rounds, which are the close ones: Kuba opens the envelope, and the other stake stays secret
+await play('Skala', /^(?!.*masaż)(?=.*Wygrywa Kuba!)(?=.*tydzień zmywania)/, { stakes: secretStakes });
+// the prize waits in the menu until somebody ticks it off
+await b.getByText('Do odebrania: 1').click();
+await b.getByRole('button', { name: 'Odebrane: tydzień zmywania' }).click();
+await confirm(b, 'Odebrane');
+for (const p of phones) await p.locator('.prizes').waitFor({ state: 'detached' });
 await play('Szacowanie', /Wygrywa|Remis/);
 await play('Telepatia', /Wasza zgodność \| 50%/);
 await play('Wspólne TAK', /Wspólne TAK \| 4/);
 await play('Głębokie rozmowy', /Koniec rozmowy/);
 await play('Wyzwania', /Zaliczone zadania \| 6 z 6/);
-await play('Blef', /Wykryte kłamstwa \| 4 z 4/);
+await play('Blef', /4 z 4/);
 await play('Rysowanie', /Odgadnięte hasła \| 4 z 4/);
-await play('Wieczór mix', /Wspólny wynik/);
+await play('Pojedynek', /Wygrywa Natalia!/);
+// one round of seven modes: the ones turned off do not come up
+await play('Wieczór mix', /Wspólny wynik/, { setup: async () => {
+  await a.getByRole('button', { name: 'po 1' }).click();
+  await a.locator('.presets button[aria-pressed="true"]', { hasText: 'po 1' }).waitFor();
+  for (const m of ['Pojedynek', 'Rysowanie', 'Blef', 'Wyzwania', 'Szacowanie']) await a.getByRole('button', { name: `Mniej rund: ${m}` }).click();
+  for (const p of [a, screen]) await p.getByText('7 rund, ok.').waitFor();
+} });
 // the anniversary evening is made of tonight's questions, each with what the two said the first time
 await play('Wieczór rocznicowy', /Wspólny wynik/);
 for (const p of phones) await p.setViewportSize(iphone.viewport);
 check(locked, 'Dalej must be locked while the result is shown');
 
 // ---- the saved list of mutual yeses: show, tick off, remove ----
-await more(a);
-await more(b);
-await a.getByRole('button', { name: /Pokaż na ekranie naszą listę/ }).click();
+await settings(a);
+await a.getByRole('button', { name: /^Nasza lista wspólnych TAK/ }).click();
 await screen.getByText('Wasze wspólne TAK').waitFor();
 const saved = await screen.locator('.list span').count();
 check(saved >= 4, 'mutual yeses must be saved between games');
@@ -341,9 +438,8 @@ await screen.locator('.list span').nth(saved - 1).waitFor({ state: 'detached' })
 await a.getByRole('button', { name: 'Ukryj naszą listę' }).click();
 
 // ---- skipping a round and coming back after a reload ----
-await a.locator('.picker button', { hasText: 'Co wolisz' }).click();
-await a.locator('.picker button[aria-pressed="true"]', { hasText: 'Co wolisz' }).waitFor();
-await a.getByRole('button', { name: 'Start' }).click();
+await pickGame(a, 'Co wolisz');
+await start(a).click();
 await a.getByText('Runda 1 z 8').waitFor();
 await action(a, 'Nie pokazuj więcej', 'Nie pokazuj'); // this one never comes back
 await b.getByRole('button', { name: 'Więcej akcji' }).click();
@@ -354,18 +450,15 @@ check(await focused(b, '.sheet'), 'focus must move into the sheet when it opens'
 await b.keyboard.press('Escape');
 await b.locator('.sheet').waitFor({ state: 'detached' });
 check(await b.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Więcej akcji', 'focus must return to the button that opened the sheet');
-await action(b, 'Pomiń rundę', 'Pomiń');
-await a.getByText('Kuba chce pominąć tę rundę. Zgadzasz się?').waitFor(); // skipping is a vote
+await action(b, 'Zakończ grę', 'Zakończ');
+await a.getByText('Kuba chce zakończyć grę. Zgadzasz się?').waitFor(); // ending the game is a vote
 // the same for the vote: focus goes in, Escape is "Nie" (for the proposer: takes it back), focus goes back to ⋯
 check(await focused(a, '.overlay'), 'focus must move into the vote when it appears');
 await b.locator('.overlay').waitFor();
 await b.keyboard.press('Escape');
 await Promise.all([a.locator('.overlay').waitFor({ state: 'detached' }), b.locator('.overlay').waitFor({ state: 'detached' })]);
 check(await b.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Więcej akcji', 'focus must leave the vote for the button that opened it');
-await action(b, 'Pomiń rundę', 'Pomiń');
-await a.getByText('Kuba chce pominąć tę rundę. Zgadzasz się?').waitFor();
-await screen.getByText('Kuba chce pominąć rundę').waitFor();
-await a.getByRole('button', { name: 'Zgoda', exact: true }).click();
+await penalty(b, a);
 await a.getByText('Runda 2 z 8').waitFor();
 await a.reload();
 await a.getByText('Runda 2 z 8').waitFor(); // straight back in, no name form
@@ -381,21 +474,23 @@ await a.locator('body:not(.offline)').waitFor({ state: 'attached' });
 await screen.locator('.slot.off').waitFor({ state: 'detached' });
 await a.getByText('Runda 2 z 8').waitFor();
 await action(a, 'Zakończ grę', 'Zakończ');
-await b.getByRole('button', { name: 'Zgoda', exact: true }).click(); // ending the game too
-await b.getByRole('button', { name: 'Start' }).waitFor();
+await screen.getByText('Natalia chce zakończyć grę').waitFor();
+await b.getByRole('button', { name: 'Zgoda', exact: true }).click();
+await games(b).waitFor();
 
 // ---- statistics across the games just played ----
-await more(a);
-await a.getByRole('button', { name: 'Pokaż statystyki na ekranie' }).click();
+await settings(a);
+await a.getByRole('button', { name: 'Statystyki' }).click();
 await screen.getByText('Wasze statystyki').waitFor();
-check(Number(await screen.locator('.tile b').nth(1).textContent()) === 14, 'every finished game must be counted, the abandoned one not');
+check(Number(await screen.locator('.tile b').nth(1).textContent()) === 15, 'every finished game must be counted, the abandoned one not');
 check((await screen.locator('.chart polyline').count()) === 1, 'compatibility over time must be drawn');
 await shot('stats', screen);
 await a.getByRole('button', { name: 'Ukryj statystyki' }).click();
 await screen.getByText('Ustawcie grę').waitFor();
 
 // ---- the couple's profile: agreement per topic, what to talk about, badges ----
-await a.getByRole('button', { name: 'Pokaż profil pary na ekranie' }).click();
+await settings(a);
+await a.getByRole('button', { name: 'Profil pary' }).click();
 await screen.getByText('Profil pary').waitFor();
 check((await screen.locator('.bars i').count()) >= 2, 'agreement must be shown for the topics played');
 check((await screen.locator('.talk p').count()) > 0, 'the widest differences of the evening must be listed');
@@ -412,7 +507,7 @@ for (const [page, name] of [[c, 'Kasia'], [d, 'Tomek']]) {
   await page.locator('#pairs button', { hasText: '2' }).click();
   await page.click('#join .btn');
 }
-await d.getByRole('button', { name: 'Start' }).waitFor();
+await games(d).waitFor();
 await screen.getByText('Para 2').waitFor();
 // four couples fit: eight phones, eight different colors
 const guests = [];
@@ -435,7 +530,7 @@ await ninth.context().close();
 // the projector may show a player before that phone has saved its profile: wait for the save
 const colors = await Promise.all([a, b, c, d, ...guests].map(async p => (await p.waitForFunction(() => JSON.parse(localStorage.getItem('duet') || '{}').color)).jsonValue()));
 check(new Set(colors).size === 8, 'eight players need eight colors: ' + colors);
-await more(a);
+await settings(a);
 for (const name of ['Ewa', 'Piotr', 'Zosia', 'Adam']) await kick(a, name);
 for (const page of guests) await page.context().close();
 await shot('lobby-two-couples', screen);
@@ -450,10 +545,12 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1920, 1080]]) {
   check(fits, `the projector must fit everything at ${width}x${height}`);
 }
 await screen.setViewportSize({ width: 1280, height: 720 });
-await a.locator('.picker button:disabled', { hasText: 'Głębokie rozmowy' }).waitFor(); // a talk is for one couple only
-check((await a.locator('#stakeBox:visible').count()) === 0, 'rewards are for a single couple');
-await c.locator('.picker button', { hasText: 'Co wolisz' }).click();
-await c.getByRole('button', { name: 'Start' }).click();
+await c.locator('.menu.games button:disabled', { hasText: 'Głębokie rozmowy' }).waitFor(); // a talk is for one couple only
+await c.locator('.menu.games button', { hasText: 'Co wolisz' }).click();
+await c.locator('.menu.tones button', { hasText: 'Pikantnie' }).waitFor();
+check((await c.locator('.menu.tones button', { hasText: 'Ostro' }).count()) === 0, 'Ostro must not be offered with guests at the table');
+await pickGame(c, 'Co wolisz');
+await start(c).click();
 for (let i = 1; i <= 8; i++) {
   for (const page of [a, b, c, d]) await page.getByText(`Runda ${i} z 8`).waitFor();
   await a.locator('.pick').first().click(); // Natalia and Kuba always agree,
@@ -469,19 +566,19 @@ for (let i = 1; i <= 8; i++) {
   if (i === 1) await shot('round-ranking', screen);
   await goOn([a, b, c, d]);
 }
-await screen.getByText('Najbardziej zgrana para').waitFor();
+await screen.getByText('Wygrywają Natalia i Kuba!').waitFor();
 const final = (await text(screen)).replace(/\s+/g, ' ');
-check(/Natalia i Kuba 1\. Natalia i Kuba 8 pkt 2\. Kasia i Tomek 0 pkt/.test(final), `unexpected ranking: ${final}`);
+check(/1\. Natalia i Kuba 8 pkt 2\. Kasia i Tomek 0 pkt/.test(final), `unexpected ranking: ${final}`);
 await shot('final-ranking', screen);
+await toLast([a, b, c, d]);
 await shot('final-phone', c);
 console.log(`✔ dwie pary: ${final}`);
 
 // ---- couples take turns: a drawing goes round the table ----
 await toMenu(d);
-await c.getByRole('button', { name: 'Start' }).waitFor();
-await c.locator('.picker button', { hasText: 'Rysowanie' }).click();
-await c.locator('.picker button[aria-pressed="true"]', { hasText: 'Rysowanie' }).waitFor();
-await c.getByRole('button', { name: 'Start' }).click();
+await games(c).waitFor();
+await pickGame(c, 'Rysowanie');
+await start(c).click(); // straight to the first round: stakes are for a single couple
 const partner = new Map([[a, b], [b, a], [c, d], [d, c]]);
 for (let i = 1; i <= 8; i++) {
   await screen.getByText(`Runda ${i} z 8`).waitFor();
@@ -519,7 +616,7 @@ for (let i = 1; i <= 8; i++) {
     await screen.waitForFunction(() => JSON.stringify(sketch) === '[[100,100,200,100,300,100,400,100],[100,500,200,500]]');
   }
   const guess = async () => {
-    await guesser.fill('#word', word);
+    await guesser.fill('#word', word.replace(/\s/g, ' '));
     await guesser.getByRole('button', { name: 'Wyślij' }).click();
     await screen.getByText('Zgadnięte!').waitFor();
   };
@@ -540,27 +637,29 @@ for (let i = 1; i <= 8; i++) {
   } else await guess();
   await goOn([a, b, c, d]); // the couple that watched taps Dalej too
 }
-await screen.getByText('Najbardziej zgrana para').waitFor();
+await screen.getByText('Remis na szczycie!').waitFor();
 const turns = (await text(screen)).replace(/\s+/g, ' ');
-check(/Remis na szczycie! 1\. .* 4 pkt 2\. .* 4 pkt/.test(turns), `unexpected ranking after turns: ${turns}`);
+check(/1\. .* 4 pkt 1\. .* 4 pkt/.test(turns), `unexpected ranking after turns: ${turns}`);
 console.log(`✔ pary po kolei: ${turns}`);
+await toLast([a, b, c, d]);
 
 // ---- the folded-away corner of the menu: removing a player, backup and restore ----
 await toMenu(a);
-await more(a);
-check(!(await has(a, 'text=Pobierz kopię zapasową')), 'with guests at the table the backup must be hidden');
+await games(a).waitFor();
+await settings(a);
+check(!(await has(a, 'a[download]')), 'with guests at the table the backup must be hidden');
 await kick(a, 'Tomek');
 await d.locator('#join:visible').waitFor(); // Tomek is back at the name form and does not bounce in again
 await screen.locator('.slot', { hasText: 'Tomek' }).waitFor({ state: 'detached' });
 await kick(a, 'Kasia'); // the guests are gone: the household's data is back
-// the section stays open across the update, so the download link is right there
-const [download] = await Promise.all([a.waitForEvent('download'), a.getByText('Pobierz kopię zapasową').click()]);
+// the settings stay open across the update, so the download link is right there
+const [download] = await Promise.all([a.waitForEvent('download'), a.locator('a[download]').click()]);
 const backup = JSON.parse(readFileSync(await download.path(), 'utf8'));
 check(backup.history.length >= 13 && Object.keys(backup.asked).length > 50 && Array.isArray(backup.yes), 'the backup must hold history, asked questions and the list');
-await a.locator('details input[type=file]').setInputFiles(await download.path());
+await a.locator('input[type=file]').setInputFiles(await download.path());
 await confirm(a, 'Wczytaj');
 await a.getByText('Kopia wczytana.').waitFor();
-await a.locator('details input[type=file]').setInputFiles({ name: 'film.json', mimeType: 'application/json', buffer: Buffer.alloc((10 << 20) + 1) });
+await a.locator('input[type=file]').setInputFiles({ name: 'film.json', mimeType: 'application/json', buffer: Buffer.alloc((10 << 20) + 1) });
 await confirm(a, 'Wczytaj');
 await a.getByText('plik jest za duży').waitFor();
 console.log(`✔ kopia zapasowa: ${backup.history.length} gier, ${Object.keys(backup.asked).length} zadanych pytań`);
@@ -572,24 +671,27 @@ await screen.keyboard.press('0');
 
 // ---- alone with a bot: one phone is enough to try the game out ----
 for (const page of [b, c, d]) await page.context().close(); // everyone else leaves
-await more(a);
+await settings(a);
 await a.getByRole('button', { name: 'Zmień imię lub kolor' }).click();
 await a.locator('#pairs button', { hasText: '3' }).click(); // an empty couple, to sit alone
 await a.click('#join .btn');
+await a.getByRole('button', { name: 'Wstecz' }).click(); // out of the settings
 await a.getByRole('button', { name: /Zagraj z botem/ }).click();
-await a.getByRole('button', { name: 'Start' }).waitFor();
+await games(a).waitFor();
 await screen.locator('.slot small', { hasText: 'bot' }).first().waitFor();
-await a.locator('.picker button', { hasText: 'Jak dobrze mnie znasz' }).click();
-await a.locator('.picker button[aria-pressed="true"]', { hasText: 'Jak dobrze mnie znasz' }).waitFor();
-await a.getByRole('button', { name: 'Start' }).click();
+await pickGame(a, 'Jak dobrze mnie znasz');
+await start(a).click();
+await noStakes(a);
 for (let i = 1; i <= 8; i++) {
   await a.getByText(`Runda ${i} z 8`).waitFor();
   await a.locator('.pick').first().click();
   await a.getByRole('button', { name: i === 8 ? 'Zobacz wynik' : 'Dalej', exact: true }).click(); // appears once the bot answered (exact: an answer may say "idę dalej")
 }
+await toLast([a]);
 await screen.getByText('Wasza zgodność').waitFor();
 console.log('✔ sama z botem: ' + (await text(screen)).replace(/\n+/g, ' | '));
 await a.getByRole('button', { name: 'Jeszcze raz' }).click(); // the same game once more, straight away
+await noStakes(a);
 await a.getByText('Runda 1 z 8').waitFor();
 
 // ---- the edges, on a server of our own that the test may stop and start again ----
@@ -608,22 +710,23 @@ async function start2() {
 await start2();
 // (refused: these pages see the server go away, and phones turned away)
 const s2 = await open({ viewport: { width: 1280, height: 720 } }, base2 + '/screen', true);
-await s2.locator('#url').filter({ hasText: '/play?k=' }).waitFor();
-const link2 = base2 + '/play?k=' + (await s2.locator('#url').textContent()).split('k=')[1];
+await s2.locator('#url').filter({ hasText: '/j/' }).waitFor();
+const link2 = base2 + '/j/' + (await s2.locator('#url').textContent()).split('/j/')[1];
 let x = await open(iphone, link2, true);
 const y = await open(iphone, link2, true);
 for (const [p, name] of [[x, 'Ola'], [y, 'Jan']]) {
   await p.fill('#name', name);
   await p.click('#join .btn');
 }
-await x.getByRole('button', { name: 'Start', exact: true }).waitFor();
-await y.getByRole('button', { name: 'Start', exact: true }).waitFor();
+for (const p of [x, y]) await games(p).waitFor();
 await s2.locator('.slot.on').nth(1).waitFor();
 // A reload brings back the very same screen on the phones and the projector: the state lives in the game.
 // The projector is checked again at the end, as a phone that reloads drops out of it for a moment.
 async function same(what, ...pages) {
   // the clock line is left out: a slower browser (WebKit) is a second behind after the reload, and the clock has moved on
   const noClock = t => t.replace(/^\d+$/gm, '');
+  // past the board with the name of a mode, and with the numbers that run up at the end standing still
+  await Promise.all(pages.map(p => p.waitForFunction(() => !document.getElementById('curtain') && [...document.querySelectorAll('.count')].every(e => +e.textContent === e.to))));
   const before = await Promise.all(pages.map(async p => noClock(await text(p))));
   const back = (p, i) => p.waitForFunction(t => document.getElementById('app').innerText.replace(/^\d+$/gm, '') === t, before[i])
     .catch(async () => check(false, `${what}: the screen is not the same after a reload:\n${before[i]}\n---\n${await text(p)}`));
@@ -653,9 +756,8 @@ await z.getByText('ta para jest już w komplecie').waitFor();
 await z.context().close();
 await same('lobby', s2, x, y);
 
-await x.locator('.picker button', { hasText: 'Co wolisz' }).click();
-await x.locator('.picker button[aria-pressed="true"]', { hasText: 'Co wolisz' }).waitFor();
-await x.getByRole('button', { name: 'Start', exact: true }).click();
+await pickGame(x, 'Co wolisz');
+await start(x).click();
 await atRound(1, s2, x, y);
 await same('question', s2, x, y);
 // (the place in the layout: the screen slides in after a reload, and that must not count)
@@ -692,16 +794,24 @@ const through = x.evaluate(() => new Promise(done => new MutationObserver(() => 
 for (const p of [x, y]) await twice(p, p.getByRole('button', { name: 'Dalej', exact: true }));
 await atRound(2, s2, x, y);
 check(!(await through), 'a question that has just appeared must not take a tap yet');
-// skipping is a vote; the one who proposed it reloads while it waits
-await action(x, 'Pomiń rundę', 'Pomiń');
-await y.getByText('Ola chce pominąć tę rundę').waitFor();
+// whoever skips gets a penalty, and a double tap skips one round only
+await x.getByRole('button', { name: 'Więcej akcji' }).click();
+await x.getByRole('button', { name: 'Pomiń za karę' }).click();
+await twice(x, x.locator('.overlay').getByRole('button', { name: 'Pomiń', exact: true }));
+await x.getByText('Kara dla Ciebie').waitFor();
+await y.getByText('Kara dla', { exact: true }).waitFor();
+await same('penalty', s2, x, y);
+if (await has(y, '.pick')) await y.locator('.pick').first().click(); // the partner picks the dare
+await goOn([x, y]);
+await atRound(3, s2, x, y);
+// ending the game is a vote; the one who proposed it reloads while it waits
+await action(x, 'Zakończ grę', 'Zakończ');
+await y.getByText('Ola chce zakończyć grę').waitFor();
 await x.getByText('Czekamy na zgodę: Jan').waitFor();
-await s2.getByText('Ola chce pominąć rundę').waitFor();
+await s2.getByText('Ola chce zakończyć grę').waitFor();
 await same('vote', s2, x);
-await twice(y, y.getByRole('button', { name: 'Zgoda', exact: true }));
-await atRound(3, s2, x);
-await same('after a double Zgoda', s2, x);
-check(/Runda 3 z 8/.test(await text(x)) && !/chce pominąć/.test(await text(x)), `a double tap on Zgoda must skip one round:\n${await text(x)}`);
+await y.getByRole('button', { name: 'Nie', exact: true }).click();
+await x.locator('.vote').waitFor({ state: 'detached' });
 
 // Ola answers and closes the tab; the round still ends, and she comes back to it on the same phone
 await x.locator('.pick').first().click();
@@ -716,9 +826,9 @@ await x.getByText('Runda 4 z 8').waitFor();
 
 // a reload or a lost connection of the one still to vote does not push the vote through:
 // the game waits voteHold (30 s, tested in Go) for the phone to come back
-await action(y, 'Pomiń rundę', 'Pomiń');
-await x.getByText('Jan chce pominąć tę rundę').waitFor();
-await s2.getByText('Jan chce pominąć rundę').waitFor();
+await action(y, 'Zakończ grę', 'Zakończ');
+await x.getByText('Jan chce zakończyć grę').waitFor();
+await s2.getByText('Jan chce zakończyć grę').waitFor();
 await y.getByText('Czekamy na zgodę: Ola').waitFor();
 await same('vote, the one asked reloads', s2, x, y);
 await x.context().setOffline(true);
@@ -727,8 +837,9 @@ await s2.getByText('Brak połączenia: Ola').waitFor(); // next to the vote the 
 await x.context().setOffline(false);
 await x.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 await s2.getByText('Brak połączenia: Ola').waitFor({ state: 'detached' });
-await x.getByRole('button', { name: 'Zgoda', exact: true }).click();
-await atRound(5, s2, x, y);
+await x.getByRole('button', { name: 'Nie', exact: true }).click();
+await y.locator('.vote').waitFor({ state: 'detached' });
+await atRound(4, s2, x, y);
 
 // everyone answered: for 3 s anybody may still change their mind, and then the 3-2-1 starts again
 await x.locator('.pick').first().click();
@@ -738,7 +849,7 @@ await x.locator('.pick').nth(1).click({ force: true }); // at once: a busy machi
 await s2.locator('.revealed').waitFor();
 await s2.getByText('Tym razem inaczej').waitFor();
 await goOn([x, y]);
-await atRound(6, s2, x, y);
+await atRound(5, s2, x, y);
 
 // the server restarts (docker stop, then start) mid-round: the game and the answer given come back
 await x.locator('.pick').first().click();
@@ -757,14 +868,18 @@ for (const [i, p] of [s2, x, y].entries()) {
 }
 await y.locator('.pick').first().click();
 await goOn([x, y]);
-for (let r = 7; r <= 8; r++) {
+for (let r = 6; r <= 8; r++) {
   await x.getByText(`Runda ${r} z 8`).waitFor();
   await x.locator('.pick').first().click();
   await y.locator('.pick').first().click();
   await goOn([x, y]);
 }
+for (const p of [x, y]) await p.waitForFunction(() => last.end === 'zgodnosc');
+await s2.waitForFunction(() => prev.end === 'zgodnosc');
+await same('compatibility', s2, x, y);
+await toLast([x, y]);
 for (const p of [x, y]) await p.getByRole('button', { name: 'Menu', exact: true }).waitFor();
-await s2.getByText('Wasza zgodność').waitFor();
+await s2.getByText('Jeszcze raz czy menu?').waitFor();
 await same('end', s2, x, y);
 // a rematch takes both: the other one may still be reading the result
 await x.getByRole('button', { name: 'Jeszcze raz' }).click();
@@ -775,9 +890,14 @@ await atRound(1, s2, x, y);
 await action(x, 'Zakończ grę', 'Zakończ');
 await y.getByRole('button', { name: 'Zgoda', exact: true }).click();
 // the slider after a reload stands where the answer was sent, and moving it takes the answer back
-await x.locator('.picker button', { hasText: 'Skala' }).click();
-await x.locator('.picker button[aria-pressed="true"]', { hasText: 'Skala' }).waitFor();
-await x.getByRole('button', { name: 'Start', exact: true }).click();
+await games(x).waitFor();
+await pickGame(x, 'Skala');
+await start(x).click();
+await noStakes(x);
+await x.getByText('Czekamy na: Jan').waitFor();
+await s2.getByText('✓ gotowe').waitFor();
+await same('stakes', s2, x, y);
+await noStakes(y);
 await atRound(1, s2, x, y);
 await slide(x, 70);
 await x.getByRole('button', { name: 'Zatwierdź' }).click();
@@ -790,13 +910,13 @@ await x.getByRole('button', { name: 'Zatwierdź' }).waitFor();
 await s2.getByText('✓ gotowe').waitFor({ state: 'detached' });
 await action(x, 'Zakończ grę', 'Zakończ');
 await y.getByRole('button', { name: 'Zgoda', exact: true }).click();
-await x.getByRole('button', { name: 'Start', exact: true }).waitFor();
+await games(x).waitFor();
 console.log('✔ krawędzie: przeładowanie, podwójne stuknięcie, zmiana odpowiedzi, rozłączenie, głosowanie, restart serwera, rewanż, suwak');
 
 // a drawing survives a reload of the one drawing, the one guessing and the projector
-await x.locator('.picker button', { hasText: 'Rysowanie' }).click();
-await x.locator('.picker button[aria-pressed="true"]', { hasText: 'Rysowanie' }).waitFor();
-await x.getByRole('button', { name: 'Start', exact: true }).click();
+await pickGame(x, 'Rysowanie');
+await start(x).click();
+await noStakes(x, y);
 await s2.locator('canvas.pad').waitFor();
 for (const p of [x, y]) await p.locator('canvas.pad, #word').waitFor();
 const drawer = await has(x, 'canvas.pad') ? x : y, guesser = drawer === x ? y : x;
@@ -825,7 +945,7 @@ await s2.waitForFunction(() => {
 });
 await action(guesser, 'Zakończ grę', 'Zakończ');
 await drawer.getByRole('button', { name: 'Zgoda', exact: true }).click();
-await x.getByRole('button', { name: 'Start', exact: true }).waitFor();
+await games(x).waitFor();
 console.log('✔ rysunek po przeładowaniu');
 server2.kill(); // a child still running would keep this test from ending
 await new Promise(r => server2.once('exit', r)); // it may be saving: the data dir goes only after

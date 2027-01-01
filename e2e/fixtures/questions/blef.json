@@ -3,11 +3,12 @@
   "items": [
     {
       "tone": "lekko",
-      "q": "Moja przygoda z Konstantynopolitańczykowianeczka czy naprawdę lubisz r"
+      "q": "Co robisz, gdy Konstantynopolitańczykowianeczka czy naprawdę lubisz r?"
     },
     {
       "tone": "lekko",
-      "q": "Moje wakacje"
+      "kind": "zdanie",
+      "q": "Kiedyś w nocy Konstantynopolitańczykowianeczka czy naprawdę lubisz ro…"
     }
   ]
 }
