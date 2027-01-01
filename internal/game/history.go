@@ -26,7 +26,7 @@ type recordPair struct {
 
 // compat is how well the couples agreed in this game, in percent; ok is false where that means nothing.
 func (r record) compat() (percent int, ok bool) {
-	if r.Mode == "rozmowy" || r.Rounds == 0 || len(r.Pairs) == 0 {
+	if r.Mode == "rozmowy" || r.Mode == "pojedynek" || r.Rounds == 0 || len(r.Pairs) == 0 {
 		return 0, false
 	}
 	sum := 0
@@ -65,7 +65,7 @@ func (s *store) record(g *Game) {
 	if g.hasBots() {
 		return // a try-out, not an evening
 	}
-	r := record{When: clock(), Mode: g.cfg["mode"], Tone: g.cfg["tone"], Rounds: g.rounds}
+	r := record{When: clock(), Mode: g.cfg["mode"], Tone: g.cfg["tone"], Rounds: g.counted()}
 	for _, p := range g.playing {
 		r.Pairs = append(r.Pairs, recordPair{[]string{p.players[0].Name, p.players[1].Name}, p.matches, p.points, p.score})
 	}

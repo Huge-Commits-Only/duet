@@ -1,6 +1,6 @@
 #!/bin/sh
 # Screenshots of every screen and edge case for a UI review, with layout measurements (see shots.mjs).
-# SHOTS=<dir> is required (never inside the repo); ONLY=<regex> shoots just the matching screens.
+# SHOTS=<dir> is required (never inside the repo); ONLY=<regex> shoots just the matching screens, FLOW=<regex> runs just the matching flows.
 # Needs `npm install` done in e2e/; builds the server itself, because shots.mjs restarts it mid-round.
 set -eu
 cd "$(dirname "$0")/.."

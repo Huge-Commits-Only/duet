@@ -139,8 +139,7 @@ func TestWoliszFlow(t *testing.T) {
 	g2 := New(dir)
 	g2.players = g.players
 	g2.Subscribe("a") // a couple with nobody connected does not play
-	g2.cfg["tone"] = "romantycznie"
-	g2.cfg["length"] = "krotka"
+	g2.cfg["mode"], g2.cfg["tone"], g2.cfg["length"] = "wolisz", "romantycznie", "krotka"
 	if len(g2.store.asked) != 8 || g2.start() != nil {
 		t.Fatalf("asked=%d", len(g2.store.asked))
 	}
@@ -160,15 +159,45 @@ func started(t *testing.T, mode string) *Game {
 	g.Subscribe("b")
 	g.join("a", "Natalia", "#ff00aa")
 	g.join("b", "Jan", "#00ffaa")
-	g.Act("a", "stake", "", "masaż")
-	g.Act("b", "stake", "", "zmywanie")
 	if err := g.Act("a", "config", "mode", mode); err != nil {
 		t.Fatal(err)
 	}
 	if err := g.Act("a", "start", "", ""); err != nil {
 		t.Fatal(err)
 	}
+	if g.phase == "stake" {
+		g.Act("a", "stake", "", "masaż")
+		g.Act("b", "stake", "", "zmywanie")
+	}
 	return g
+}
+
+// begin is Start and, when the game gives points, both going without a stake.
+func begin(g *Game, id string) error {
+	err := g.Act(id, "start", "", "")
+	g.mu.Lock()
+	stake := g.phase == "stake"
+	g.mu.Unlock()
+	if stake {
+		all(g, "stake")
+	}
+	return err
+}
+
+// lastScreen goes through the screens of the end to the one with "Jeszcze raz".
+func lastScreen(g *Game) {
+	for g.phase == "end" && g.endStep < len(g.endSteps())-1 {
+		g.Act("a", "open", "", "") // refused when there is no envelope
+		all(g, "next")
+	}
+}
+
+// bluffing is what the one in the spotlight of "blef" writes: three answers, or the end of a sentence.
+func bluffing(g *Game) string {
+	if g.cur.Kind == "zdanie" {
+		return "raz"
+	}
+	return "raz\ndwa\ntrzy"
 }
 
 func endView(g *Game, id string) (v struct {
@@ -201,7 +230,6 @@ func TestSeveralCouples(t *testing.T) {
 		t.Fatal("a talk is for one couple only")
 	}
 	g.Act("c", "config", "mode", "skala")
-	g.Act("c", "stake", "", "masaż")
 	if err := g.Act("d", "start", "", ""); err != nil || len(g.playing) != 2 {
 		t.Fatalf("start with two couples: %v", err)
 	}
@@ -253,11 +281,11 @@ func TestSeveralCouples(t *testing.T) {
 		if g.phase == "reveal" {
 			all(g, "next")
 		} else {
-			all(g, "skip")
+			g.next()
 		}
 	}
-	if strings.Contains(string(g.view("d")), "masaż") {
-		t.Fatal("rewards are for a single couple only")
+	if v := viewOf(g, "d"); v.Scored || v.Stakes != nil || v.End != "wygrana" {
+		t.Fatalf("rewards are for a single couple only, several get a ranking: %+v", v)
 	}
 	h := g.store.history
 	if len(h) != 1 || len(h[0].Pairs) != 2 || h[0].winner() != "Natalia i Jan" || h[0].Pairs[0].Score != 3 {
@@ -326,6 +354,9 @@ func TestCouplesTakingTurns(t *testing.T) {
 		}
 		if g.Act(guesser, "answer", "", word) != nil || g.phase != "reveal" {
 			t.Fatal("the partner guesses")
+		}
+		if o := g.pairs[1-pi]; o.hit || o.gain != 0 {
+			t.Fatalf("round %d: the couple watching has the result of its own turn", g.round)
 		}
 		all(g, "next") // anyone may move the game on
 	}
@@ -397,7 +428,7 @@ func TestKickAndBackup(t *testing.T) {
 	}
 }
 
-// all makes everyone taking part do the same: moving on after a reveal, skipping and quitting
+// all makes everyone taking part do the same: moving on after a reveal and quitting
 // wait for all of them. With nobody connected, player "a" acts alone.
 func all(g *Game, act string) error {
 	g.mu.Lock()
@@ -416,7 +447,7 @@ func all(g *Game, act string) error {
 }
 
 func TestRejoinOnAnotherPhone(t *testing.T) {
-	g := started(t, "wolisz")
+	g := started(t, "znasz")
 	g.Subscribe("a2") // Natalia's home-screen app: new storage, new id
 	if g.JoinAs("a2", "natalia", "#ff00aa", "f", g.key, 0) != ErrTaken {
 		t.Fatal("while Safari still holds her seat, the name alone must not take it: a guest can read it off the projector")
@@ -444,7 +475,7 @@ func TestRejoinOnAnotherPhone(t *testing.T) {
 	}
 }
 
-// A guest clears only their own couple's seats and bots; the household any. The partner left keeps their stake.
+// A guest clears only their own couple's seats and bots; the household any.
 func TestKickRules(t *testing.T) {
 	g := New(t.TempDir())
 	for i, id := range []string{"a", "b", "c", "d"} {
@@ -453,15 +484,14 @@ func TestKickRules(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	g.Act("a", "stake", "", "masaż")
 	if g.Act("c", "kick", "1", "1") == nil {
 		t.Fatal("a guest must not remove the household")
 	}
 	if err := g.Act("c", "kick", "2", "1"); err != nil || len(g.pairs[1].players) != 1 {
 		t.Fatalf("a guest clears a seat in their own couple: %v", err)
 	}
-	if err := g.Act("a", "kick", "1", "1"); err != nil || g.pairs[0].stakes != [2]string{"masaż"} {
-		t.Fatalf("the partner left keeps their stake: %v %q", err, g.pairs[0].stakes)
+	if err := g.Act("a", "kick", "1", "1"); err != nil || len(g.pairs[0].players) != 1 {
+		t.Fatalf("and the household in theirs: %v", err)
 	}
 	if err := g.Act("a", "kick", "2", "0"); err != nil || len(g.pairs[1].players) != 0 {
 		t.Fatalf("the household clears any seat: %v", err)
@@ -505,18 +535,37 @@ func TestSharedOncePerBroadcast(t *testing.T) {
 	}
 }
 
-// A stake typed as the partner taps Start still counts for that game; once it is over, the rewards stand.
-func TestStakeRightAfterStart(t *testing.T) {
-	g := started(t, "wolisz")
-	if err := g.Act("a", "stake", "", "kolacja"); err != nil || g.pairs[0].stakes[0] != "kolacja" {
-		t.Fatalf("stake after Start: %v %q", err, g.pairs[0].stakes[0])
+// A game somebody wins asks both for their stake before the first question; one without points starts at once.
+func TestStakeAfterStart(t *testing.T) {
+	if g := started(t, "wolisz"); g.round != 1 || g.Act("a", "stake", "", "masaż") == nil {
+		t.Fatal("nobody wins in wolisz, and yet it asks for a stake")
+	}
+	g := New(t.TempDir())
+	for id, name := range map[string]string{"a": "Natalia", "b": "Jan"} {
+		g.Subscribe(id)
+		g.join(id, name, "#ff00a"+map[string]string{"a": "a", "b": "b"}[id])
+	}
+	g.Act("a", "config", "mode", "znasz")
+	g.Act("a", "start", "", "")
+	if g.phase != "stake" || len(viewOf(g, "a").Ideas) != 3 || len(viewOf(g, "").Ideas) != 0 {
+		t.Fatalf("phase=%s, ideas for a phone %v, for the projector %v", g.phase, viewOf(g, "a").Ideas, viewOf(g, "").Ideas)
+	}
+	if g.Act("a", "stake", "", strings.Repeat("ż", maxStake+1)) == nil || g.Act("a", "answer", "", "0") == nil {
+		t.Fatal("a stake has a limit, and there is nothing to answer yet")
+	}
+	g.Act("a", "stake", "", "kolacja")
+	g.Act("a", "stake", "", " masaż \n pleców ") // changed their mind while the partner was still writing
+	if v := string(g.view("b")) + string(g.view("")); g.phase != "stake" || strings.Contains(v, "masaż") || viewOf(g, "a").MyStake != "masaż pleców" {
+		t.Fatalf("it waits for the other one, who sees nothing of it: phase=%s %s", g.phase, v)
+	}
+	g.Act("b", "stake", "", "")
+	if g.phase != "question" || g.round != 1 || g.pairs[0].stakes != [2]string{"masaż pleców", ""} {
+		t.Fatalf("phase=%s round=%d stakes=%q", g.phase, g.round, g.pairs[0].stakes)
 	}
 	all(g, "quit")
-	g.mu.Lock()
-	g.phase = "end"
-	g.mu.Unlock()
-	if g.Act("a", "stake", "", "inna") == nil {
-		t.Fatal("the end screen shows the rewards: they do not change any more")
+	g.Act("b", "kick", "1", "0")
+	if strings.Contains(string(g.view("b")), "masaż") {
+		t.Fatal("b took the seat of a and sees the stake of a")
 	}
 }
 

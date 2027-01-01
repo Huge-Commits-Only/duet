@@ -26,9 +26,15 @@ func TestBotIDCannotBeGuessed(t *testing.T) {
 	}
 }
 
+// quick makes the bots and the clocks of a duel run a thousand times faster.
+func quick(t *testing.T) {
+	bot, pace := botDelay, duelPace
+	botDelay, duelPace = time.Millisecond, time.Millisecond
+	t.Cleanup(func() { botDelay, duelPace = bot, pace })
+}
+
 func TestPlayingAloneWithBots(t *testing.T) {
-	botDelay = time.Millisecond
-	defer func() { botDelay = 1500 * time.Millisecond }()
+	quick(t)
 	g := New(t.TempDir())
 	g.Subscribe("a")
 	g.join("a", "Natalia", "#ff00aa")
@@ -61,7 +67,7 @@ func TestPlayingAloneWithBots(t *testing.T) {
 		if err := g.Act("a", "config", "mode", mode.ID); err != nil {
 			t.Fatal(err)
 		}
-		if err := g.Act("a", "start", "", ""); err != nil {
+		if err := begin(g, "a"); err != nil {
 			t.Fatal(mode.ID, err)
 		}
 		for round := 1; g.phase != "end"; {
@@ -99,7 +105,7 @@ func TestPlayingAloneWithBots(t *testing.T) {
 			case m == "wyzwania": // my dare: the bot judges
 				until("bot judges", func() bool { return g.round != round || g.phase != "question" })
 			case m == "blef" && subj == 0 && g.stmts == nil:
-				g.Act("a", "answer", "0", "raz\ndwa\ntrzy")
+				g.Act("a", "answer", "0", bluffing(g))
 				until("bot guesses", func() bool { return g.phase != "question" })
 			case m == "rysowanie" && subj == 1:
 				g.Act("a", "giveup", "", "")
@@ -108,6 +114,8 @@ func TestPlayingAloneWithBots(t *testing.T) {
 			case m == "telepatia":
 				g.Act("a", "answer", "", "morze")
 				until("bot answers", func() bool { return g.phase != "question" })
+			case m == "pojedynek": // the person only watches: the bot gets to the finish by itself
+				until("bot wins the race", func() bool { return g.phase != "question" })
 			default:
 				g.Act("a", "answer", "", "0")
 				until("bot answers", func() bool { return g.phase != "question" || g.round != round })
@@ -143,8 +151,7 @@ func TestPlayingAloneWithBots(t *testing.T) {
 // Three couples, each a person with a bot partner, play a whole evening: the people tap from their own
 // goroutines while the bots' timers run, so -race sees the real interleaving, and the game must not hang.
 func TestThreeCouplesWithBots(t *testing.T) {
-	botDelay = time.Millisecond
-	defer func() { botDelay = 1500 * time.Millisecond }()
+	quick(t)
 	for _, mode := range []string{"mix", "wyzwania"} {
 		g := New(t.TempDir())
 		g.Subscribe("") // the projector renders every update too
@@ -193,7 +200,7 @@ func TestThreeCouplesWithBots(t *testing.T) {
 					case g.mode == "wyzwania" && g.pending == nil && me != g.subj:
 						act, value = "answer", "0"
 					case g.mode == "blef" && g.stmts == nil && me == g.subj:
-						act, key, value = "answer", "0", "raz\ndwa\ntrzy"
+						act, key, value = "answer", "0", bluffing(g)
 					case g.mode == "blef" && g.stmts != nil && me != g.subj && p.answers[me] < 0:
 						act, value = "answer", "0"
 					case g.mode == "rysowanie" && me != g.subj:

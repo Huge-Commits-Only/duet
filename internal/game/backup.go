@@ -21,6 +21,7 @@ type backup struct {
 	Banned  []string        `json:"banned"`  // questions never to show again; missing in older backups
 	Rounds  []roundRec      `json:"rounds"`  // answered rounds for the profile; missing in older backups
 	Letters []letter        `json:"letters"` // the time capsule; missing in older backups
+	Prizes  []prize         `json:"prizes"`  // won and not yet claimed; missing in older backups
 }
 
 var (
@@ -31,7 +32,7 @@ var (
 
 func (s *store) backup() ([]byte, error) {
 	asked, _ := json.Marshal(s.asked) // a map of strings to ints always marshals
-	b := backup{Version: backupVersion, Asked: asked, Yes: s.yes, History: s.history, Banned: sorted(s.banned), Rounds: s.rounds, Letters: s.letters}
+	b := backup{Version: backupVersion, Asked: asked, Yes: s.yes, History: s.history, Banned: sorted(s.banned), Rounds: s.rounds, Letters: s.letters, Prizes: s.prizes}
 	return json.Marshal(b)
 }
 
@@ -45,7 +46,8 @@ func (b backup) check() error {
 	}),
 		slices.ContainsFunc(b.Rounds, func(r roundRec) bool { return (r.WasSaid == nil) != (r.WasWhen == nil) || r.Subj < -1 || r.Subj > 1 }),
 		slices.ContainsFunc(b.Yes, func(y yesItem) bool { return y.Text == "" || utf8.RuneCountInString(y.Text) > 200 }),
-		slices.ContainsFunc(b.Letters, func(l letter) bool { return utf8.RuneCountInString(l.Text) > maxLetter }):
+		slices.ContainsFunc(b.Letters, func(l letter) bool { return utf8.RuneCountInString(l.Text) > maxLetter }),
+		slices.ContainsFunc(b.Prizes, func(p prize) bool { return p.ID == "" || utf8.RuneCountInString(p.Text) > maxStake }):
 		return errNotBackup
 	}
 	return nil
@@ -116,6 +118,10 @@ func (g *Game) Restore(id string, data []byte) error {
 	if has["letters"] {
 		s.letters = b.Letters
 		s.write("letters.json", s.letters)
+	}
+	if has["prizes"] {
+		s.prizes = b.Prizes
+		s.write("prizes.json", s.prizes)
 	}
 	if has["rounds"] { // an older backup keeps today's profile
 		s.rounds = b.Rounds

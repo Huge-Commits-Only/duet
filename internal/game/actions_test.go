@@ -51,24 +51,15 @@ func TestLateTapIsDropped(t *testing.T) {
 	if err := g.ActAt(step, "b", "next", "", ""); err != nil || g.round != 2 || g.phase != "question" {
 		t.Fatalf("both tapping next: err=%v round=%d phase=%s", err, g.round, g.phase)
 	}
-	twice(g, "a", "skip", "") // proposed twice: still waiting for b
-	if g.round != 2 || g.vote == nil {
-		t.Fatalf("a skip needs everyone's yes: round=%d", g.round)
-	}
-	twice(g, "b", "skip", "")
-	if g.round != 3 {
-		t.Fatalf("skip twice skipped two rounds: round=%d", g.round)
-	}
-	g.Act("a", "skip", "", "") // proposed, but b answers instead: the reveal ends the proposal
-	g.Act("a", "answer", "", "0")
-	g.Act("b", "answer", "", "0")
-	if g.phase != "reveal" || g.vote != nil {
-		t.Fatalf("a skip proposal must not outlive its question: phase=%s vote=%v", g.phase, g.vote)
+	twice(g, "a", "skip", "")
+	if g.round != 2 || g.kara == "" || g.subj != 0 || g.coupons[0] > 0 {
+		t.Fatalf("skipping is one penalty for whoever skipped: round=%d penalty=%q for %d", g.round, g.kara, g.subj)
 	}
 	g = started(t, "blef")
 	step = g.step()
-	for range 2 { // the second "Gotowe" must not become a guess at the statements
-		if err := g.ActAt(step, "a", "answer", "1", "Raz\nDwa\nTrzy"); err != nil {
+	g.cur.Kind = ""
+	for range 2 { // the second "Gotowe" must not become a guess at the answers
+		if err := g.ActAt(step, "a", "answer", "", "Raz\nDwa\nTrzy"); err != nil {
 			t.Fatalf("blef: a double tap on Gotowe shows an error: %v", err)
 		}
 	}
@@ -146,10 +137,10 @@ func TestAnswersMayChange(t *testing.T) {
 		// the round was skipped or the game ended meanwhile: nothing is left to close
 		g.Act("b", "answer", "", "0")
 		g.Act("a", "skip", "", "")
-		g.Act("b", "skip", "", "")
-		if wait(3 * time.Second); g.round != 3 || g.pending == nil {
-			t.Fatalf("a skipped round closed the next one: round=%d", g.round)
+		if wait(3 * time.Second); g.round != 2 || g.kara == "" {
+			t.Fatalf("the verdict of a skipped round ended the penalty: round=%d %q", g.round, g.kara)
 		}
+		all(g, "next")
 		g.Act("a", "answer", "", "0")
 		g.Act("a", "quit", "", "")
 		g.Act("b", "quit", "", "")
@@ -171,7 +162,7 @@ func TestAnswersMayChange(t *testing.T) {
 	})
 }
 
-// After a reveal everyone taps "Dalej"; skipping and quitting are votes. Dropped phones hold no one up.
+// After a reveal everyone taps "Dalej"; ending the game is a vote. Dropped phones hold no one up.
 func TestEveryoneMovesOn(t *testing.T) {
 	g := New(t.TempDir())
 	g.Subscribe("a")
@@ -191,14 +182,14 @@ func TestEveryoneMovesOn(t *testing.T) {
 		t.Fatalf("both tapped Dalej: phase=%s round=%d", g.phase, g.round)
 	}
 
-	g.Act("a", "skip", "", "")
+	g.Act("a", "quit", "", "")
 	var v struct{ Vote viewVote }
 	json.Unmarshal(g.view("b"), &v)
-	if g.round != 2 || v.Vote.Kind != "skip" || v.Vote.By != "Natalia" || v.Vote.Agreed || !slices.Equal(v.Vote.Waiting, []string{"Kuba"}) {
-		t.Fatalf("a skip is a proposal the partner sees: round=%d vote=%+v", g.round, v.Vote)
+	if g.phase != "question" || v.Vote.By != "Natalia" || v.Vote.Agreed || !slices.Equal(v.Vote.Waiting, []string{"Kuba"}) {
+		t.Fatalf("ending the game is a proposal the partner sees: phase=%s vote=%+v", g.phase, v.Vote)
 	}
 	g.Act("b", "no", "", "")
-	if g.vote != nil || g.round != 2 {
+	if g.vote != nil || g.phase != "question" {
 		t.Fatal("no cancels the proposal")
 	}
 	g.Act("a", "quit", "", "")
@@ -208,22 +199,22 @@ func TestEveryoneMovesOn(t *testing.T) {
 	}
 
 	g.Act("a", "start", "", "")
-	g.Act("a", "skip", "", "")
+	g.Act("a", "quit", "", "")
 	g.Unsubscribe(sb) // the partner's phone dies before saying yes
-	if g.round != 1 {
-		t.Fatalf("a phone gone for a moment (a reload) keeps its say: round=%d", g.round)
+	if g.phase != "question" {
+		t.Fatalf("a phone gone for a moment (a reload) keeps its say: phase=%s", g.phase)
 	}
 	at(t, time.Now().Add(voteHold))
 	g.dropped()
-	if g.round != 2 {
-		t.Fatalf("a phone gone for voteHold no longer blocks a vote: round=%d", g.round)
+	if g.phase != "lobby" {
+		t.Fatalf("a phone gone for voteHold no longer blocks a vote: phase=%s", g.phase)
 	}
 }
 
-// With everyone gone, a proposal waits: nothing is skipped or used up while nobody watches.
+// With everyone gone, a proposal waits: the game does not end while nobody watches.
 func TestNobodyHereAgreesToNothing(t *testing.T) {
 	g := started(t, "wolisz")
-	g.Act("a", "skip", "", "")
+	g.Act("a", "quit", "", "")
 	byID := map[string]chan []byte{}
 	g.mu.Lock()
 	for ch, id := range g.subs {
@@ -232,15 +223,15 @@ func TestNobodyHereAgreesToNothing(t *testing.T) {
 	g.mu.Unlock()
 	g.Unsubscribe(byID["a"]) // the one who proposed goes first: the other one still has a say
 	g.Unsubscribe(byID["b"])
-	if g.round != 1 || g.vote == nil {
-		t.Fatalf("the skip went through with nobody here: round=%d", g.round)
+	if g.phase != "question" || g.vote == nil {
+		t.Fatalf("the game ended with nobody here: phase=%s", g.phase)
 	}
 	at(t, time.Now().Add(voteHold))
 	if v := string(g.view("")); g.round != 1 || !strings.Contains(v, `"waiting":[]`) {
 		t.Fatalf("the pages need a list of who is missing, also an empty one: round=%d %s", g.round, v)
 	}
-	if g.Subscribe("a"); g.round != 2 {
-		t.Fatalf("back first and with nobody left to wait for, the one who proposed is stuck: round=%d", g.round)
+	if g.Subscribe("a"); g.phase != "lobby" {
+		t.Fatalf("back first and with nobody left to wait for, the one who proposed is stuck: phase=%s", g.phase)
 	}
 }
 
@@ -255,6 +246,7 @@ func TestRematchThatCannotStart(t *testing.T) {
 	g.Act("a", "config", "mode", "wolisz")
 	g.Act("a", "start", "", "")
 	playThrough(g, same)
+	lastScreen(g)
 	if err := g.JoinAs("c", "Ewa", "#0000ff", "", g.key, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -320,24 +312,41 @@ func TestPhonesComeBackOneByOne(t *testing.T) {
 	}
 }
 
-// "Bez pasa" binds the couple playing. Those who watch may propose to skip the round, say when that couple went home.
+// "Bez pasa" binds the couple playing. Those who watch skip its round only once that couple went home, and for free.
 func TestWatchersMaySkip(t *testing.T) {
+	for _, penalty := range []bool{false, true} {
+		t.Run(fmt.Sprint("penalty ", penalty), func(t *testing.T) { watchersMaySkip(t, penalty) })
+	}
+}
+
+func watchersMaySkip(t *testing.T, penalty bool) {
 	g := twoCouples(t, "wyzwania")
-	g.noPass = true
+	g.noPass = !penalty
 	players, watchers := []string{"a", "b"}, []string{"c", "d"}
 	if g.pair != g.pairs[0] {
 		players, watchers = watchers, players
 	}
-	if g.Act(players[0], "skip", "", "") == nil || g.vote != nil {
-		t.Fatal("no pass, and yet they may propose to skip")
+	if penalty {
+		g.Act(players[0], "skip", "", "")
 	}
-	for _, id := range append(watchers, players...) {
-		if err := g.Act(id, "skip", "", ""); err != nil {
-			t.Fatalf("%s cannot agree to the skip: %v", id, err)
+	if g.Act(players[0], "skip", "", "") == nil || g.Act(watchers[0], "skip", "", "") == nil {
+		t.Fatal("skipped with no pass, a penalty, or somebody else's round")
+	}
+	gone := map[string]bool{players[0]: true, players[1]: true}
+	var subs []chan []byte
+	g.mu.Lock()
+	for ch, id := range g.subs {
+		if gone[id] {
+			subs = append(subs, ch)
 		}
 	}
-	if g.round != 2 {
-		t.Fatalf("everyone agreed to skip: round=%d", g.round)
+	g.mu.Unlock()
+	for _, ch := range subs {
+		g.Unsubscribe(ch)
+	}
+	at(t, time.Now().Add(voteHold))
+	if err := g.Act(watchers[0], "skip", "", ""); err != nil || g.round != 2 || g.kara != "" {
+		t.Fatalf("the couple playing went home: %v round=%d penalty=%q", err, g.round, g.kara)
 	}
 }
 
@@ -413,6 +422,6 @@ func TestDropInQuestionStillMovesOn(t *testing.T) {
 	waitFor("Dalej waits for good for a phone that dropped during the question", func() bool { return g.phase == "question" && g.round == 2 })
 	b := g.Subscribe("b")
 	g.Unsubscribe(b)
-	g.Act("a", "skip", "", "")
-	waitFor("a skip vote waits for good for a phone that dropped just before it", func() bool { return g.round == 3 || g.phase == "reveal" })
+	g.Act("a", "quit", "", "")
+	waitFor("a vote waits for good for a phone that dropped just before it", func() bool { return g.phase == "lobby" })
 }

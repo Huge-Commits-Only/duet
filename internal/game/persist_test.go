@@ -10,7 +10,7 @@ import (
 
 // Tests write game.json with Flush: a timer firing after a test would write into its removed folder.
 // Nor may a vote timer fire: tests move the clock and call dropped themselves.
-func init() { saveDelay, voteHold, closeDelay = time.Hour, time.Hour, 0 }
+func init() { saveDelay, voteHold, duelPace, closeDelay = time.Hour, time.Hour, time.Hour, 0 }
 
 // disk is what the server would find in the files after a restart.
 func disk(g *Game) *store { g.Flush(); return openStore(g.store.dir) }

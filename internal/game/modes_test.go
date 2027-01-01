@@ -39,16 +39,10 @@ func TestSkalaScoring(t *testing.T) {
 	}
 
 	// the stake stays secret from the partner until the end, then only the winner's is revealed
-	var mid struct {
-		MyStake  string
-		StakeSet [2]bool
-		Stakes   *[2]string
+	if v := string(g.view("a")) + string(g.view("b")); strings.Contains(v, "masaż") || strings.Contains(v, "zmywanie") {
+		t.Fatalf("mid-game view: %s", v)
 	}
-	json.Unmarshal(g.view("a"), &mid)
-	if mid.MyStake != "masaż" || mid.StakeSet != [2]bool{true, true} || mid.Stakes != nil {
-		t.Fatalf("mid-game view: %+v", mid)
-	}
-	g.phase = "end"
+	g.phase, g.opened = "end", true
 	if v := endView(g, ""); v.Winner != 1 || v.Stakes != [2]string{"", "zmywanie"} {
 		t.Fatalf("end view: %+v", v)
 	}
@@ -248,12 +242,15 @@ func TestWyzwania(t *testing.T) {
 	if g.kara == "kara" { // a penalty card is used up too
 		want = 3
 	}
-	all(g, "skip")
+	g.next()
 	if len(g.store.asked) != want {
 		t.Fatalf("only the picked cards are used up, got %d", len(g.store.asked))
 	}
-	all(g, "skip") // skipped before picking: nothing was shown
-	if len(g.store.asked) != want || g.round != 4 {
+	g.Act("b", "skip", "", "") // skipped before picking: nothing was shown
+	if g.kara == "kara" {
+		want++
+	}
+	if len(g.store.asked) != want || g.round != 3 || g.kara == "" {
 		t.Fatalf("skip while picking: asked=%d round=%d", len(g.store.asked), g.round)
 	}
 }
@@ -281,7 +278,7 @@ func dares(t *testing.T, items string) *Game {
 	}
 	g.Act("a", "config", "mode", "wyzwania")
 	g.Act("a", "config", "tone", "ostro")
-	if err := g.Act("a", "start", "", ""); err != nil {
+	if err := begin(g, "a"); err != nil {
 		t.Fatal(err)
 	}
 	return g
@@ -310,6 +307,16 @@ type dareView struct {
 	Closing          int64
 	MyAnswer, Picked *int
 	Answers          *[2]int
+
+	Scored, Sealed, MaySkip bool
+	Subject, Rounds         int
+	MyStake, End            string
+	Ideas                   []string
+	Stakes                  *[2]string
+	Mix                     map[string]int
+	MixMins                 int
+	Prizes                  []prize
+	Duel                    *viewDuel
 }
 
 func viewOf(g *Game, id string) (v dareView) {
@@ -492,7 +499,7 @@ func TestNoPassOnce(t *testing.T) {
 		t.Fatalf("round %d for %d: no pass %v", g.round, g.subj, g.noPass)
 	}
 	g.Act("b", "answer", "", "0")
-	if g.Act("a", "answer", "", "1") == nil || all(g, "skip") == nil {
+	if g.Act("a", "answer", "", "1") == nil || all(g, "skip") == nil || viewOf(g, "a").MaySkip {
 		t.Fatal("no Nie zaliczone and no skip")
 	}
 	g.Act("a", "answer", "", "0")
@@ -505,32 +512,36 @@ func TestNoPassOnce(t *testing.T) {
 
 func TestBlef(t *testing.T) {
 	g := started(t, "blef")
-	three := "Byłem w Japonii\n Mam brata \nBoję się gęsi"
-	if g.Act("b", "answer", "1", three) == nil || g.Act("a", "answer", "3", three) == nil ||
-		g.Act("a", "answer", "1", "tylko dwa\nzdania") == nil || g.Act("b", "answer", "", "0") == nil {
-		t.Fatal("only the bluffer writes: exactly three statements, lie index 0-2; no guessing before that")
+	g.cur = question{Tone: "lekko", Q: "Twoja ulubiona zupa?"}
+	three := "Pomidorowa\n Rosół \nŻurek"
+	if g.Act("b", "answer", "", three) == nil || g.Act("a", "answer", "", "tylko\ndwie") == nil ||
+		g.Act("a", "answer", "", "zupa\nZupa!\nrosół") != errSame || g.Act("b", "answer", "", "0") == nil {
+		t.Fatal("only the bluffer writes: exactly three different answers; no guessing before that")
 	}
-	if err := g.Act("a", "answer", "1", three); err != nil {
+	if err := g.Act("a", "answer", "", three); err != nil {
 		t.Fatal(err)
 	}
 	if g.Act("a", "answer", "", "2") == nil {
-		t.Fatal("the bluffer must not move the lie once the partner reads the statements")
+		t.Fatal("the bluffer must not move the truth once the partner reads the answers")
 	}
-	var v struct {
-		Q        viewQ
-		MyAnswer *int
+	truth := slices.Index(g.stmts, "Pomidorowa") // the one written first, now in any place
+	v := viewOf(g, "b")
+	if v.Q.Kind != "choice" || !slices.Equal(v.Q.Options, g.stmts) || truth < 0 || v.MyAnswer != nil || v.Answers != nil {
+		t.Fatalf("guesser must see the answers but not which is true: %+v", v)
 	}
-	json.Unmarshal(g.view("b"), &v)
-	if v.Q.Kind != "choice" || v.Q.Options[1] != "Mam brata" || v.MyAnswer != nil || strings.Contains(string(g.view("b")), `"answers"`) {
-		t.Fatalf("guesser must see the statements but not the lie: %+v", v)
-	}
-	g.Act("b", "answer", "", "1")
+	g.Act("b", "answer", "", strconv.Itoa(truth))
 	if g.phase != "reveal" || !g.hit || g.points != [2]int{0, 1} {
-		t.Fatalf("spotting the lie scores for the guesser: %v", g.points)
+		t.Fatalf("finding the truth scores for the guesser: %v", g.points)
 	}
 	all(g, "next")
-	g.Act("b", "answer", "0", three) // now b bluffs
-	g.Act("a", "answer", "", "2")
+	g.cur = question{Tone: "lekko", Kind: "zdanie", Q: "Jako dziecko bałem/am się…"} // now b bluffs, with a sentence to finish
+	if g.Act("b", "answer", "2", "klaunów") == nil || g.Act("b", "answer", "0", "a\nb") == nil || g.Act("b", "answer", "1", "klaunów") != nil {
+		t.Fatal("one ending, and whether it is true")
+	}
+	if v = viewOf(g, "a"); !strings.HasSuffix(v.Q.Text, " klaunów") || !slices.Equal(v.Q.Options, []string{"Prawda", "Ściema"}) || g.Act("a", "answer", "", "2") == nil {
+		t.Fatalf("the partner reads the whole sentence: %+v", v.Q)
+	}
+	g.Act("a", "answer", "", "0")
 	if g.hit || g.points != [2]int{0, 2} {
 		t.Fatalf("a successful bluff scores for the bluffer: %v", g.points)
 	}
@@ -578,7 +589,7 @@ func TestRysowanie(t *testing.T) {
 	if len(g.strokes) != 1 || g.ink != 2 || g.Act("b", "undo", "", "") == nil {
 		t.Fatalf("undo removes the drawer's last stroke: %v ink=%d", g.strokes, g.ink)
 	}
-	if !slices.Equal(g.colors, []int{3}) || !strings.Contains(string(g.view("")), `"colors":[3]`) || g.Act("a", "draw", "new:6", "1,1") == nil {
+	if !slices.Equal(g.colors, []int{3}) || !strings.Contains(string(g.view("")), `"colors":[3]`) || g.Act("a", "draw", "new:17", "1,1") == nil {
 		t.Fatalf("each stroke keeps its color, and only the palette's: %v", g.colors)
 	}
 	if g.ink = maxInk; g.Act("a", "draw", "", "1,1") != errInk {
@@ -610,6 +621,15 @@ func TestRysowanie(t *testing.T) {
 	g.mu.Unlock()
 	if phase != "reveal" || hit || points != [2]int{2, 4} {
 		t.Fatalf("time out must reveal without points: phase=%s hit=%v points=%v", phase, hit, points)
+	}
+	g = started(t, "rysowanie")
+	g.Act("a", "skip", "", "")
+	time.Sleep(120 * time.Millisecond)
+	g.mu.Lock()
+	phase, kara := g.phase, g.kara
+	g.mu.Unlock()
+	if phase != "question" || kara == "" {
+		t.Fatalf("the clock of a skipped drawing ended the penalty: phase=%s penalty=%q", phase, kara)
 	}
 	drawTime = 60 * time.Second
 }
@@ -677,14 +697,20 @@ func TestSkipAndRules(t *testing.T) {
 	}
 	first := g.cur
 	g.Act("a", "answer", "", "0")
-	if err := all(g, "skip"); err != nil {
+	if err := g.Act("b", "skip", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if g.round != 2 || g.phase != "question" || g.points != [2]int{} || g.matches != 0 || g.store.asked[first.id("znasz")] == 0 {
-		t.Fatalf("skip moves on without points and uses the question up: round=%d phase=%s points=%v", g.round, g.phase, g.points)
+	// the penalty is for b, who skipped, in the tone of the evening, and it is not skipped
+	if v := viewOf(g, ""); v.Q.Kind != "dare" || v.Q.Options[0] != "Kara" || v.Subject != 1 || g.cur.Tone != "lekko" || g.Act("b", "skip", "", "") == nil {
+		t.Fatalf("a penalty for whoever skipped: %+v for %d", v.Q, v.Subject)
+	}
+	all(g, "next")
+	if g.round != 2 || g.mode != "znasz" || g.subj != 1 || g.phase != "question" || g.points != [2]int{} || g.matches != 0 || g.store.asked[first.id("znasz")] == 0 {
+		t.Fatalf("then it moves on without points, and the question is used up: round=%d phase=%s points=%v", g.round, g.phase, g.points)
 	}
 	for g.phase == "question" {
-		all(g, "skip")
+		g.Act("a", "skip", "", "")
+		all(g, "next")
 	}
 	if g.phase != "end" || g.Act("a", "skip", "", "") == nil {
 		t.Fatalf("skipping the last round ends the game: %s", g.phase)
@@ -701,7 +727,7 @@ func TestSkipAndRules(t *testing.T) {
 		if rule("") != "" {
 			t.Fatal("the rules are read in the menu, never again in a round (a mix included)")
 		}
-		all(g, "skip")
+		g.next()
 	}
 	all(g, "quit")
 	if rule("") != rules["mix"] {

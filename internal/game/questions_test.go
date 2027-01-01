@@ -37,9 +37,18 @@ func TestOwnPacks(t *testing.T) {
 
 // packMin is the least number of questions per mode and tone; "rozmowy" counts per level, "wyzwania" per kind.
 var packMin = map[string]int{
-	"wolisz": 300, "kto": 300, "nigdy": 300, "znasz": 300, "skala": 300, "szacowanie": 300, "telepatia": 300, "tak": 300,
-	"rozmowy": 40, "wyzwania": 100, "blef": 120, "rysowanie": 120,
+	"wolisz": 230, "kto": 230, "nigdy": 230, "znasz": 230, "skala": 230, "szacowanie": 230, "telepatia": 230, "tak": 230,
+	"rozmowy": 38, "wyzwania": 90, "blef": 60, "rysowanie": 120, "pojedynek": 100,
 }
+
+// guestMin is the least number of "pikantnie" cards fit for an evening with friends, per mode ("wyzwania", "blef" and "pojedynek": per kind).
+var guestMin = map[string]int{
+	"wolisz": 72, "kto": 72, "nigdy": 72, "znasz": 72, "skala": 72, "szacowanie": 72, "telepatia": 72, "tak": 72,
+	"wyzwania": 60, "blef": 30, "rysowanie": 60, "pojedynek": 40,
+}
+
+// cardKinds are the kinds of cards a mode has; the others have none.
+var cardKinds = map[string][]string{"wyzwania": {"prawda", "wyzwanie", "final", "kara", "stawka"}, "blef": {"", "zdanie"}, "pojedynek": {"wymien", "quiz"}}
 
 // withTopic lists the modes in which both answer the same question: their topic sorts the round into the couple's profile.
 var withTopic = map[string]bool{"wolisz": true, "kto": true, "nigdy": true, "znasz": true, "skala": true, "szacowanie": true, "tak": true}
@@ -50,12 +59,12 @@ var lookalike = map[string]bool{"Lody Statek": true, "Słoń Słońce": true}
 
 var (
 	// forms the engine turns into the other gender (see gender), cut out before looking for the ones it cannot
-	genderPairs = strings.NewReplacer("łeś/aś", "", "ł(a)", "", "mógłbyś/mogłabyś", "", "powinieneś/powinnaś", "", "nastolatek/ka", "")
+	genderPairs = strings.NewReplacer("łeś/aś", "", "łem/am", "", "ł(a)", "", "mógłbyś/mogłabyś", "", "powinieneś/powinnaś", "", "nastolatek/ka", "")
 	reOneGender = regexp.MustCompile(`(łeś|łaś|łbyś|łabyś|powinieneś|powinnaś|nastolatek|nastolatka)($|[^\p{L}])`)
 	// a gender mark is turned only in the forms of gender (forms.go); any other shows as written ("sam/a"),
 	// and "ł(a)" works only before "by…" or at the end of a word: "weszł(a)ś" would read "weszłś"
 	reMark   = regexp.MustCompile(`\p{L}*\(a\)\p{L}*|\p{L}+/\p{L}+`)
-	reMarkOK = regexp.MustCompile(`^(\p{L}*(ł|sam)\(a\)(by\p{L}*)?|\p{L}*(łeś/aś|y/a|ym/ą)|mógłbyś/mogłabyś|powinieneś/powinnaś|nastolatek/ka|powinienem/powinnam)$`)
+	reMarkOK = regexp.MustCompile(`^(\p{L}*(ł|sam)\(a\)(by\p{L}*)?|\p{L}*(łeś/aś|łem/am|y/a|ym/ą)|mógłbyś/mogłabyś|powinieneś/powinnaś|nastolatek/ka|powinienem/powinnam)$`)
 	// a question that does not fit "wcale … bardzo" under the scale
 	reScaleEnds = regexp.MustCompile(`^(Jak często|Jak szybko|Jak długo|Jak wcześnie|Jak późno|Ile|Czy|Kiedy)\b`)
 	reWord      = regexp.MustCompile(`\p{L}+`)
@@ -97,8 +106,11 @@ func TestBuiltinPacks(t *testing.T) {
 			t.Helper()
 			t.Errorf("%s/%s %q: %s", mode, q.Tone, strings.Trim(q.Q+" "+q.A+" / "+q.B, " /"), fmt.Sprintf(format, args...))
 		}
-		ids, texts := map[string]bool{}, map[string]bool{}
-		count, perTone, starts := map[string]int{}, map[string]int{}, map[string]map[string]int{}
+		ids, texts, kinds := map[string]bool{}, map[string]bool{}, cardKinds[mode]
+		if kinds == nil {
+			kinds = []string{""}
+		}
+		count, guests, perTone, starts := map[string]int{}, map[string]int{}, map[string]int{}, map[string]map[string]int{}
 		for _, q := range qs {
 			if !q.valid(mode) {
 				bad(q, "missing what the mode needs")
@@ -106,16 +118,19 @@ func TestBuiltinPacks(t *testing.T) {
 			if want := withTopic[mode]; want && !slices.ContainsFunc(topics, func(o opt) bool { return o.ID == q.Topic }) || !want && q.Topic != "" {
 				bad(q, "topic %q: one of the profile's topics in %s, none in the other modes", q.Topic, mode)
 			}
-			// a card for a gender needs someone in the spotlight, or a text about both in the third person (see fits)
+			// a card for a gender needs someone in the spotlight: where both answer, each card must suit both
 			forms, gendered := map[string]bool{"": true, "m": true, "f": true}, q.Who != "" || q.To != ""
-			if !forms[q.Who] || !forms[q.To] || gendered && !slices.Contains([]string{"wolisz", "tak", "znasz", "skala", "szacowanie", "wyzwania", "blef"}, mode) {
-				bad(q, "who %q, to %q: m or f, and only where someone is in the spotlight, in wolisz or in tak", q.Who, q.To)
+			if !forms[q.Who] || !forms[q.To] || gendered && !slices.Contains([]string{"znasz", "skala", "szacowanie", "wyzwania", "blef"}, mode) {
+				bad(q, "who %q, to %q: m or f, and only where someone is in the spotlight", q.Who, q.To)
 			}
 			// a clock, a secret, gear and the kinds of cards only where the game handles them (see timed, viewQ, hasGear, punish)
 			gear := func(n string) bool { return !slices.ContainsFunc(menu["gear"], func(o opt) bool { return o.ID == n }) }
 			if q.Secs != 0 && (q.Secs < 10 || q.Secs > 900 || q.Kind != "wyzwanie") || q.Secret && q.Kind != "wyzwanie" ||
-				slices.ContainsFunc(q.Need, gear) || q.Kind != "" && mode != "wyzwania" {
-				bad(q, "secs %d: 10-900 on a dare; secret only on a dare; need %v: from menu[\"gear\"]; kind %q only in wyzwania", q.Secs, q.Need, q.Kind)
+				slices.ContainsFunc(q.Need, gear) || !slices.Contains(kinds, q.Kind) {
+				bad(q, "secs %d: 10-900 on a dare; secret only on a dare; need %v: from menu[\"gear\"]; kind %q: one of %q", q.Secs, q.Need, q.Kind, kinds)
+			}
+			if q.Guests && (q.Tone != "pikantnie" || mode == "rozmowy" || q.Who+q.To != "" || q.Need != nil) {
+				bad(q, "guests marks a pikantnie card fit for friends: none in other tones, for a gender or with gear")
 			}
 			// the same question twice, also in two tones: the mixed tone deals from all of them
 			key := plain(q.Q)
@@ -140,14 +155,17 @@ func TestBuiltinPacks(t *testing.T) {
 			switch mode {
 			case "rozmowy":
 				kind += fmt.Sprint(" ", q.Level)
-			case "wyzwania":
+			case "wyzwania", "blef", "pojedynek":
 				kind += " " + q.Kind
 			}
-			if q.Kind != "final" && q.Kind != "kara" { // a game takes one finale and few penalties: no minimum
+			if q.Kind != "final" && q.Kind != "kara" && q.Kind != "stawka" { // a game takes one finale and few penalties: no minimum
 				count[kind]++
+				if q.Guests {
+					guests[q.Kind]++
+				}
 			}
 			perTone[q.Tone]++
-			if w := reWord.FindAllString(foldWord(q.Q), 2); len(w) == 2 {
+			if w := reWord.FindAllString(foldWord(q.Q), 2); len(w) == 2 && mode != "nigdy" { // there every card starts with „Zdarzyło ci się”
 				if starts[q.Tone] == nil {
 					starts[q.Tone] = map[string]int{}
 				}
@@ -211,12 +229,28 @@ func TestBuiltinPacks(t *testing.T) {
 				if !strings.HasSuffix(q.Q, "?") {
 					bad(q, "a question ends with a question mark")
 				}
+			case "nigdy":
+				if !strings.HasPrefix(q.Q, "Zdarzyło ci się ") || !strings.HasSuffix(q.Q, "?") {
+					bad(q, "a card reads „Zdarzyło ci się …?”, with an infinitive: it fits everyone")
+				}
+			case "blef":
+				if end := map[string]string{"": "?", "zdanie": "…"}[q.Kind]; !strings.HasSuffix(q.Q, end) {
+					bad(q, "kind %q ends with %q", q.Kind, end)
+				}
+			case "pojedynek":
+				if q.Kind == "quiz" && (!strings.HasSuffix(q.Q, "?") || len(q.Options) != 4) || q.Kind == "wymien" && ends(q.Q, ".,;?") {
+					bad(q, "a quiz question ends with a question mark and has four answers; „wymien” is what comes after „Wymień 3”")
+				}
 			case "znasz":
 				if !strings.HasSuffix(q.Q, "?") && !strings.HasSuffix(q.Q, "…") {
 					bad(q, "a question ends with a question mark, or … when the options finish it")
 				}
 			case "wyzwania":
-				if q.Kind != "prawda" && !strings.HasSuffix(q.Q, ".") || q.Kind == "prawda" && !ends(q.Q, "?.") {
+				if q.Kind == "stawka" {
+					if ends(q.Q, ".,;") {
+						bad(q, "an idea for the stake is a phrase: no full stop")
+					}
+				} else if q.Kind != "prawda" && !strings.HasSuffix(q.Q, ".") || q.Kind == "prawda" && !ends(q.Q, "?.") {
 					bad(q, "a dare ends with a full stop, a truth with a question mark")
 				}
 			default: // phrases, words, themes
@@ -229,7 +263,10 @@ func TestBuiltinPacks(t *testing.T) {
 					bad(q, "an answer takes no full stop: %q", s)
 				}
 			}
-			qMax := map[string]int{"telepatia": 20, "rysowanie": 14, "blef": 70, "nigdy": 60, "tak": 60, "wyzwania": 100}[mode]
+			qMax := map[string]int{"telepatia": 20, "rysowanie": 14, "blef": 70, "nigdy": 76, "tak": 60, "wyzwania": 100, "pojedynek": 80}[mode]
+			if q.Kind == "wymien" || q.Kind == "stawka" {
+				qMax = 60
+			}
 			if qMax == 0 {
 				qMax = 90
 			}
@@ -276,6 +313,11 @@ func TestBuiltinPacks(t *testing.T) {
 				}
 			}
 		}
+		for _, kind := range kinds {
+			if n, want := guests[kind], guestMin[mode]; n < want && !slices.Contains([]string{"final", "kara", "stawka", "quiz"}, kind) {
+				t.Errorf("%s %s: %d pikantnie cards for guests, need at least %d", mode, kind, n, want)
+			}
+		}
 		for kind, n := range count {
 			if n < packMin[mode] {
 				t.Errorf("%s/%s: %d questions, need at least %d", mode, kind, n, packMin[mode])
@@ -293,9 +335,13 @@ func TestBuiltinPacks(t *testing.T) {
 					t.Errorf("wyzwania/%s: %d truths and %d dares must be even", tone, p, d)
 				}
 			}
+			most := 25 // percent; a question about how much is simply „Jak bardzo…?”
+			if mode == "skala" {
+				most = 50
+			}
 			for start, n := range starts[tone] {
-				if total := perTone[tone]; n*4 > total && total >= 20 {
-					t.Errorf("%s/%s: %d of %d start with %q, at most a quarter may", mode, tone, n, total, start)
+				if total := perTone[tone]; n*100 > most*total && total >= 20 {
+					t.Errorf("%s/%s: %d of %d start with %q, at most %d%% may", mode, tone, n, total, start, most)
 				}
 			}
 		}

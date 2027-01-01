@@ -20,18 +20,22 @@ import (
 //   - skala:  q, optionally a and b as labels for 0 and 100
 //   - szacowanie: q (a number about one player, in second person) + max (top of the range, 1-1000),
 //     optionally a and b as labels for 0 and max
-//   - nigdy:  q (a short phrase: something one has done or never did)
+//   - nigdy:  q ("Zdarzyło ci się…?")
 //   - telepatia: q (the word to associate with)
 //   - tak:    q (an idea both can say yes or no to)
 //   - rozmowy: q + level 1-3 (depth)
 //   - wyzwania: q + kind "prawda" (a question to answer honestly), "wyzwanie" (a task), "final" (the last
-//     round of a hot evening, for both) or "kara" (a penalty for passing); a dare may have secs (a timer
-//     started on the phones) and secret (only the one doing it reads it until it is judged)
-//   - blef:   q (a theme for two truths and a lie)
+//     round of a hot evening, for both), "kara" (a penalty for skipping or passing, in any mode) or "stawka"
+//     (an idea for the stake); a dare may have secs (a timer started on the phones) and secret (only the one
+//     doing it reads it until it is judged)
+//   - blef:   q: a question about oneself (one true answer and two made up), or with kind "zdanie" the
+//     beginning of a sentence one finishes with the truth or a bluff
+//   - pojedynek: kind "wymien" + q (what to name three of, aloud), or kind "quiz" + q and four options, the
+//     right one first
 //   - rysowanie: q (the word to draw; one word, it is compared with what the partner types),
 //     optionally alt: other words that count as a correct guess
 //
-// wolisz, tak, znasz, skala, szacowanie, wyzwania and blef may also have who and to (see fits).
+// znasz, skala, szacowanie, wyzwania and blef may also have who and to (see fits).
 type question struct {
 	Tone    string   `json:"tone"`
 	Q       string   `json:"q,omitempty"`
@@ -48,7 +52,8 @@ type question struct {
 	To      string   `json:"to,omitempty"`    // "m" or "f": written for their partner of that form
 	Secs    int      `json:"secs,omitempty"`
 	Secret  bool     `json:"secret,omitempty"`
-	Need    []string `json:"need,omitempty"` // gear the card needs (see gear); dealt only when the couple has it
+	Need    []string `json:"need,omitempty"`   // gear the card needs (see gear); dealt only when the couple has it
+	Guests  bool     `json:"guests,omitempty"` // "pikantnie": may be read aloud among friends; the others are for one couple alone
 	key     string   // the id in its pack's mode, worked out once when the pack is read
 }
 

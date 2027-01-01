@@ -1,0 +1,37 @@
+{
+  "mode": "pojedynek",
+  "items": [
+    {
+      "tone": "lekko",
+      "kind": "quiz",
+      "q": "Które słowo jest dłuższe niż Konstantynopolitańczykowianeczka czy naprawdę lubi?",
+      "options": [
+        "Konstantynopolitańczykowianeczkaowsk",
+        "Nad rozlewiskiem rzeki czy naprawdęx",
+        "Śmiało",
+        "Gęś"
+      ]
+    },
+    {
+      "tone": "lekko",
+      "kind": "quiz",
+      "q": "Ile nóg ma pająk?",
+      "options": [
+        "8",
+        "6",
+        "10",
+        "4"
+      ]
+    },
+    {
+      "tone": "lekko",
+      "kind": "wymien",
+      "q": "rzeczy, które ma Konstantynopolitańczykowianeczka czy napraw"
+    },
+    {
+      "tone": "lekko",
+      "kind": "wymien",
+      "q": "ryby"
+    }
+  ]
+}

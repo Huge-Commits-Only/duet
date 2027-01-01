@@ -40,6 +40,7 @@ func FuzzAct(f *testing.F) {
 		{"answer", "", "0"}, {"answer", "", "1"}, {"next", "", ""}, {"skip", "", ""}, {"no", "", ""},
 		{"draw", "", "1,2,3,4"}, {"clear", "", ""}, {"undo", "", ""}, {"stake", "", "5"}, {"giveup", "", ""},
 		{"quit", "", ""}, {"again", "", ""}, {"change", "", ""}, {"config", "tone", "pikantnie"}, {"bot", "", ""}, {"kick", "", "b"},
+		{"answer", "", "0:1"}, {"config", "mix", "tak:0"}, {"open", "", ""}, {"claimed", "", "0"},
 	} {
 		f.Add(uint8(0), s[0], s[1], s[2], true)
 	}
@@ -51,7 +52,7 @@ func FuzzAct(f *testing.F) {
 		g.join("b", "Kuba", "#00ff00")
 		modes := menu["mode"]
 		g.Act("a", "config", "mode", modes[int(mode)%len(modes)].ID)
-		g.Act("a", "start", "", "")
+		begin(g, "a")
 		id := "a"
 		if !byA {
 			id = "b"
